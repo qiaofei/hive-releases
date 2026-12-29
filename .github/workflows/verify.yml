@@ -1,0 +1,88 @@
+name: Verify Hive CLI
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'qiaofei/hive-releases' && ((github.event_name == 'push' && !github.event.deleted) || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Orca CLI 1.4.326
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/stablyai/orca/releases/download/v1.4.326/orca-server-linux-x64.tar.gz -o orca.tar.gz
+          echo 'fe3427e08578d9472ab55fa0d417f0fcff70b60899839a76ef266446bfae3529  orca.tar.gz' | sha256sum -c -
+          mkdir orca
+          tar -xzf orca.tar.gz -C orca --strip-components=1
+          echo "$RUNNER_TEMP/orca/bin" >> "$GITHUB_PATH"
+      - name: Verify catalog and tagged plugin
+        shell: python
+        run: |
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          def run(*args):
+              return subprocess.check_output(args, text=True).strip()
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          run("orca-ide", "plugin", "validate", "orca-catalog.json", "--json")
+          catalog = json.loads(Path("orca-catalog.json").read_text())
+          require(catalog["owner"] == "qiaofei", "Unexpected catalog owner")
+          manual = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+          if manual and not catalog["plugins"]:
+              print("Empty catalog validated.")
+              raise SystemExit(0)
+          plugin, = catalog["plugins"]
+          require(plugin["id"] == "qiaofei.hive-cli" and plugin["source"] == {
+              "kind": "git", "url": "https://github.com/qiaofei/hive-releases.git",
+              "ref": "main", "path": "hive-cli"
+          }, "Unexpected plugin source")
+          releases = plugin["releases"]
+          tag = "v" + releases[0]["version"] if manual else os.environ["GITHUB_REF_NAME"]
+          require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag), "Invalid tag")
+          entry, = [row for row in releases if "v" + row["version"] == tag]
+          commit = entry["commit"]
+          require(run("git", "rev-parse", "refs/tags/" + tag) == commit and
+                  run("git", "cat-file", "-t", commit) == "commit", "Expected a lightweight release tag")
+          require(manual or os.environ["GITHUB_SHA"] == commit, "Tag changed after push")
+          run("git", "merge-base", "--is-ancestor", commit, "HEAD")
+          run("git", "checkout", "--detach", commit)
+          run("orca-ide", "plugin", "validate", "hive-cli", "--json")
+          result = json.loads(run("orca-ide", "plugin", "release-entry", "hive-cli", "--json"))["result"]
+          require(result["sourcePath"] == "hive-cli" and result["entry"] == entry, "Release entry mismatch")
+          print(f"Verified Hive CLI {tag} at {commit}")
+
+  release:
+    needs: verify
+    if: github.event_name == 'push' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish installation instructions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null; then
+            echo "Release already exists."
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Hive CLI $GITHUB_REF_NAME" \
+            --notes '在 Orca 的 Settings → Plugins → ⋯ → Catalog sources 中添加 `https://github.com/qiaofei/hive-releases.git`，分支选 `main`。刷新目录，搜索 Hive CLI，核对发布者 `qiaofei` 和权限后安装。'

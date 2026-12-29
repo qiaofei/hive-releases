@@ -13,6 +13,26 @@
       },
       "releases": [
         {
+          "version": "15.32.0",
+          "commit": "f38a79987dd5f3eb0b638c9c3c250a9fe3778305",
+          "contentHash": "e1062340987db9eeff8e3a953a2696b80dff7b03d52878ad908cc6ee8284b06b",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.321",
+          "name": "Hive CLI",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Hive CLI"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "workspace:write",
+            "agent:launch",
+            "storage:own"
+          ]
+        },
+        {
           "version": "0.13.0",
           "commit": "a49355a7df55db59fe26371038351c8bbadd8514",
           "contentHash": "b0123dc19cf65bd10fd5f84bc8de2684d1c108eab871ceb0894e1f04f948beda",
@@ -33,7 +53,7 @@
           ]
         }
       ],
-      "description": "检查项目环境与更新、查看工作交接和知识库，跟进飞书原单。支持多个项目共用本机引擎。"
+      "description": "接入项目、检查环境与更新、跟进目标与结果、查看进展与交接单、维护知识库和岗位、处理飞书原单，按需开启 Hive 会话。无需 Bot。"
     }
   ]
 }

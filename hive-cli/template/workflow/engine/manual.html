@@ -364,7 +364,7 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
     <a href="#member">队员指南</a>
     <a href="#first-task"><span>01</span> 第一个需求</a>
     <div class="grp">组织协作</div>
-    <a href="#team"><span>02</span> 团队分工与岗位</a>
+    <a href="#team"><span>02</span> 岗位与分工</a>
     <a href="#handoff"><span>03</span> 交接与换会话</a>
     <div class="grp">按工作查</div>
     <a href="#ideas"><span>04</span> 探索与产品评审</a>
@@ -391,28 +391,28 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
     <div class="eyebrow">Hive<span>概览</span></div>
     <button type="button" class="print-page" hidden>打印概览</button>
   </div>
-  <h1>一条需求，四个团队如何配合</h1>
-  <p class="lead">你定目标、边界和这次做到哪一步。产品明确需求，开发实现功能，测试核验结果。没点名找谁的事先到助理，代班、整理文档和复盘也找助理团队。只需要其中一段，也可以单独委托。</p>
+  <h1>一件事，哪些岗位来做</h1>
+  <p class="lead">你定目标、边界和这次做到哪一步。助理接成员委托，项目经理与 Leader 讨论共同计划。两者都能按需找本项目的专业岗位，汇总后交回。核一句访谈原话，也可以直接找研究员。</p>
   <div class="mission">
     <h2 id="architecture">谁来定，交回什么</h2>
     <div class="trio">
       <a class="product" href="#product-team">
-        <span>产品团队</span><strong>要解决什么问题？</strong>
+        <span>产品</span><strong>要解决什么问题？</strong>
         <p>产品经理从讨论开始跟进，把用户原话、例外和取舍写成可以验证的场景。</p>
         <small>交出范围与验收场景</small>
       </a>
       <a class="dev" href="#dev-team">
-        <span>开发团队</span><strong>怎样可靠地实现？</strong>
+        <span>开发</span><strong>怎样可靠地实现？</strong>
         <p>技术负责人核对代码起点，组织实现、自测和独立审查，确认改动能一起工作。</p>
         <small>交出改动与验证报告</small>
       </a>
       <a class="test" href="#test-team">
-        <span>测试团队</span><strong>用户真的办成了吗？</strong>
+        <span>测试</span><strong>用户真的办成了吗？</strong>
         <p>测试负责人按风险选测法，检查功能、界面和业务结果，列清能证明什么、还缺什么。</p>
         <small>交出实测证据与质量判断</small>
       </a>
     </div>
-    <p class="shared-line"><b><a href="#shared-team">助理团队</a></b><span><a href="#role-assistant">助理</a>接住没点名的事，<a href="#role-project-manager">项目经理</a>陪 Leader 排项目计划，<a href="#role-watcher">值守员</a>跟进需求、缺陷和 PR，<a href="#role-patrol">巡视员</a>替你催到期和卡住的活，<a href="#role-documents">文档管理员</a>把定稿发到飞书，<a href="#role-retro">复盘分析员</a>追查漏检与返工。</span></p>
+    <p class="shared-line"><b><a href="#shared-team">协调与支持</a></b><span><a href="#role-assistant">助理</a>接住没点名的事，<a href="#role-project-manager">项目经理</a>陪 Leader 排项目计划，<a href="#role-watcher">值守员</a>跟进需求、缺陷和 PR，<a href="#role-patrol">巡视员</a>替你催到期和卡住的活，<a href="#role-documents">文档管理员</a>把定稿发到飞书，<a href="#role-retro">复盘分析员</a>追查漏检与返工。</span></p>
   </div>
   <h2 class="minor">例如，用户想让列表记住筛选条件</h2>
   <ol class="journey">
@@ -489,9 +489,9 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
   <p class="after">只想查一句怎么说，翻<a href="#ref-say">命令速查</a>。只想聊聊或查代码，直接用普通会话。已经进了流程，随时可以说「不走流程了」回到普通会话。暂停后台任务另用 <a href="#ref-cmd"><code>wf stop</code></a>。</p>
 </section>
 
-<section id="team"><div class="sec-head"><span class="no">02</span><h2>团队分工与岗位</h2></div>
-  <p class="sub">四个团队共 26 个岗位，各有负责人。没点名找谁的事先到助理，助理团队的其他岗位也可以直接找。小事由接单人直接办。独立审查、首次体验和正式验收复核要保留独立判断。</p>
-  <div class="jump"><a href="#product-team">产品团队</a><a href="#dev-team">开发团队</a><a href="#test-team">测试团队</a><a href="#shared-team">助理团队</a><a href="#decisions">有分歧找谁</a></div>
+<section id="team"><div class="sec-head"><span class="no">02</span><h2>岗位与分工</h2></div>
+  <p class="sub">这里列出 26 个内置岗位，分类方便查找。用 <code>wf team roles</code> 核对本项目启用的岗位。项目可在 <code>workflow/roles.toml</code> 中调整目录，新增岗位附上 <code>workflow/roles/岗位ID.md</code>。独立审查、首次体验和正式验收复核仍要保留独立判断。</p>
+  <div class="jump"><a href="#product-team">产品</a><a href="#dev-team">开发</a><a href="#test-team">测试</a><a href="#shared-team">协调与支持</a><a href="#decisions">有分歧找谁</a></div>
   <p>日常在会话里说目标即可。展开岗位可看它在什么情况下介入、交回什么，以及对应的岗位卡。终端里用 <code>workflow/engine/wf team roles</code> 查询，也可以在末尾加 <code>test</code> 查一队，或加 <code>planner</code> 查卡片归属。<code>--json</code> 的 <code>lead</code> 是组织负责人的岗位 ID。具体委托和审批仍按授权处理。<a href="#ai">怎么选模型？</a></p>
   <p>随手记录直接回编号。进了 <code>/hive</code> 做其他工作，回话第一行写现在是谁在说，如【pm · 产品经理】【tester · 测试负责人】。探索、排版本也是产品经理在做，同样标【pm · 产品经理】。只打 <code>/hive</code>、查进度、看或改待办和沟通这类不用专业判断的事由助理直接办，标【assistant · 助理】。助理把事分给别的岗位时有一行「【assistant】→【pm · 产品经理】…」，之后由接手的岗位负责到底。说了「开发」「测一下」这类入口词或给了编号的，第一行直接是对应岗位。换岗位、派人时有一行「【pm】→【requirements · 需求分析师】…」，交回时有一行「【requirements】→【pm】交回：…」。说「不走流程了」后第一行写【退出 /hive】，之后回到普通对话。</p>
     <h3 class="unit product" id="product-team">产品团队<small>5 个岗位</small></h3>
@@ -606,17 +606,17 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
         <p class="trace">Performance &amp; Reliability Tester · 岗位卡 <a href="cards/performance-tester.md"><code>performance-tester</code></a><a href="#test-special">查看做法 →</a></p></div>
     </details>
   </div>
-  <h3 class="unit shared" id="shared-team">助理团队<small>6 个岗位</small></h3>
-  <p>助理牵头。在 <code>/hive</code> 里没点名找谁的事先到助理，查、记、改待办和沟通它自己办，要专业判断的分给对应团队。单项工作可以直接找下方岗位。几件事前后相连时，助理安排顺序，逐项核对授权，最后汇总结果。<a href="#assistant-case">看一次交班、复盘和发布的例子</a>。</p>
+  <h3 class="unit shared" id="shared-team">协调与支持<small>6 个岗位</small></h3>
+  <p>在 <code>/hive</code> 里没点名找谁的事先到助理，查、记、改待办和沟通它自己办，要专业判断的直接咨询相应岗位。单项工作可以直接找下方岗位。几件事前后相连时，助理安排顺序，逐项核对授权，最后汇总结果。<a href="#assistant-case">看一次交班、复盘和发布的例子</a>。</p>
   <div class="panel roster">
     <details id="role-assistant">
       <summary><b>助理</b><span>默认入口，查、记、改表自己办，其余分出去</span></summary>
-      <div><p>你说「看下我名下的待办，DB-101 到 DB-105 都开始了」。助理列出这几条，改成进行中再读回核对。你接着说想给档案列表加筛选，它交给产品经理，之后由产品经理跟到底，结果不经助理转。助理不写需求说明、不起开发任务、不代签收。</p>
+      <div><p>你说「看下我名下的待办，DB-101 到 DB-105 都开始了」。助理列出这几条，改成进行中再读回核对。你接着问「我的筛选需求会不会拖期」，助理按需请技术或测试岗位估算，交回依据和缺口。项目经理未启用也能办。助理不写需求说明、不起开发任务、不代签收。</p>
         <p class="trace">Assistant · 岗位卡 <a href="cards/assistant.md"><code>assistant</code></a><a href="#today">查看做法 →</a></p></div>
     </details>
     <details id="role-project-manager">
       <summary><b>项目经理</b><span>和 Leader 排未来一两个月的计划，推演插单和延期</span></summary>
-      <div><p>说 <code>/hive 我们来讨论下项目规划</code>，或直接问 <code>/hive 客户临时想加一个功能，原定试用还赶得上吗？</code>，助理会转给项目经理。也可用 <code>/hive 项目</code> 直达。项目经理先核 Leader，查上次决定、链路、版本、需求池和验收依据，比较改期、缩范围和暂缓的代价。排版本仍找产品经理。</p>
+      <div><p>说 <code>/hive 我们来讨论下项目规划</code>，或直接问 <code>/hive 客户临时想加一个功能，原定试用还赶得上吗？</code>，助理会转给项目经理。也可用 <code>/hive 项目</code> 直达。项目经理先核 Leader，查上次决定、链路、版本、需求池和验收依据，比较改期、缩范围和暂缓的代价。调研和原型已齐，可以并行核对工期和验证窗口。只讨论就停在建议。确认后可让项目经理记里程碑，正式排版本仍找产品经理。这些都不自动开工。</p>
         <p>要启用，在 <code>workflow/config.toml</code> 的 <code>[project]</code> 下填 <code>leaders = ["felix", "alex"]</code>，换成本项目 <code>[people]</code> 里的一位或多位成员。名单限制调用这个岗位，团队查看规划沿用本人的飞书权限。</p>
         <p>首次说「初始化项目规划」才在团队文件夹建《项目规划》，在现有多维表格建「项目计划」。阶段、计划事项、里程碑放一张表，跨阶段的工作只记一行。甘特图显示确认过的日期，预测单独看。多位 Leader 共用一份决定和进展，明确说「按刚才的方案更新计划」才写入。</p>
         <p class="trace">Project Manager · 岗位卡 <a href="cards/project-manager.md"><code>project-manager</code></a><a href="tools/README.md#项目计划">查看配置与操作 →</a></p></div>
@@ -653,6 +653,11 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
 </section>
 
 <section id="handoff"><div class="sec-head"><span class="no">03</span><h2>跨队交接与换会话</h2></div>
+  <h3 id="goal">给一个目标，看团队交回什么</h3>
+  <p>在会话里告诉助理想改变什么，或从 Hive CLI「进行中」打开「本机跟进」。已有目标可点原记录查看、暂停或结束。即使没有工单，也能先交一份内部稿，再另起会话按原件复核。未通过时只在原范围返工一次。</p>
+  <p>持续职责要明确专业岗位、证据来源、判据、期限和轮数。例如请产品研究员在未来 8 小时核实邀请失败，最多看 3 批反馈，只交内部建议。没有新证据时等待。停用岗位、修改职责卡或项目配置后，先核对原授权。</p>
+  <p>把下一批记录放进已选的材料目录，团队会在观察期内自行核对。没有变化时不叫模型。交件通过和用户效果达标分别判断。展开结果看依据、反例和历次回执，明确留给你的问题在原处回答。</p>
+  <p><code>wf goal status</code> 只读进展。工作台默认观察 8 小时，最多 3 轮，每轮至多 4 次模型调用。只有明确选中的项目材料会交给模型，先脱敏。可以暂停或结束。不会改变值班等级或自行发布。详见<a href="tools/goal.md">材料范围、命令与停止条件</a>。</p>
   <p class="sub">AI 会话常要请别的队帮忙，比如开发写完请测试核一下，PM 请研究员查原话。中途会话断了、换了新会话或换了人，新会话不知道之前请过谁、查什么、结果回来没有，就容易重复派一份，或把没验过的当成验过了。<code>wf team</code> 是一本回执本，把每次请人帮忙记下来。它只记账，不开会话、不发消息。</p>
   <div class="jump"><a href="#handoff-case">一件事走两轮</a><a href="#resume">换会话后怎么接</a><a href="#extra">多请人的上限</a><a href="#delivery">核整条需求</a></div>
   <p>登记、接手、交回这些命令由 AI 自己跑，<a href="cards/pm.md"><code>pm</code></a>、<a href="cards/planner.md"><code>planner</code></a> 等岗位卡里写了。你只要知道换会话后能查。跨队请人查证、或者可能中途断开的才记。短问题当场问清就行，不用记。产品、开发、测试可以互相请，值守员在当班授权内也能请。</p>
@@ -757,6 +762,7 @@ workflow/engine/wf status</code></pre>
   <p class="after">开发版证据只覆盖实际测过的提交和环境。普通开发获准写表后，技术负责人把仍未解决的问题记入「Bug与优化」，报告里推荐另开的后续和已知缺陷也照「记一下」的分法记进「Bug与优化」或「调研」。正式验收由<a href="#test">测试团队</a>按目标包装入情况另核。按已合入的 PR 做黑盒质检另用<a href="#qa-inc">增量质检</a>。</p>
 
   <h3 id="progress">跑着时看进度</h3>
+  <p><strong>L3 自主交付试点。</strong>在已启用的项目说「把已确认的月度交接需求做好」，助理核对原单和当前等级，安排产品、开发、独立审查、测试与验收。原约定内最多返工一次。在「进行中」查看同一份委托的实测结果和本机候选。换范围、合并、发布和最终签收另看你的决定。无需单独创建目标。值守开关只决定是否主动扫描，关掉它也能在对话中交办。</p>
   <p>问 <code>/hive 工作进展</code>，或在 Hive CLI 的「进行中」打开「进展摘要」。先列需核对的事，再列在办、等待和近七天交件。工作台只在刷新时核对记录。同仓不同工作区共用一份。离线时在项目根查也可以。</p>
   <pre><code>workflow/engine/wf work list
 workflow/engine/wf work show dev:date-filter
@@ -1134,7 +1140,7 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
     <li>「表里不对的」每条带怎么办：重号、挪了一半、状态缺格、没挂链路……；需求已经接走了某条 bug（需求的来源写了「bug #41」）、那条 bug 还是「新」的也在这，照提示改成转需求。只列和你有关的，要看全表跟 AI 说一声。</li></ul>
   </div></details>
   <details><summary>飞书提醒怎么开启和停用</summary><div>
-  <p>首次用 <code>/hive</code> 开工或运行普通 <code>mine</code> 会尝试补建提醒规则。只查时用 <code>needs-lark.py mine --read-only</code>，保留现有提醒设置。成功时一屏末尾多一行「已接上飞书提醒」：工具在多维表格「自动化」里给你建好规则，给你的沟通、你负责的待办一进表，你提的沟通有了回复、你派的待办等你确认，飞书都直接推给你。规则都收在左边栏「飞书提醒」文件夹里；不想要哪条，点开把它停用（别删，删了下次会再建），不会再建回来。说「没接上飞书提醒」的，检查表的编辑权限和 <code>lark-cli</code> 的 <code>base:workflow</code> 授权。</p>
+  <p>想要提醒就跟 AI 说「接上飞书提醒」，或自己运行一次 <code>needs-lark.py mine</code>。平时查清单不会替你开。成功时一屏末尾多一行「已接上飞书提醒」：工具在多维表格「自动化」里给你建好规则，给你的沟通、你负责的待办一进表，你提的沟通有了回复、你派的待办等你确认，飞书都直接推给你。规则都收在左边栏「飞书提醒」文件夹里；不想要哪条，点开把它停用（别删，删了下次会再建），不会再建回来。说「没接上飞书提醒」的，检查表的编辑权限和 <code>lark-cli</code> 的 <code>base:workflow</code> 授权。</p>
   </div></details>
 
   <h3 id="todo">让同事办件事，怎么跟进结果</h3>
@@ -1288,13 +1294,13 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
   </div>
   <h3 id="watch-time">什么时候停？多久看一次？</h3>
   <p>开了就一直值，不问值多久。说「接班」或「停止值班」就停。想定个时间也行，例如「自动值班到明早九点」，到点停，不自动续。关掉开班的会话就算交班，终端关了、电脑重启也一样，值班派出的任务到下个检查点停；再说一声值班就在新会话开新班，没回的问题带过去。</p>
-  <p>没定过的每 15 分钟查一次表。说「十分钟看一次」或在 Orca 的 Hive 面板上点，可选 5 到 60 分钟，当班时马上生效，换班沿用。查表不花 AI 额度，没有新事不叫醒会话。</p>
+  <p>没定过的每 15 分钟查一次表。说「十分钟看一次」或在 Orca 的 Hive 面板上点，可选 5 到 60 分钟，当班时马上生效，换班沿用。查表不花 AI 额度，没有新事不叫醒会话。没人改表时，一轮只用 1 次飞书接口，授权了代接的用 2 次。</p>
   <p>第一次可以只读试班。接入飞书时核表和本版。只跟进 GitHub 上向 main 提交的 PR，可说「自动值班到下午五点，只值守 PR」，无需飞书。PR 默认只看点名给你的（请你或你的 team 审、你审过、指派给你），别人之间的只报条数，要看某条说编号。保持同一会话和电脑运行。合盖、断网会漏看，原有提醒照旧。</p>
   <p class="note"><span>白天、夜间的授权相同。同一项保留一个待答问题。没回、切模式或换班都不会解除待答。只暂停这项的代接、派工与交付，其他独立且获准的工作继续。</span></p>
   <h3 id="watch-level">放手到哪一级？</h3>
   <p>五级，每升一级只多放开一件事。在 Orca 的 Hive 面板上点，或说「值班放到 L3」，马上生效，往下调随时可以。一个项目一份，没选过的照下面的授权办。每一级能做什么由脚本放行和拦，不靠值守员自觉。</p>
   <div class="table-wrap"><table><tr><th>等级</th><th>谁找活</th><th>怎么做谁定</th></tr>
-    <tr><td><b>L1</b> 我点名才做</td><td>你点名。没点名的只查证、拟稿</td><td>问你</td></tr>
+    <tr><td><b>L1</b> 我点名才做</td><td>你点名。没点名的只查证</td><td>问你</td></tr>
     <tr><td><b>L2</b> 小 bug AI 接</td><td>小 bug 和提问直接办。认下的需求先出方案，你点头才开工。做完的它测和验</td><td>问你</td></tr>
     <tr><td><b>L3</b> 做法 AI 定</td><td>同 L2，需求不用再点头</td><td>它定，事后告诉你</td></tr>
     <tr><td><b>L4</b> 拆活 AI 定</td><td>目标内缺的活它自己补，逐件告诉你</td><td>同 L3</td></tr>
@@ -1498,6 +1504,7 @@ default = { model = "&lt;agy models 列的名&gt;", effort = "high" }</code></pr
     <tr><td><code>wf night status --brief</code></td><td class="wrap">核<a href="#watch-return">当班交接</a>，详查权限与待答用 <code>wf night status</code></td></tr>
     <tr><td><code>wf night every [分钟]</code></td><td class="wrap">看或改<a href="#watch-time">多久查一次表</a>，5 到 60</td></tr>
     <tr><td><code>wf night level [L1-L5]</code></td><td class="wrap">看或改<a href="#watch-level">放手到哪一级</a>，往上调带 <code>--quote &lt;你的原话&gt;</code></td></tr>
+    <tr><td><code>wf work options</code></td><td class="wrap">查项目自主等级与试点范围。带原单编号核实是否可办，不会开工</td></tr>
     <tr><td><code>wf work list</code></td><td class="wrap">只读查本机在办与近期交件，带 <code>--all</code> 查更早记录</td></tr>
     <tr><td><code>wf work show &lt;完整编号&gt;</code></td><td class="wrap">查交接单、下一步和原件位置</td></tr>
     <tr><td><code>wf start</code></td><td class="wrap">起 <code>queue.md</code> 里排给当前分支、没起过的；续这份检出断了的</td></tr>

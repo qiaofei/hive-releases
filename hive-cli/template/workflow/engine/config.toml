@@ -136,7 +136,7 @@ top = { model = "gpt-6.3-astra", effort = "xhigh" }  # Codex 暂无更高型号�
 #                                 # 多起停一次应用、多一场短会话（档位读 qa-inc-probe，没写照 qa-inc）。环境变了（登得上的人、进得去的入口、有没有数据）旧卡不沿用
 # probe_hours = 24                # 同一个环境（窗口、装好的包、账号、起法、靠的服务都没变）多少小时内沿用上回摸的、不重摸；0 = 每轮都摸。run --fresh 也重摸。只出卡不起窗口，照用摸过的
 # probe_max_min = 15              # 摸底那一场最多几分钟
-# experience = []                 # 手测经验：人手测时记问题的那几份，写卡前读，碰到的模块挑一两格照它画。飞书表格的一页（带 ?sheet=<子表 id>）、飞书文档、
+# experience = []                 # 手测经验：人手测时记问题的那几份，写卡前读，碰到的模块里跟这一轮改动对得上的照它画，一条一格。飞书表格的一页（带 ?sheet=<子表 id>）、飞书文档、
 #                                 # 知识库页写整个链接，仓里的文件写路径（相对仓根），例：["https://<租户>.feishu.cn/sheets/<token>?sheet=<子表 id>", "workflow/手测.md"]。
 #                                 # 经 [test] tool 的 doc-read 读：链接要飞书版（records-lark.py；表格要 sheets:spreadsheet:read，知识库页要 wiki:node:retrieve，文档缺什么 lark-cli 会说），
 #                                 # 仓里的文件两版都照本机读。读不到的不挡这一轮，通知里点名
@@ -169,6 +169,8 @@ top = { model = "gpt-6.3-astra", effort = "xhigh" }  # Codex 暂无更高型号�
 # pool_rulers = ["runtime"]       # 哪几把尺子量到的不经黑盒会话、直接进待审池（clip · occlusion · i18n · runtime · console）。别的只当线索：手把截图给会话看，
 #                                 # 会话觉得碍事才报；没单独进池的留在本轮目录 hand/alarms.jsonl，通知里有数
 # needs_timeout_s = 60            # 等下面 [blackbox.needs] 里的服务就绪最多等几秒
+# record_video = false           # 正式走格时录 WebM，供人判页定位到每个问题，只留在本轮目录
+# review_pass = false             # 人判页增加「通过的格」，盖 pass 章时留图。人判不过的新增为待审问题
 # review_base = ""                # 待审池的链接（文件版是路径）；空着头一回 init-review 建好写进 config.local.toml
 # [blackbox.sheet]                # 可选：sync-review 每把一条推进发现表，同步一份到一张表格的一页（团队记问题的公共表）：只在末尾加行，不改别人的行
 # url = "<那一页的链接>"           # 飞书的打开那一页、复制浏览器地址（带 ?sheet=<子表 id>）；lark-cli 要有 sheets:spreadsheet:read · write_only · drive:file:upload
@@ -184,14 +186,16 @@ top = { model = "gpt-6.3-astra", effort = "xhigh" }  # Codex 暂无更高型号�
 #                                 # 调低门槛仍需每个 PR 都有完整执行的格，未走完全轮的结果不跨分支复用
 #                                 # 一个「分支 | 模块范围」连着 2 轮没成就不再自动试（通知一次）：修好后 run --since-cursor --again
 # full_steps_per_cell = 12        # 全量巡检整卡按每格 4～12 步分配，单格最多 12 步。增量和摸底仍按 8 步分配
-# max_cells = 40                  # 增量一轮最多画几格（一格约一两分钟）。树的大小照这一轮改动的大小自动定：很小的 4 格、小的 8、中的 16、大的 28，再大的照这个数封顶；调低它，大的几档跟着封顶
 # keep_runs_days = 14             # 轮目录保留天数，0 = 不删。待补交、待审和待入表的图受保护。入表后使用状态目录 evidence/ 里的持久副本
 # hours = 24                      # run 不带参数时往回看几小时
 # poll_minutes = 15               # 守护多久看一次有没有新合进来的 PR（0 = 不轮询）
 # daily_at = "07:30"              # 守护每天这个点再跑一次（空 = 不定时）
 # daemon_env = []                 # 定时任务另外要带的环境变量名（值取 daemon-install 那个终端里的），例：["LARKSUITE_CLI_PROFILE"]。PATH · HOME · 语言 · 代理和代理例外 ·
 #                                 # 各家 CLI 配置目录的指向本来就带；名字像令牌的（TOKEN · KEY · SECRET…）不许写——令牌不进 plist，让 CLI 用它自己存在本机的登录态
-# session_max_min = 120           # 一次会话最多跑多久
+# session_max_min = 120           # 一场会话最多跑多久（分钟；制图、审卡、实测的每一场都照它）。黑盒实测照它分场：一场最多放 session_max_min ÷ 3 格（一格按 3 分钟排，最多 40 格），
+#                                 # 多的接着起下一场；哪一场跑满了、又盖出了新章，接着再起一场。制图和审卡各是一场、不分场，写卡那一场或审卡跑满了，这一轮就停在开测前：格多的轮别把它调小。
+#                                 # 格数不设上限：一轮几格、几场、大约多久，开测前起轮输出的「本轮规模」会说
+#                                 # （max_cells 已不再限制格数：旧配置里留着的照读、不生效，check 提醒一句，可以删掉）
 # [blackbox.needs]                # 受测应用靠的服务（AI / 模型网关、队列、对象存储、第三方的模拟器…）：名字 = 检查命令，退出码 0 = 起着、接上了。
 # "AI 服务" = "bash scripts/qa-ai-ready.sh"   # 应用起好以后、黑盒会话开始以前逐个核（在受测副本里跑，带 $PORT · $APP_TMP）：哪个没过这一轮不测、通知里点名。
 #                                 # 起它们是 [setup] command 和应用起法的事，这里只管「没起全就不测」。不写这一节 = 脚本不知道应用还靠什么，它们没起也照测

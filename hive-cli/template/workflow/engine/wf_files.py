@@ -4,7 +4,7 @@ import contextlib
 import fnmatch
 import os
 import re
-from tools.task_docs import regular_path, replace_bytes
+from tools.task_docs import queue, regular_path, replace_bytes
 
 STATUS = re.compile(r"\Astatus:[ \t]*(working|done|need_human|stuck)[ \t]*(?=\r?\n|\Z)")
 
@@ -14,6 +14,18 @@ def read_text(path):
         return path.read_text(errors="replace")
     except FileNotFoundError:
         return ""
+
+
+def goal_reference(prd, rows=None):
+    """任一演练标志都阻止普通交付。点名开工仍须验证完整原稿。"""
+    if rows is None:
+        rows = queue(prd.parent.parent / "queue.md")
+    return prd.parent.name in rows.trials or goal_text(read_text(prd))
+
+
+def goal_text(text):
+    return ("## 本机版本草案（未授权）" in text
+            or bool(re.match(r"#\s*本地目标演练", text.lstrip("\ufeff \n\t"))))
 
 
 def section(text, title):
@@ -124,6 +136,37 @@ def oneline(text, limit=600):
     if len(text) > limit:
         text = text[:text.rfind("。", 0, limit) + 1 or limit] + "……见报告"
     return text.rstrip("。")
+
+
+TRIAL_STOP = "演练已停止，不可续跑。"
+
+
+def trial_text(text):
+    """只处理展示副本。报告正文也可能引用旧版给出的续跑指令。"""
+    return re.sub(r"\bwf\s+start\b", "〔演练不可续跑，旧指令已失效〕", text)
+
+
+def task_message(st, *, trial=False):
+    said = st.get("said") or ""
+    if not (trial or "goal_local" in st or "goal_candidate" in st):
+        return said
+    # 旧版把普通任务的两种回法追加在问题和报告路径后。保留原问题，不改历史记录。
+    body, hint, _ = said.partition("\n报告首行写了 done，但「要你定什么」")
+    if hint or body.startswith("要你回一句："):
+        body = TRIAL_STOP + body.replace("要你回一句：", "要你定：", 1)
+    return trial_text(body)
+
+
+def task_notice(name, work, *, handback=None, logs, cards, ask):
+    """本人退回优先指向原报告。首行写了 done 却有待定的，另起一行说清怎么回。"""
+    if handback is not None and (handback / "report.md").is_file():
+        work = handback
+    path = work / "report.md"
+    paths = {"WF_LOGS": logs, "WF_DOCS": work, "WF_CARDS": cards}
+    if handback is not None:
+        return (TRIAL_STOP if ask else "") + trial_text(report_notice(path, False, paths))
+    hint = asked_notice(read_text(path), name) if ask else ""
+    return report_notice(path, ask, paths) + (f"\n{hint}。" if hint else "")
 
 
 def report_notice(path, ask, paths):

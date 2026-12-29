@@ -10,14 +10,19 @@
 .knowledge-folder button, .knowledge-folder svg, .knowledge-item > :not(.fill) { flex: none }
 .knowledge-note:empty { display: none }
 .knowledge-note, .knowledge-files { font-size: 12px; user-select: text }
+.knowledge-list .knowledge-note { padding: 2px 10px 8px }
 .knowledge-files { padding: 0; margin: 0; list-style: none }
 .knowledge-files li { border-top: 1px solid var(--line); padding: 6px 10px; overflow-wrap: anywhere }
 .knowledge-item {
   display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px;
   border: none; border-radius: 0; text-align: left; white-space: normal; overflow-wrap: anywhere;
 }
-.knowledge-item + .knowledge-item { border-top: 1px solid var(--line) }
+.knowledge-item ~ .knowledge-item { border-top: 1px solid var(--line) }
 .knowledge-item > svg { color: var(--muted) }
+.knowledge-choice { display: flex; align-items: center; padding-right: 10px }
+.knowledge-choice ~ .knowledge-choice { border-top: 1px solid var(--line) }
+.knowledge-choice > :not(.knowledge-item) { flex: none }
+.knowledge-choice .secondary { background: var(--card); color: var(--blue) }
 .knowledge-item strong { font-weight: 550 }
 .knowledge-path { display: block; font-size: 12px; color: var(--muted); user-select: text; overflow-wrap: anywhere }
 .knowledge-item .knowledge-path { margin-top: 2px }

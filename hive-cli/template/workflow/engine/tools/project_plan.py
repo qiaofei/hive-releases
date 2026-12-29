@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import needs_views
+import role_skills
 from lark_common import add_options, find, lark, records, token
 from needs_backup import files
 from needs_identity import me, one
@@ -33,6 +34,9 @@ def access():
     path = conf_path()
     if not path:
         die("找不到 workflow/config.toml")
+    manager = role_skills.project_roles(path.parent.parent).get("project-manager", {})
+    if not isinstance(manager, dict) or manager.get("enabled", True) is not True:
+        die("本项目未启用项目经理。成员可以请助理评估自己的工作。")
     try:
         cfg = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:

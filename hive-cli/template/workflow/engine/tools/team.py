@@ -57,7 +57,7 @@ def paid_handoffs(shared, key):
         raise SystemExit(f"委托 {key} 的交接记录异常，先核对原件") from exc
 
 
-def use(shared, key, action, *, before_charge=None):
+def use(shared, key, action, *, before_charge=None, amount=1):
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", key):
         raise SystemExit("委托号只认英文小写、数字和中间的短横线")
     file = task_docs.regular_path(shared / ".team" / key)
@@ -78,14 +78,14 @@ def use(shared, key, action, *, before_charge=None):
             raise SystemExit(f"委托 {key} 的用量记录异常，先核对原记录")
         if action == "status":
             return used, False
-        if used[action] >= LIMIT[action]:
+        if amount <= 0 or used[action] + amount > LIMIT[action]:
             return used, True
         if before_charge:
             before_charge()
-        record.write(action + "\n")
+        record.write((action + "\n") * amount)
         record.flush()
         os.fsync(record.fileno())
-        used[action] += 1
+        used[action] += amount
         return used, False
 
 
@@ -93,7 +93,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=[*LIMIT, "status"])
     parser.add_argument("--request", help="开跑前或单独受托时的委托号，任务内自动认")
+    parser.add_argument("--role", help="额外咨询一个专业岗位，先核对当前项目启用的岗位 ID。只扣次，不启动会话")
     args = parser.parse_args()
+    if args.role is not None:
+        if args.action != "add" or os.environ.get("WF_TASK") or os.environ.get("WF_NIGHT"):
+            raise SystemExit("仅原接单人可为额外咨询指定岗位。")
+        import role_skills
+        import team_roles
+        if not role_skills.common_dir():
+            raise SystemExit("请在发起委托的项目根目录核对岗位。")
+        rows = team_roles.lookup(Path(__file__).resolve().parents[1] / "cards", Path.cwd(), args.role)
+        if len(rows) != 1 or rows[0]["id"] != args.role or rows[0]["coordinator"] or args.role == "approver":
+            raise SystemExit("请按本项目可咨询的专业岗位 ID 指定。项目管理和 PR 审批沿用各自入口，未扣次。")
     try:
         shared, key = scope(args.request)
         used, full = use(shared, key, args.action)
@@ -102,7 +113,7 @@ def main():
     summary = f"委托号 {key} · 加派 {used['add']}/{LIMIT['add']} · 质疑 {used['challenge']}/{LIMIT['challenge']}"
     if full:
         raise SystemExit(summary + " · 本项已用完，沿用已有分工")
-    print(summary)
+    print(summary + (f" · 咨询 {args.role} · 未启动会话" if args.role else ""))
 
 
 if __name__ == "__main__":

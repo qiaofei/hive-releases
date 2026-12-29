@@ -40,36 +40,62 @@ def row_fields(match):
     return [s.strip() for s in CUT.sub("", match[2]).split("·")] if match else []
 
 
-def queue_item(match):
-    fields = row_fields(match)
-    target = next((s.removeprefix("并回 ").strip() for s in fields if s.startswith("并回 ")), "")
-    after = next((m[1] for s in fields if (m := re.fullmatch(r"在\s*`?([a-z0-9-]+)`?\s*之后", s))), None)
-    source = next((s.removeprefix("起于 ") for s in fields if s.startswith("起于 ")), target)
-    return target, after, source
+class Queue(dict):
+    """沿用每行的 (目标, 前件, 起点)，另保留演练约束，重名行不能抹掉它。"""
+    def __init__(self):
+        super().__init__()
+        self.trials = set()
+        self.ambiguous = set()
+        self.requests = {}
+
+    def add(self, match):
+        fields = row_fields(match)
+        if any(field.startswith("委托号 ") for field in fields):
+            self.requests.setdefault(match[1], []).append(CUT.sub("", match[0]))
+        targets = [s for s in fields if s.startswith(("并回 ", "演练起点 "))]
+        if any(s.startswith("演练起点") for s in fields):
+            self.trials.add(match[1])
+        if match[1] in self or len(targets) != 1:
+            self.ambiguous.add(match[1])
+        target = targets[0].partition(" ")[2].strip() if targets else ""
+        after = next((m[1] for s in fields if (m := re.fullmatch(r"在\s*`?([a-z0-9-]+)`?\s*之后", s))), None)
+        source = next((s.removeprefix("起于 ") for s in fields if s.startswith("起于 ")), target)
+        self[match[1]] = target, after, source
 
 
-def queue(path):
-    return {m[1]: queue_item(m) for line in path.read_text().splitlines()
-            if (m := ROW.fullmatch(line))} if path.exists() else {}
+def queue(path, *, read=Path.read_text):
+    result = Queue()
+    for line in read(path).splitlines() if path.exists() else []:
+        if match := ROW.fullmatch(line):
+            result.add(match)
+    return result
 
 
 def publish(root, name, st, status):
     root.mkdir(parents=True, exist_ok=True)
     path = root / "queue.md"
+    trial = st.get("goal_local")
+    work = root / name / "work"
+    if trial:
+        work = work / "development"
     for label, file in (("进度", "progress.md"), ("spec", "spec.md"), ("报告", "report.md")):
-        relative = root / name / "work" / file
+        relative = work / file
         if relative.is_file():
             status += f" · [{label}]({quote(relative.relative_to(root).as_posix())})"
     lines = path.read_text().splitlines() if path.exists() else []
     for i, line in enumerate(lines):
         if (match := ROW.fullmatch(line)) and match[1] == name:
-            lines[i] = CUT.sub("", line) + f" · 状态：{status}"
+            prefix = CUT.sub("", line)
+            if trial and st.get("phase") == "starting":
+                prefix = re.sub(r"\b并回 +(?=" + re.escape(st["into"]) + r"(?:\s|·|$))", "演练起点 ", prefix, count=1)
+            lines[i] = prefix + f" · 状态：{status}"
             break
     else:
         dep = f"在 {st['after']} 之后" if st.get("after") else "并发"
         if (request := (st.get("night") or st.get("night_history") or {}).get("request")) and request != name:
             dep += f" · 委托号 {request}"
-        lines.append(f"- {name} · 并回 {st['into']} · {dep} · 状态：{status}")
+        destination = "演练起点" if trial else "并回"
+        lines.append(f"- {name} · {destination} {st['into']} · {dep} · 状态：{status}")
     replace_bytes(path, ("\n".join(lines) + "\n").encode())
 
 

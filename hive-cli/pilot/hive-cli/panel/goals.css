@@ -1,0 +1,34 @@
+dialog:has(.goals) { width: min(485px, 100% - 20px); padding: 16px }
+.goals, .goal-body, .goals details[open], .goal-receipts, .goal-choices {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; overflow-wrap: anywhere;
+}
+.goals { gap: 5px }
+.goals > :empty { display: none }
+.goals > .tools > h2 { font-size: 15px }
+.goal-body { padding-top: 10px; gap: 12px }
+.goals :is(.field, h3, summary) { font-size: 12px; font-weight: 550 }
+.goals :is(textarea, select) { font-weight: 400 }
+.goals details { border-top: 1px solid var(--line); padding-top: 9px }
+.goals summary { cursor: pointer; color: var(--blue) }
+.goals summary:hover { text-decoration: underline }
+.goals details[open] summary { margin-bottom: 4px }
+.goals details[open] > * + * { margin-top: 8px }
+.goals details > section { border-top: 1px solid var(--line); padding-top: 8px }
+.goals details > section > small { display: block; margin-top: 4px }
+.goal-hero, .goal-question, .goal-terms {
+  display: grid; gap: 6px; padding: 11px 12px; font-size: 12px; line-height: 1.6;
+  border-radius: 9px; background: var(--fill); color: var(--muted);
+}
+.goal-hero { background: color-mix(in srgb, var(--blue) 8%, var(--card)); color: var(--ink) }
+.goal-hero > .goal-prose { font-size: 15px; font-weight: 550 }
+.goal-prose { font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere }
+.goals details .goal-prose { font-size: 12px; user-select: text }
+.goal-phase { font-size: 11px; color: var(--blue) }
+.goal-phase.met { color: var(--green) }
+.goal-phase:is(.blocked, .uncertain, .stopped), .goal-question h3 { color: var(--orange) }
+.goal-choices label { display: flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer }
+.goal-choices input { width: 14px; height: 14px; flex: none; margin: 0; accent-color: var(--blue) }
+.goal-measure { display: grid; gap: 6px; margin-top: 10px }
+.goal-measure input { width: 100%; min-width: 0; font-weight: 400 }
+.goals[aria-busy=true] .goal-body { opacity: .65 }
+.goals[data-writing] .goal-body { pointer-events: none }

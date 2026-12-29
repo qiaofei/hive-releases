@@ -33,6 +33,7 @@ ID = re.compile(r"[a-f0-9]{64}")
 SEMVER = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}")
 SAFE_ACTIONS = (["night", "end"], ["night", "revoke"], ["night", "status"],
                 ["night", "takeover"], ["team", "withdraw"], ["team", "status"],
+                ["goal", "status"], ["goal", "show"], ["goal", "pause"], ["goal", "close"],
                 ["work", "list"], ["work", "show"], ["work", "reclaim"])
 REQUIRED = {"work", "knowledge", "doctor", "night", "qa", "roles"}
 SCHEMA = 1
@@ -288,7 +289,7 @@ class Workspace:
         self.repo = digest(os.fsencode(self.common))
         self.state = self.main.with_name(self.main.name + ".wt") / ".state"
         self.task = ""
-        if self.path.parent == self.state.parent:
+        if self.path.parent == self.state.parent and self.path.name != ".check":  # wf check runs the gate there.
             self.task = self.path.name
             task = self.job(self.task)
             require(task.get("home"), "无法确认任务原工作区，请先核对任务记录。")
@@ -322,6 +323,14 @@ class Workspace:
     def shift(self):
         return read(self.state / ".nightwatch/shift.json", {})
 
+    def responsibility(self):
+        record = read(self.state / "goals/current.json", {})
+        owner = record.get("binding")
+        if (record.get("schema") == 2 and "responsibility" in record and record.get("phase") != "closed"
+                and isinstance(owner, dict) and owner.get("home") == str(self.path) and owner.get("owner") == os.getuid()):
+            return record
+        return {}
+
     def work(self, name, *, checkout=False):
         require(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) and len(name) <= 96, "请核对工作编号。")
         record = read(self.state / ".work" / (name + ".json"))
@@ -340,6 +349,11 @@ class Workspace:
 
     def bindings(self, *, include_qa=True):
         rows = []
+        try:
+            if goal := self.responsibility():
+                rows.append(dict(name="持续职责", id=goal.get("runtime_id"), state=goal["phase"]))
+        except (Problem, KeyError):
+            rows.append(dict(name="本机跟进", id=None, state="unknown"))
         files = sorted(self.state.glob("*/state.json")) + [self.state / ".nightwatch/shift.json"]
         for path in files:
             if not path.exists():
@@ -391,6 +405,12 @@ class Workspace:
     def binding(self, args, tool):
         if self.task:
             record = self.job(self.task)
+        elif tool == "wf" and args[:1] == ["goal"] and args[1:2] != ["start"]:
+            record = self.responsibility()
+        elif tool == "wf" and args[:2] == ["work", "show"] and len(args) > 2 and args[2].startswith("goal:"):
+            record = self.responsibility()
+            if record and args[2] != "goal:" + record.get("id", ""):
+                return None
         elif tool == "wf" and args[:2] == ["context", "open"] and len(args) == 3:
             subject = args[2]
             if subject.startswith("job:"):
@@ -404,9 +424,16 @@ class Workspace:
             return identifier(self.job(subject).get("runtime_id"))
         elif tool == "wf" and args[:1] in (["start"], ["_queued"], ["stop"], ["wait"], ["switch"]) and len(args) > 1:
             record = self.job(args[1])
-        elif tool == "wf" and args[:2] in (["work", "note"], ["work", "reclaim"]) and len(args) > 2:
+        elif (tool == "wf" and args[:2] in (["work", "note"], ["work", "reclaim"], ["work", "stage"])
+              and len(args) > 2 and not args[2].startswith("-")):
             name = args[2].removeprefix("job:")
             return identifier(self.work(name)[1])
+        elif tool == "wf" and len(args) > 2 and (args[:2] == ["work", "show"] and args[2].startswith("job:")
+                                                or args[0] == "team" and args[1] != "roles"):
+            name = args[2].removeprefix("job:")
+            if re.fullmatch(r"[a-z0-9-]{1,96}", name) and "stage" in read(self.state / ".work" / (name + ".json"), {}):
+                return identifier(self.work(name)[1])
+            return None
         elif tool == "wf" and args[:1] == ["night"] and args[1:2] != ["begin"]:
             # The engine's own shift lock enforces exclusivity and archives expired shifts.
             record = self.shift()
@@ -522,8 +549,12 @@ def dispatch(tool, args):
         if "--json" in args:
             print(json.dumps(result, ensure_ascii=False))
         else:
-            print(f"Hive {result['plugin']} · 本机 {result['latest']} · 新任务 {result['engine']} · "
-                  f"{result['reason'] or '跟随插件'}")
+            parts = [f"Hive {result['plugin']}"]
+            if result['latest'] != result['plugin'] or result['engine'] != result['latest']:
+                parts.append(f"本机引擎 {result['latest']}")
+            if result['engine'] != result['latest']:
+                parts.append(f"新任务 {result['engine']}")
+            print(" · ".join([*parts, result['reason'] or '跟随插件']))
             for row in result["bindings"]:
                 print(row["name"], row["engine"] or "待核实", row["state"], "" if row["available"] else "需恢复")
         return
@@ -585,6 +616,7 @@ def bridge(expected, op, name=""):
     root = channel_root()
     with lock(root):
         db = registry(root)
+        safe = op in ("duty", "duty-end", "goal", "goal-show", "goal-pause", "goal-close")
         receipt = op in ("work-check", "work-receipt") and name
         if receipt:
             require(name.startswith("desk-"))
@@ -592,16 +624,18 @@ def bridge(expected, op, name=""):
         try:
             current = select(ws, root, db, binding if receipt else None)
         except Problem:
-            require(op in ("duty", "duty-end") and expected == "recovery", "请核对项目版本。")
+            require(safe and expected == "recovery", "请核对项目版本。")
             current = select(ws, root, db, recovery=True)
         else:
             require(receipt or current["id"] == expected, "生效版本已变，请刷新项目并重新核对。")
-        if not receipt and ((op.startswith("duty") and op != "duty-begin") or name):
+        follow = op == "goal" or op.startswith("goal-") and op != "goal-start"
+        if not receipt and (follow or (op.startswith("duty") and op != "duty-begin") or name):
             try:
-                args = ["night"] if op.startswith("duty") else ["start", name]
-                current = select(ws, root, db, ws.binding(args, "wf"))
+                args = ["goal"] if follow else ["night"] if op.startswith("duty") else ["start", name]
+                if bound := ws.binding(args, "wf"):
+                    current = select(ws, root, db, bound, recovery=expected == "recovery")
             except Problem:
-                if op not in ("duty", "duty-end"):
+                if not safe:
                     raise
         key = current["id"]
         path = root / "releases" / key / BRIDGE / "bridge.py"

@@ -1,35 +1,38 @@
 // The menu is built from remembered checkouts. Discovery is reserved for
 // initial load, project management, adding a repo and the settings page.
-window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, busy, top, list, footer, choose, render, show, dialog, drafts,
-  setup, openKnowledge }) => {
-  let projects = [], installable = [], saved = [], truncated, welcome
+window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, busy, top, list, footer, choose, pause, render, show, dialog, drafts, store,
+  setup, openKnowledge, updatesEntry, watchUpdates }) => {
+  let projects = [], installable = [], saved = [], lapsed, truncated, welcome
   const branch = p => p.branch || '当前工作区'
   const available = record => projects.find(p => p.key === record.key && p.repo === record.repo)
   const rows = repo => projects.filter(p => p.repo === repo)
   const internal = p => /^hive\/(task|check)-/.test(p.branch)
-  // A project can have drafts for several branches, including ones since closed in Orca.
-  const draftRepos = new Map()
+  // The same workspace on the same branch, whose Hive files may have changed since.
+  const same = p => projects.find(next => ['id', 'path', 'branch', 'repo'].every(name => next[name] === p[name]))
   function update(project) {
     projects = projects.map(p => p.id === project.id ? { ...p, ...project } : p)
   }
   function remember(project) {
-    draftRepos.set(project.key, project.repo)
     const index = saved.findIndex(p => p.repo === project.repo)
     saved[index < 0 ? saved.length : index] = project
     update(project)
   }
 
-  async function read() {
-    const data = await request('projects')
+  async function read(updates = false) {
+    const data = await request('projects', updates ? { updates: true } : undefined)
     projects = data.projects
     installable = data.installable || []
     saved = data.saved
     truncated = data.truncated
-    for (const p of saved) draftRepos.set(p.key, p.repo)
+    lapsed = data.lapsed
     state.pluginVersion = data.pluginVersion
+    const previous = state.engine?.jobs
+    state.engine = data.engine
     state.issues = data.issues || []
     const current = saved.find(p => p.key === data.selected)
-    return current && available(current)
+    const selected = current && available(current)
+    await watchUpdates?.(selected, previous)
+    return selected
   }
 
   async function saveProjects(op, data) {
@@ -48,19 +51,23 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
   function remove(record) {
     const confirm = button('移除', 'secondary bad', async () => {
       await saveProjects('forget', { key: record.key })
-      for (const [key, repo] of draftRepos) {
-        if (repo !== record.repo) continue
-        drafts.delete(key)
-        draftRepos.delete(key)
-      }
+      for (const key of drafts.keys()) if (key.startsWith(record.repo + '\n')) drafts.delete(key)
+      store()
       if (state.project?.repo === record.repo) clearSelection()
       tell('')
       if (saved.length) management()
       else catalogue()
     })
+    const note = el('p', 'warn')
+    note.hidden = true
     show(el('div', 'form', el('h2', '', '移除 ' + record.name + '？'),
-      el('p', 'hint', record.path), el('p', '', '将从本机快捷菜单移除并清除面板草稿。项目文件和正在运行的任务会保留。'),
+      el('p', 'hint', record.path), el('p', '', '将从本机快捷菜单移除并清除面板草稿。项目文件和正在运行的任务会保留。'), note,
       el('div', 'tools finish', button('取消', 'secondary', () => dialog.close()), confirm)))
+    // Read behind the sheet. Not knowing must not hold up a removal.
+    if (available(record)) request('duty', { id: record.id, key: record.key }).then(({ duty }) => {
+      note.hidden = !(duty?.active || duty?.starting)
+      note.textContent = '自动值守还开着，移除后会接着跑。要停，先切到这个项目关掉开关。'
+    }, () => {})
   }
 
   function clearSelection() {
@@ -90,7 +97,7 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
         const active = project.key === record.key
         const pick = button(record.name + ' · ' + branch(record), 'project-item', () => {
           menu.hidePopover()
-          if (!p) return manage()
+          if (!p) return same(record) ? pause(same(record)) : manage()
           if (!active) return choose(p, true)
           trigger.focus()
         }, el('span', 'tick', active && icon('check')), el('span', 'fill cut', record.name),
@@ -134,7 +141,8 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
   }
 
   function picker(options, project, change) {
-    return select('开发分支', options.map(p => [p.key, branch(p)]), project.key,
+    const names = options.map(p => [p.key, branch(p)])
+    return select('开发分支', project ? names : [['', '选择分支'], ...names], project?.key || '',
       key => change(options.find(p => p.key === key)))
   }
 
@@ -150,23 +158,24 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
       tell(record.name + ' 的开发分支已设为 ' + branch(project) + '。', 'good')
     })
     show(el('div', 'form', el('h2', '', record.name + ' 使用 ' + branch(project) + ' 开发？'),
-      el('p', '', activate ? (project.managed ? '将从本机共享引擎打开此分支，项目文件保持原样。' : '将运行此工作区的 Hive 工具并打开工作台。同步仍写入 main。')
+      el('p', '', activate ? (project.managed ? '将从本机共享引擎打开此分支，项目文件保持原样。' : '将运行此工作区的 Hive 工具并打开工作台。以后「引擎更新」会写入此分支。')
         : '下次打开这个项目时，将运行此工作区的 Hive 工具。当前项目保持不变。'),
       el('p', 'hint', project.path), el('div', 'tools finish', button('取消', 'secondary', () => dialog.close()), save)))
   }
 
   function development(project) {
     const options = rows(project.repo).filter(p => !internal(p) || p.key === project.key)
-    const row = el('div', 'setting-row', el('span', 'fill', '开发分支'))
-    if (!options.some(p => p.key === project.key)) {
-      row.append(button('重新核对', 'link', manage))
+    const listed = options.some(p => p.key === project.key)
+    const only = listed && options.length === 1
+    const row = el('div', 'setting-row', el('span', 'fill', '开发分支', only && el('small', 'branch-hint', '在 Orca 打开别的分支后可换')))
+    if (!listed || only) {
+      row.append(only ? el('span', '', branch(project)) : button('重新核对', 'link', renew))
       return row
     }
     const field = picker(options, project, p => {
       field.value = project.key
       if (!state.busy && p && p.key !== project.key) confirmBranch(project, p)
     })
-    field.disabled = options.length === 1
     row.append(field)
     return row
   }
@@ -180,6 +189,7 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
   // Neither the knowledge screen nor the setup conversation needs a Lark row.
   function introduction() {
     const first = welcome === state.project.key
+    if (state.board.unread) return // Lark did not answer. That is no reason to set the project up again.
     const local = !state.board.scope
     if ((!local && !first) || state.tab !== 'mine' || state.query || state.stale) return
     const card = el('section', 'start',
@@ -254,7 +264,7 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
       el('ul', 'knowledge-files', paths.map(name => el('li', '', name))))
     show(el('div', 'form', el('h2', '', '为 ' + p.name + ' 安装 Hive？'),
       el('div', 'setting-list',
-        el('div', 'setting-row', el('strong', 'fill', branch(p)), el('small', '', 'Hive ' + plan.version + (plan.development ? ' · 开发目录' : ''))),
+        el('div', 'setting-row', el('strong', 'fill', branch(p)), el('small', '', '引擎 ' + plan.version + (plan.development ? ' · 开发目录' : ''))),
         el('div', 'setting-row hint', p.path)),
       el('label', 'knowledge-check', shared, '使用共享引擎 · 试用'),
       el('p', 'hint', '启用后，新任务跟随本机兼容版。每台电脑首次使用前需打开 Hive 准备运行包。独立安装仍可用。'),
@@ -296,23 +306,27 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
   function card(options, record, install = false) {
     const byBranch = name => options.find(p => p.branch === name)
     const devs = options.filter(p => /^dev\//.test(p.branch))
-    let p = options.find(p => p.id === record?.id) || (state.board?.actor && byBranch('dev/' + state.board.actor)) ||
+    let p = options.find(p => p.id === record?.id) || (record && byBranch(record.branch))
+    const closed = record && !p // Its branch is not open in Orca. Another one is for the person to pick.
+    if (!record) p = (state.board?.actor && byBranch('dev/' + state.board.actor)) ||
       (devs.length === 1 && devs[0]) || byBranch('dev') || byBranch('main') || options[0]
     const path = el('p', 'hint')
     const version = el('small')
     const update = next => {
       p = next
-      path.textContent = p.path
-      version.textContent = install ? '未安装 Hive' : p.version && 'Hive ' + p.version
+      path.textContent = (p || record).path
+      version.textContent = install ? '未安装 Hive' : p?.version ? '引擎 ' + p.version : ''
+      if (action) action.disabled = !p
     }
-    update(p)
     const action = record ? button('重新确认', 'secondary', () => confirmBranch(record, p))
       : install ? button('预览安装', 'secondary', () => preview(p))
         : button('添加', 'secondary', () => begin(p))
+    update(p)
     const box = el('section', 'project-card setting-list',
       el('div', 'setting-row', icon('repo'), el('strong', 'fill', record?.name || p.name), version),
       el('div', 'setting-row', el('span', 'fill', '开发分支'), picker(options, p, update)),
-      el('div', 'setting-row', el('div', 'fill', path, record && el('small', 'warn', '工作区或 Hive 配置已变，请核对后确认。')), action))
+      el('div', 'setting-row', el('div', 'fill', path, record && el('small', 'warn', closed
+        ? '原来的 ' + branch(record) + ' 没在 Orca 打开。打开后刷新，或换一条分支。' : '工作区或 Hive 配置已变，请核对后确认。')), action))
     if (install) box.append(el('div', 'setting-row', button('检测本机环境', 'link', () => inspect(p))))
     if (record) box.append(removal(record))
     return box
@@ -364,6 +378,7 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
     header(true)
     list.replaceChildren(el('div', 'settings-page add-results',
       ...(state.issues || []).map(issue => el('p', 'warn', issue)),
+      updatesEntry && el('div', 'setting-list', updatesEntry(manage, '返回管理项目')),
       truncated && el('p', 'warn', 'Orca 只返回了部分工作区。'), saved.map(managed), transfer()))
     list.scrollTop = offset
   }
@@ -413,10 +428,32 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
       return
     } finally { busy(false) }
     if (first && last) return choose(last, false)
+    const before = first && saved.find(p => p.key === lapsed)
+    if (before && same(before)) return pause(same(before))
     // Never return to a removed or unverified workspace after a rescan.
     if (state.project && state.project.key !== last?.key) clearSelection()
     if (adding || !saved.length) catalogue()
     else management()
   }
-  return { discover, manage, remember, update, selector, development, read, introduction }
+  /** His click after its files changed takes the same workspace and branch as they are now. */
+  async function renew() {
+    const p = state.project
+    busy(true)
+    try { await read() } finally { busy(false) }
+    return same(p) ? choose(same(p), true) : manage()
+  }
+  function bindings() {
+    return saved.map(record => {
+      const p = available(record)
+      if (!p) {
+        const fresh = same(record)
+        return { ...record, version: fresh?.version, unavailable: fresh ? '工作区有变化，请在「管理项目」重新确认。' :
+          '未找到绑定的工作区，请在 Orca 打开后重新检查。' }
+      }
+      if (p.taskCopy || internal(p) || !p.repo?.startsWith('git:')) return { ...p, unavailable: '请选择日常开发分支。' }
+      return p
+    })
+  }
+  return { discover, manage, remember, update, selector, development, read, introduction, renew, bindings,
+    get truncated() { return truncated } }
 }

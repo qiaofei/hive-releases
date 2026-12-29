@@ -82,6 +82,8 @@ def pick(cfg, writer=""):
 def switch(wf, name):
     """wf switch：等额度的留张条子，盯它的进程几秒内看见；停下的直接续上。再打一次换回来。"""
     st = wf.load(name) or sys.exit(f"没有任务 {name}")
+    if "commission" in st or "work_candidate" in st or "stage" in st:
+        sys.exit("原委托不能换人重开，先查原交接单。")
     if not (backup := order(wf.CFG)[2]):
         sys.exit("没排备用的那家：在 workflow/config.local.toml 的 [ai] 写 backup，或在 Hive CLI 面板的设置里排")
     choice = "" if st.get("writer") == backup else backup

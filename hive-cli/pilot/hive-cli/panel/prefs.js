@@ -1,5 +1,5 @@
 // Team settings are written to the selected checkout. AI and concurrency overrides are personal.
-window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, changed, renewed, extras, show, dialog }) => {
+window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, repairForm, changed, renewed, extras, show, dialog }) => {
   const tiers = { strong: '强档', top: '最高档' }
   let models, asked, expanded
 
@@ -58,7 +58,24 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, change
     changed()
     if (focus) document.getElementsByName(focus)[0]?.focus()
   }
-  const save = (changes, team = false) => act('configure', { confirm: true, stamp: config().stamp, changes, team })
+  const listed = (c, id) => [...c.items, ...c.project || [], ...(c.extras || []).flatMap(group => group.rows)].find(item => item.id === id)
+
+  /** Another session can write the same file while this page is open. The save was refused, so nothing is
+   * lost: take the new version and send again. Only when it changed the very thing being saved, ask. */
+  async function save(changes, team = false) {
+    const board = state.board, old = config()
+    const send = () => act('configure', { confirm: true, stamp: config().stamp, changes, team })
+    try { return await send() } catch (reason) {
+      let fresh
+      busy(true)
+      try { fresh = (await request('config')).config } catch { throw reason } finally { busy(false) }
+      if (board !== state.board || fresh.stamp === old.stamp) throw reason
+      board.config = fresh
+      const theirs = changes.map(({ id }) => listed(fresh, id)).find(item => item && !same(item.now, listed(old, item.id)?.now))
+      if (!theirs) return send()
+      throw new Error('刚有人把这项改' + (fresh.items.includes(theirs) ? '成了 ' + say(theirs, theirs.now) : '了') + '。要按你选的来，再确认一次。')
+    }
+  }
 
   function menu(label, name, options, value, onChange) {
     const field = select(name, options, value, onChange)
@@ -346,17 +363,12 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, change
     if (item.id === 'parallel') {
       const options = Array.from({ length: 9 }, (_, i) => [String(i + 1), i + 1 + ' 条'])
       if (!options.some(([id]) => id === String(item.now))) options.push([String(item.now), value])
-      const control = menu(title, item.id, options, String(item.now), n => {
-        actions.hidden = Number(n) === item.now
+      const control = menu(title, item.id, options, String(item.now), async n => {
         error.textContent = ''
+        await settle(() => save([{ id: item.id, value: Number(n) }]))
+        if (error.textContent) control.value = String(listed(config(), item.id).now)
       })
-      const actions = el('div', 'tools finish', button('取消', 'secondary', () => {
-        control.value = String(item.now)
-        actions.hidden = true
-        error.textContent = ''
-      }), button('保存到本机', 'primary', () => settle(() => save([{ id: item.id, value: Number(control.value) }]))))
-      actions.hidden = true
-      box.append(el('div', 'flex', el('span', 'fill', title), control), actions)
+      box.append(el('div', 'flex', el('span', 'fill', title), control))
     } else if (item.readonly) {
       box.append(el('div', 'flex', el('span', 'pref-label', title, subtitle && el('small', '', subtitle)),
         el('span', 'pref-value fill', value)), el('small', '', item.readonly))
@@ -364,10 +376,10 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, change
     } else {
       const role = item.kind === 'role'
       const origin = session && item.team ? (item.mine ? '本机已设置' : '团队岗位预设')
-        : role && (item.fixed ? (item.mine != null ? '本机固定' : '团队固定')
+        : role && (item.fixed ? (item.mine != null ? '本机固定' : item.followsModel ? '强度由团队定，模型跟默认档' : '团队固定')
           : item.tiers?.length ? '默认档 · 可提档' : '跟随默认档')
       const note = [subtitle, origin].filter(Boolean).join(' · ')
-      const description = profile ? subtitle : note
+      const description = profile && !item.followsModel ? subtitle : note
       const label = el('span', 'pref-label', title, description && el('small', '', description))
       const target = context && !profile && title !== item.label ? item.label + '，' + title : title
       const toggle = button('更改' + target + '，当前为' + value + (note ? '，' + note : ''), 'pref-toggle', () => {
@@ -375,6 +387,7 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, change
         if (edit) {
           edit.remove()
           toggle.focus()
+          changed() // Another session may have changed it meanwhile.
         } else {
           box.append(editor(item, () => toggle.click(), profile, origin))
           box.querySelector('select')?.focus()
@@ -395,12 +408,12 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, change
       const resetLabel = session ? (preset ? '恢复岗位预设' : item.delegated ? '清除偏好' : '跟随新会话')
         : clearTier ? '清除本机档位' : role && !item.teamFixed ? '取消固定' : '恢复预设'
       const note = session ? (item.delegated ? '本机派工偏好' : '本机已设置')
-        : role ? (item.teamFixed ? '团队固定' : '取消后跟随默认档') : '本机已修改'
+        : role && !item.teamFixed ? '取消后跟随默认档' : '本机已修改' + (preset && '，预设是 ' + preset)
       const restore = (session || role || clearTier || preset) && button(moved(item) && preset ? '用新预设' : resetLabel, 'link', reset)
       box.append(moved(item) ? el('div', 'flex pref-state',
         el('small', 'warn', '预设从 ' + say(item, item.was) + ' 变为 ' + (preset || say(item, null))),
         restore, button('保留我的', 'link', keep))
-        : el('div', 'flex pref-state', el('small', '', note + (!session && preset && (!role || item.teamFixed) ? ' · ' + preset : '')), restore))
+        : el('div', 'flex pref-state', el('small', '', note), restore))
     } else if (!session && item.kind !== 'role' && !same(item.team, item.now)) {
       box.append(el('small', '', '跟随本机默认档' + (preset && ' · 预设 ' + preset)))
     }
@@ -562,7 +575,8 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, change
         board.config = reply.config
       } catch (error) {
         clear()
-        return holder.append(el('p', 'hint warn', error.message))
+        return holder.append(el('div', 'form', el('p', 'hint warn', error.recheck ? '没读到，先按上面的「重新读取」。' : error.message),
+          /写坏了/.test(error.message) && el('div', 'tools', button('让 AI 修', 'secondary', () => repairForm(error.message)))))
       } finally { busy(false) }
       changed()
     }
@@ -571,11 +585,13 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, change
 
   const stale = () => (config()?.items || []).some(moved)
 
-  /** Tasks that wait for quota and can go on with another vendor. */
-  function waiting(task, ask) {
+  /** Tasks that wait for quota and can go on with another vendor. `bare`: its card already names it and says when. */
+  function waiting(task, ask, bare) {
+    const go = button('换 ' + task.to + ' 接着写', 'secondary', () => ask(task))
+    if (bare) return el('div', 'flex', go)
     const at = task.at && new Date(task.at * 1000).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
     return el('div', 'flex', el('div', 'fill', task.name, el('small', 'warn', (task.by || '写的那家') + ' 没额度' + (at ? '，' + at + ' 再续' : ''))),
-      button('换 ' + task.to + ' 接着写', 'secondary', () => ask(task)))
+      go)
   }
 
   return { section, stale, waiting }

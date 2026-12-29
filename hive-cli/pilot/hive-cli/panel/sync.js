@@ -1,5 +1,5 @@
 // Only an explicit click can sync. Status reads and old project responses cannot trigger a write.
-window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, busy, recheck }) => {
+window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, busy, recheck, jobs = () => 0 }) => {
   const node = el('section', 'sync')
   const section = el('section', 'form sync-settings')
   node.setAttribute('aria-label', '同步 Hive')
@@ -36,8 +36,8 @@ window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, b
       checked = op === 'sync-go'
     } catch (reason) {
       if (!current()) return
-      stale = reason.recheck
-      error = reason.message
+      stale = reason.recheck // The page has already said so, in one line for all of it.
+      error = stale ? '' : reason.message
       data = undefined
     } finally {
       if (p) busy(false)
@@ -63,7 +63,7 @@ window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, b
       pending: 'main 有 ' + (p.files?.length || 0) + ' 项 Hive 改动待提交',
       owed: 'main 的 Hive 迁移步骤待处理',
       ask: '同步前需确认迁移步骤',
-      blocked: '未同步，' + p.why,
+      blocked: (inSettings || !p.once) && '未同步，' + p.why,
       aside: inSettings && '上次同步的改动尚未合入 main。',
       newer: inSettings && 'main 的 Hive 版本更高，保留现有版本。',
       done: inSettings && checked && '已检查 main，Hive 版本一致。'
@@ -87,6 +87,8 @@ window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, b
     box.open = open
     return box
   }
+  const steps = rows => rows.map(({ version, about, text }) =>
+    fold([version, about && plain(about)].filter(Boolean).join(' · '), el('p', '', plain(text)), rows.length === 1))
 
   function sheet(p) {
     if (p !== data?.projects[0] || running) return
@@ -96,13 +98,12 @@ window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, b
     })
     const visit = act('打开 main 工作区', 'sync-open', false, p.state === 'pending' ? 'primary' : 'secondary')
     const cancel = button('取消', 'secondary', () => dialog.close())
-    const steps = () => p.steps.map(({ version, text }) => fold(version, el('p', '', plain(text)), p.steps.length === 1))
     const [title, words, body, tools] = {
       pending: () => ['Hive ' + p.version + ' 已同步', '请在 main 工作区检查以下改动，自行提交和推送。', files(p.files), [visit]],
       ask: () => ['确认同步到 main', 'Hive ' + p.version + ' → ' + data.version + '。同步后将打开会话核对以下步骤，等你确认后再执行。',
-        steps(), [cancel, act('同步并打开会话', 'sync-go', true)]],
+        steps(p.steps), [cancel, act('同步并打开会话', 'sync-go', true)]],
       owed: () => ['核对迁移步骤', '文件已同步。请先检查 Orca 中是否已有迁移会话，避免重复开启。',
-        steps(), [cancel, act('打开会话', 'sync-hand', true)]],
+        steps(p.steps), [cancel, act('打开会话', 'sync-hand', true)]],
       blocked: () => ['未能同步到 main', [p.why, p.tell].filter(Boolean).join('。'), files(p.files || []), [visit, act('重试', 'sync-go')]]
     }[p.state]()
     show(el('div', 'form sync-sheet', el('div', 'bar', el('h2', 'fill', title), glyph('关闭', 'close', () => dialog.close())),
@@ -119,13 +120,19 @@ window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, b
     const action = button(label, 'secondary', () => p?.state === 'ask' ? sheet(p) : run('sync-go', p))
     action.disabled = !!(running || !p || data.held || error)
     const target = el('div', 'fill', p ? p.name + ' · main' : 'main',
-      el('small', '', p?.version ? 'Hive ' + p.version : error ? '检查失败' : data ? '工作区不可用' : '正在检查…'))
+      el('small', '', p?.version ? 'Hive ' + p.version : error || stale ? '检查失败' : data ? '工作区不可用' : '正在检查…'))
     if (p) target.title = p.path
     const message = el('div', 'sync-feedback', feedback(), status(p, true))
     message.setAttribute('role', 'status')
-    const active = state.board?.work?.rows?.filter(r => r.id.startsWith('job:') && !r.closed)
-    if (active?.length) message.append(el('p', 'warn', '本机有 ' + active.length + ' 笔未结委托。同步前请在「进行中」核对还在用引擎的会话。'))
-    const hint = data?.held || '先拉取 origin/main，改动留在本地 main 待提交。' +
+    const active = !checked && jobs()
+    if (active) message.append(el('p', 'warn', '「进行中」还有 ' + active + ' 件没办完。先看看有没有会话还在跑，再同步。'))
+    const mine = state.project
+    // Main is ahead of the branch in use, which goes on running its own copy.
+    const waits = p && p.id !== mine?.id && mine?.version && p.version &&
+      mine.version.localeCompare(p.version, 'en', { numeric: true }) < 0 && 'main 已是 ' + p.version + '，' +
+      (mine.branch || '当前分支') + ' 还是 ' + mine.version + '。' + (p.state === 'pending' ? '提交 main 后，' : '') +
+      '把 main 合进 ' + (mine.branch || '当前分支') + ' 才生效。也可从「引擎更新」直接升级开发分支。'
+    const hint = data?.held || waits || '先拉取 origin/main，改动留在本地 main 待提交。' +
       (p && p.id !== state.project?.id ? '开发分支保持不变。' : '')
     section.replaceChildren(el('h2', '', '同步 Hive'),
       el('div', 'setting-list',
@@ -135,7 +142,7 @@ window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, b
   }
 
   draw()
-  return { node, load, reset, get section() {
+  return { node, load, reset, files, steps, get section() {
     if (!data && !error && !running) load()
     return section
   } }

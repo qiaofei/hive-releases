@@ -1,5 +1,6 @@
 // Skill content stays out of the roster, board and model drafts. Only the selected
 // document is fetched, and all previews (including imported Markdown) are plain text.
+const unsaved = new Map() // By Skill, '' for a new one. Settings are rebuilt each time they open.
 window.hiveSkills = ({ state, el, button, select, request, busy, show, dialog }) => {
   const node = el('section', 'skill-library')
   node.setAttribute('data-pane', 'skills')
@@ -9,7 +10,8 @@ window.hiveSkills = ({ state, el, button, select, request, busy, show, dialog })
   const candidate = skill => skill.source === 'pick' || skill.source === 'local'
   const assigned = (skill, id) => Object.hasOwn(skill.roles || {}, id)
   const advised = skill => skill.recommended || []
-  const pending = skill => skill.missing ? [] : advised(skill).filter(id => !assigned(skill, id))
+  const pending = skill => skill.missing ? [] : advised(skill).filter(id => !assigned(skill, id) && !skill.declined?.includes(id))
+  const free = skill => [...controls.keys()].filter(id => !assigned(skill, id))
   const names = ids => ids.map(id => controls.get(id)?.role.label || id).join('、')
   const source = { builtin: '内置', custom: '自定义', package: '我的', pick: '推荐', local: '本机已有' }
   // Short labels for the English descriptions. Keep the installed metadata in the reader.
@@ -49,7 +51,7 @@ window.hiveSkills = ({ state, el, button, select, request, busy, show, dialog })
   function paint() {
     for (const entry of controls.values()) renderControl(entry)
     if (!data) {
-      node.replaceChildren(el('div', 'flex', el('p', 'warn fill', problem || '正在读取 Skills…'), problem && retry()))
+      node.replaceChildren(el('div', 'flex', el('p', 'warn fill', problem || '正在读取 Skills…'), problem && !state.stale && retry()))
       return
     }
     results()
@@ -65,7 +67,7 @@ window.hiveSkills = ({ state, el, button, select, request, busy, show, dialog })
       problem = ''
     } catch (error) {
       data = undefined
-      problem = error.message
+      problem = error.recheck ? '没读到 Skills。' : error.message // The page has already said why, with the way on.
     } finally { busy(false) }
     paint()
   }
@@ -172,9 +174,10 @@ window.hiveSkills = ({ state, el, button, select, request, busy, show, dialog })
   function edit(skill = {}, body = '', imported = false) {
     const form = el('form', 'skill-sheet')
     form.onsubmit = event => event.preventDefault()
+    const kept = !imported && unsaved.get(skill.id || '')
     const field = (key, label, value, placeholder, rows) => {
       const input = el(rows ? 'textarea' : 'input')
-      Object.assign(input, { name: key, value: value || '', placeholder, required: true, ...(rows && { rows }) })
+      Object.assign(input, { name: key, value: kept?.[key] ?? (value || ''), placeholder, required: true, ...(rows && { rows }) })
       input.setAttribute('aria-label', label)
       form.append(el('label', '', label, input))
       return input
@@ -187,15 +190,17 @@ window.hiveSkills = ({ state, el, button, select, request, busy, show, dialog })
     const content = field('body', '正文', body, '写下岗位需要遵循的步骤和判断标准，支持 Markdown。', 9)
     const error = alert()
     const fields = [name, description, content]
+    if (!imported) form.oninput = () => unsaved.set(skill.id || '', Object.fromEntries(fields.map(input => [input.name, input.value])))
     const submit = button('保存 Skill', 'primary', () => {
       if (!form.reportValidity()) return
       return run(error, async () => {
         await save({ action: 'save', skill: skill.id || '', name: name.value.trim(),
           description: description.value.trim(), body: content.value })
+        if (!imported) unsaved.delete(skill.id || '')
         close()
       }, fields)
     })
-    form.append(el('p', 'hint', used ? '保存后，' + used + '将一同使用新版本。' : '保存后到「岗位管理」添加给需要的岗位。'),
+    form.append(el('p', 'hint', used ? '保存后，' + used + '将一同使用新版本。' : '保存后点开它，用「分给岗位」挑谁来用。'),
       error, el('div', 'tools finish', button('取消', 'secondary', close), submit))
     show(form)
   }
@@ -299,23 +304,41 @@ window.hiveSkills = ({ state, el, button, select, request, busy, show, dialog })
         status.replaceChildren(count ? '已选 ' + count + ' 个岗位 · ' + modeNames[skill.mode] : '同时分配岗位（可选）')
         caption(count)
       }
-      const recommendations = advised(skill)
-      const others = [...controls.keys()].filter(id => !recommendations.includes(id))
-      const choice = id => {
-        const field = el('input')
-        Object.assign(field, { type: 'checkbox', value: id, name: 'install-' + id, onchange: render })
-        fields.push(field)
-        return el('label', 'flex', field, names([id]), recommendations.includes(id) && el('small', 'blue', '建议'))
-      }
-      const choose = button('选中建议岗位', 'link', () => {
-        for (const field of fields) if (recommendations.includes(field.value)) field.checked = true
-        render()
-      })
-      sheet.append(el('details', 'skill-roles', status, recommendations.length > 0 && choose,
-        el('div', 'skill-checks', [...recommendations, ...others].map(choice))))
+      sheet.append(el('details', 'skill-roles', status, ticks(skill, [...controls.keys()], fields, render)))
       render()
     }
     sheet.append(error, el('div', 'tools finish', ok))
+  }
+
+  /** Boxes to tick for these roles, the suggested ones first. They are added to `fields`. */
+  function ticks(skill, ids, fields, changed) {
+    const suggested = advised(skill).filter(id => ids.includes(id))
+    const choice = id => {
+      const field = el('input')
+      Object.assign(field, { type: 'checkbox', value: id, name: 'install-' + id, onchange: changed })
+      fields.push(field)
+      return el('label', 'flex', field, names([id]), suggested.includes(id) && el('small', 'blue', '建议'))
+    }
+    return [suggested.length > 0 && button('选中建议岗位', 'link', () => {
+      for (const field of fields) if (suggested.includes(field.value)) field.checked = true
+      changed()
+    }), el('div', 'skill-checks', [...suggested, ...ids.filter(id => !suggested.includes(id))].map(choice))]
+  }
+
+  function hand(skill) {
+    const error = alert(), fields = []
+    const picked = () => fields.filter(field => field.checked).map(field => field.value)
+    const ok = button('分给岗位', 'primary', () => run(error, async () => {
+      await save({ action: 'assign', skill: skill.id, roles: picked() })
+      close()
+      results(skill.id)
+    }, fields))
+    const render = () => { ok.disabled = !picked().length }
+    show(el('div', 'form skill-sheet', el('h2', '', '把「' + skill.name + '」分给哪些岗位？'),
+      el('p', 'hint', modeNames[skill.mode] + '。只影响本机这个项目，新会话生效。'),
+      el('div', 'skill-roles', ticks(skill, free(skill), fields, render)),
+      error, el('div', 'tools finish', button('取消', 'secondary', close), ok)))
+    render()
   }
 
   function recommend(one) {
@@ -358,6 +381,7 @@ window.hiveSkills = ({ state, el, button, select, request, busy, show, dialog })
         el('div', 'flex', el('h2', 'fill', skill.name), button('关闭', 'secondary', close)), el('pre', '', raw)))
     }), '查看原文')
     details.append(el('div', 'tools pref-note', view,
+      free(skill).length > 0 && button('把 ' + skill.name + ' 分给岗位', 'link', () => hand(skill), '分给岗位'),
       pending(skill).length > 0 && button('按建议分配 ' + skill.name, 'link', () => recommend(skill), '按建议分配'),
       custom(skill) && button('编辑 ' + skill.name, 'link', () => run(error, async () => edit(skill, (await read(skill)).body)), '编辑'),
       skill.source !== 'builtin' && button('删除 ' + skill.name, 'link skill-delete', () => remove(skill), '删除')), error)

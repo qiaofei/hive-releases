@@ -1,5 +1,6 @@
-"""AI Team 组织目录。列出职责及现有卡入口，不改变开发会话的成员范围。"""
+"""项目岗位。旧分组与 lead 仅供检索和旧版显示，不能代替授权。"""
 import json
+import sys
 
 TEAMS = {"product": "产品团队", "dev": "开发团队", "test": "测试团队", "shared": "助理团队"}
 
@@ -43,8 +44,8 @@ ROLES = {
         ("performance-tester", "性能与可靠性专家", "Performance & Reliability Tester", "按需评估性能、容量、稳定性和恢复", "performance-tester"),
     ],
     "shared": [
-        ("assistant", "助理", "Assistant", "/hive 的默认入口。查记待办和沟通，协调项目知识库建设，专业工作转交对应团队", "assistant"),
-        ("project-manager", "项目经理", "Project Manager", "助理转交项目规划，也可用 /hive 项目 直达。和 Leader 推演跨版本交付，确认后维护共同规划、跟进里程碑", "project-manager"),
+        ("assistant", "助理", "Assistant", "接成员委托，按需直接找专业岗位，在本人授权内跟进结果", "assistant"),
+        ("project-manager", "项目经理", "Project Manager", "与 Leader 推演范围、工期和验证窗口，按需咨询专业岗位，确认后维护共同规划", "project-manager"),
         ("watcher", "值守员", "Watcher", "协同值班报重点，小修直接做、有取舍先问。自动值班按授权修到 PR。能自己做多少看等级 L1 到 L5，一直值到你叫停", "nightwatch"),
         ("patrol", "巡视员", "Patrol", "人叫了才看派出去的活卡在谁手上，到期、提问没回、派了没认、做完没验收的发催办，同一件不重复催", "patrol"),
         ("documents", "文档管理员", "Documentation Coordinator", "体检项目知识库、维护目录和引用，获准后发布飞书文档", "documents"),
@@ -53,33 +54,47 @@ ROLES = {
 }
 
 
-def show(selector, as_json):
+def lookup(folder, root, selector=None, *, strict=False):
+    import role_skills
+    _, _, info = role_skills.catalog(folder, root)
+    if info["issue"]:
+        if strict:
+            raise ValueError(info["issue"])
+        print(info["issue"], file=sys.stderr)
     query = (selector or "").strip().casefold()
     query = ALIASES.get(query, query)
     pr_review = query in {"pr-review", "pr review"}
     rows = []
-    for team, entries in ROLES.items():
-        for key, name, title, job, cards in entries:
+    original = {key: name.casefold() for entries in ROLES.values() for key, name, *_ in entries}
+    for group in info.get("skillTeams", info["teams"]):
+        for role in group["roles"]:
+            key, name, cards = role["id"], role["label"], role["cards"]
             if pr_review:
                 if key not in {"reviewer", "approver"}:
                     continue
-            elif query and query not in {team, TEAMS[team], key, name.casefold(), title.casefold(), *cards.split()}:
+            elif query and query not in {group["id"], group["label"].casefold(), key.casefold(), name.casefold(),
+                                         original.get(key), role["title"].casefold(), *cards}:
                 continue
-            rows.append(dict(team=team, lead=LEADS[team], id=key, name=name, title=title, job=job, cards=cards.split()))
+            # team/lead remain available to old callers as directory metadata only.
+            row = dict(team=group["id"], lead=group["lead"], id=key, name=name, title=role["title"],
+                       job=role["job"], cards=cards, coordinator=key in ("assistant", "project-manager"))
+            if role.get("project"):
+                row["path"] = f"workflow/roles/{key}.md"
+            rows.append(row)
+    return rows
+
+
+def show(wf, selector, as_json):
+    rows = lookup(wf.HERE / "cards", wf.ROOT, selector)
     if not rows:
-        raise SystemExit("未找到该岗位。用 wf team roles 查看团队、岗位名和卡名")
+        raise SystemExit("未找到该岗位。用 wf team roles 查看本项目已启用的岗位和卡名")
     if as_json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return
-    if pr_review:
+    if (selector or "").strip().casefold() in {"pr-review", "pr review"}:
         print("单独审 PR 用手动 /pr-review（Codex 用 $pr-review），目标分支不限。以下两个岗位分别处理任务内审和 main 审批。")
-    names = {key: name for entries in ROLES.values() for key, name, *_ in entries}
+    groups = {**TEAMS, "project": "项目岗位", "ungrouped": "未分组岗位"}
     for r in rows:
-        if r["id"] == r["lead"]:
-            lead = "团队负责人"
-        elif r["team"] == "shared":  # 助理团队的岗位照旧能直接找，几件事相连才由助理排
-            lead = f"按需直接调用，多项相连由{names[r['lead']]}协调"
-        else:
-            lead = f"由{names[r['lead']]}统筹"
-        print(f"{TEAMS[r['team']]} · {r['name']} ({r['title']}) · {lead} · {r['job']} · "
-              + " / ".join(f"cards/{card}.md" for card in r["cards"]))
+        purpose = {"assistant": "协调岗位 · 成员委托", "project-manager": "协调岗位 · 仅项目 Leader"}.get(r["id"], "专业岗位")
+        paths = r.get("path") or " / ".join(f"cards/{card}.md" for card in r["cards"])
+        print(f"{groups[r['team']]} · {r['name']} ({r['title']}) · {purpose} · {r['job']} · {paths}")

@@ -6,6 +6,9 @@ import argparse
 from datetime import datetime, timezone
 import json
 import re
+import secrets
+
+import autonomy
 
 import pm_delivery
 import task_docs
@@ -13,7 +16,7 @@ from lark_common import plain
 from needs_identity import one
 from records_common import die
 
-TAKE, WAY, SPLIT, ORDER = 2, 3, 4, 5  # 从哪一级起：自己找活 · 自己定做法 · 自己补活 · 自己排先后
+TAKE, WAY, SPLIT, ORDER = autonomy.TAKE, autonomy.WAY, autonomy.SPLIT, autonomy.ORDER
 LEVELS = [dict(zip(("name", "say", "work", "way"), row)) for row in (  # 名字 · 一句话 · 谁找活 · 怎么做谁定。面板照这份显示
     ("我点名才做", "你点名才接单，做法也先问你。", "你点名", "问你"),
     ("小 bug AI 接", "小 bug 它自己修，认下的需求它先出方案，做完的它自己测和验，要选的仍问你。",
@@ -25,6 +28,7 @@ LEVELS = [dict(zip(("name", "say", "work", "way"), row)) for row in (  # 名字 
 DONE = ("待测试", "待验收")  # 做完了还没收的：需求两个都有，bug 只有「待验收」（等复测）
 FAILED = ("验收未过", "重开")  # 测过或验过，没过：需求 · bug
 WAIT = "等本人合 PR"
+RETURNED = "没过，退回来了。差什么看原行，接着做要本人交给开发"
 PULL = "PR 合了，本地的开发分支还没跟上，拉下来才接着测"
 RANK = {"高": 0, "中": 1, "低": 2}
 KEEP = 30  # 改动记录留最近几条
@@ -48,30 +52,55 @@ def path(state):
 def load(state):
     """没选过给空的。文件在却读不出、值不对，按 L1 办，并标明是读坏了，不是本人选的。"""
     file = path(state)
-    if not file.exists() and not file.is_symlink():
+    # A legacy client may rewrite level.json without understanding a project
+    # grant. An empty marker can only veto, never confer authority or mean a grade.
+    marker = file.with_suffix(".project")
+    required = marker.exists() or marker.is_symlink()
+    if not file.exists() and not file.is_symlink() and not required:
         return {"level": None, "log": []}
     try:
         data = json.loads(task_docs.regular_path(file).read_text())
         if type(data["level"]) is int and 1 <= data["level"] <= len(LEVELS) and isinstance(data["log"], list):
+            if required and ("project" not in data or marker.is_symlink() or not marker.is_file()):
+                raise ValueError
+            if "project" in data:
+                grant = data["project"]
+                if (not isinstance(grant, dict) or not re.fullmatch("[0-9a-f]{32}", grant["revision"])
+                        or not re.fullmatch("[0-9a-f]{64}", grant["binding"])):
+                    raise ValueError
+                return {"level": data["level"], "log": data["log"], "project": grant}
             return {"level": data["level"], "log": data["log"]}
     except (SystemExit, OSError, ValueError, KeyError, TypeError):
         pass
-    return {"level": 1, "log": [], "broken": True}
+    return {"level": 1, "log": [], "broken": True, **({"project_lost": True} if required else {})}
 
 
 def current(state):
     return load(state)["level"]
 
 
-def choose(state, level, quote, at):
+def choose(state, level, quote, at, *, project=None, watch_only=False):
     """回改之前的那一级。往上调是多授权，要留下本人的原话；往下调随时可以。"""
     before = load(state)
+    if before.get("project_lost") and project is None and not watch_only:
+        die("原项目设置缺失，已按 L1 暂停。核对后明确恢复项目或退回只值守。")
     if level > (before["level"] or 1) and not quote.strip():
         die("往上调等级要用 --quote 留下本人的原话")
     log = [*before["log"], dict(level=level, at=at, quote=quote.strip())][-KEEP:]
     file = path(state)
     file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    task_docs.replace_bytes(file, json.dumps(dict(level=level, log=log), ensure_ascii=False, indent=2).encode())
+    data = dict(level=level, log=log)
+    binding = project if project is not None else before.get("project", {}).get("binding")
+    marker = file.with_suffix(".project")
+    if binding and not watch_only:
+        task_docs.replace_bytes(marker, b"")
+        if project is None and level == before["level"]:
+            data["project"] = before["project"]
+        else:
+            data["project"] = dict(binding=binding, revision=secrets.token_hex(16))
+    task_docs.replace_bytes(file, json.dumps(data, ensure_ascii=False, indent=2).encode())
+    if watch_only:
+        marker.unlink(missing_ok=True)
     return before["level"]
 
 
@@ -105,11 +134,7 @@ def refuse(args, level):
 
 def limit(policy, level):
     """这一级当下能用的授权。L1 只认逐条批的，长期授权先放着不用；「需求开不开工」只看等级，本人另外收紧的照旧。"""
-    if level is None:
-        return policy
-    if level < TAKE:
-        return dict(tiers=1, no_bugs=True, no_replies=True, allowed=policy.get("allowed", {}), level=level)
-    return {**policy, "needs": level >= WAY, "level": level}
+    return autonomy.shift_policy(policy, level)
 
 
 def tasks(row):
@@ -128,11 +153,12 @@ def landing(wf, names, tip, remote):
     return "here" if has(tip) else "away" if has(remote()) else ""
 
 
-def check(wf, kind, row, tip, remote):
+def check(wf, kind, row, tip, remote, blockers):
     """L2 起，做完的接着安排测和验。合进来才测，测过才验，没过的退回给本人。"""
     state = one(row.get("状态" if kind == "需求" else "处理状态"))
     if state in FAILED and plain(row.get("任务")).strip():
-        return "hold", "没过，退回来了。差什么看原行，接着做要本人交给开发"
+        blockers.append(dict(code="returned", reason=RETURNED))
+        return "hold", RETURNED
     if state not in DONE:
         return None
     if not (names := tasks(row)):
@@ -141,7 +167,11 @@ def check(wf, kind, row, tip, remote):
     if where == "away":
         return "follow", PULL
     if not where:
-        return "follow", " ".join([WAIT, *re.findall(r"https://[^\s，。、；]+", plain(row.get("PR")))[-1:]])
+        # 表上的链接和任务名不能证明当前 PR 仍是原交件。由扫描另核本班交付。
+        pr = re.findall(r"https://[^\s，。、；]+|PR #\d+", plain(row.get("PR")) or plain(row.get("任务")))[-1:]
+        reason = " ".join([*pr, "还没合，合之前先看一眼"])
+        blockers.append(dict(code="unverified", reason=reason))
+        return "follow", reason
     if kind == "需求" and state == "待验收" and pm_delivery.tested(row):
         return "signoff", "测过了。请没做也没测过这条的产品经理，对照本人原话收或退"
     return "test", "合进来还没测。请没做过这条的测试负责人，在装好的那版上实测"

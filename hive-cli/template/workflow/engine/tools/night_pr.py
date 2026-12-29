@@ -68,7 +68,7 @@ def progress(summary):
             "wait": "等待补证或检查", "decide": "待本人决定"}[previous["verdict"]]
 
 
-def snapshot(wf, binding, policy, scope):
+def snapshot(wf, binding, policy, scope, *, cached=False):
     """返回表上和 PR 的待办、版本、提示，和没列出的 PR 条数（没点名给本人的；不进提示，免得别人开 PR 也叫醒 wait）。"""
     only = scope["only"] == ["pr"]
     if only:
@@ -76,7 +76,7 @@ def snapshot(wf, binding, policy, scope):
             die("值班身份已变，交班后重核")
         work, version, notes = {}, "", []
     else:
-        work, version, notes = board.snapshot(wf, binding, policy, scope)
+        work, version, notes = board.snapshot(wf, binding, policy, scope, cached=cached)
     others = 0
     if not included(scope):
         return work, version, notes, others

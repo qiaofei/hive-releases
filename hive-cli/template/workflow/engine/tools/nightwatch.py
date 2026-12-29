@@ -3,17 +3,23 @@ import argparse
 import contextlib
 from datetime import datetime, timedelta, timezone
 from functools import cache
+from itertools import chain
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import shutil
 import subprocess
+import sys
 import time
 
 import night_assist
 import night_board as board
 import night_choices as choices
+import night_delivery as delivery
+import autonomy
+import lark_cache
 import night_level as levels
 import night_pr
 import task_docs
@@ -25,6 +31,7 @@ POLL = 900  # 没读到时最久隔这么久再试
 FOREVER = datetime(2100, 1, 1, tzinfo=timezone.utc).timestamp()  # 没定交班时间，一直值到本人叫停或会话关了。写成很远的时点，别处照旧比大小
 FAILURES = (SystemExit, ValueError, OSError, subprocess.TimeoutExpired)
 HELP = "交班后由人复核，用 wf start <短名> <本人的决定> 明确接管，仍只提 PR"
+OVER = "本班已结束或授权已撤销。"  # 停在这句上的任务，同一个人再开班就接着做
 
 
 def stamp():
@@ -106,9 +113,26 @@ def jobs(wf):
     return found
 
 
-def delegated(running, key, record):
-    return next((name for name, job in running.items()
-                 if job["night"]["key"] == key or job["night"]["record"] == record), None)
+def unfinished(job):
+    return not (job.get("night_history") or job.get("pushed") or job.get("night_pr")) and job["phase"] != "merged"
+
+
+def underway(wf, running):
+    """还在跑的那几件的编号。盯它的进程已经没了的不算。"""
+    return {job["night"]["key"] for name, job in running.items()
+            if job["phase"] not in wf.ENDED and wf.work_process.supervisor(name, job) is not False}
+
+
+def other_release(wf, name, job):
+    """共享引擎换过版本：停下的、进程断了的任务仍归开工那版，本班这版不能替它续。"""
+    return (job.get("runtime_id") != getattr(wf, "RUNTIME_ID", None) and unfinished(job)
+            and (job["phase"] in wf.ENDED or wf.work_process.supervisor(name, job) is False))
+
+
+def delegated(running, key, record, reserved=None):
+    live = ((name, job["night"]) for name, job in running.items())
+    return next((name for name, ticket in chain(live, (reserved or {}).items())
+                 if ticket["key"] == key or record and ticket.get("record") == record), None)
 
 
 def require_slot(wf, sid, running):
@@ -120,29 +144,37 @@ def require_slot(wf, sid, running):
 
 def check_desk(wf, item):
     try:
-        if work_records.active(wf.STATE, item["work_key"]):
-            die(f"工作台已有委托 job:{item['work_key']}，查原进度，不重复开工")
+        if claim := work_records.Desk(wf.STATE).claim(item["work_key"], item.get("work_row")):
+            die(f"工作台已有委托 job:{claim['key']}，查原进度，不重复开工")
     except ValueError as error:
         die(str(error))
 
 
-def follow_existing(wf, work, running):
+def follow_existing(wf, work, running, reserved):
+    desk = work_records.Desk(wf.STATE)
     for key, item in work.items():
         if item["action"] in ("verify", "accept", "plan", "assist", "reply", "test", "signoff") and item.get("work_key"):
             try:
-                if work_records.active(wf.STATE, item["work_key"]):
-                    item.update(action="follow", desk=True, reason=f"工作台已有委托 job:{item['work_key']}，查原进度，不重复开工")
+                if claim := desk.claim(item["work_key"], item.get("work_row")):
+                    item.update(action="follow", desk=True, reason=f"工作台已有委托 job:{claim['key']}，查原进度，不重复开工")
                     continue
             except ValueError as error:
                 item.update(action="hold", desk=True, reason=str(error))
                 continue
-        if item["action"] in ("verify", "accept", "plan", "assist") and (name := delegated(running, key, item["row"]["record_id"])):
-            item.update(action="follow", reason=f"已有委托 {name}，查原进度，不重复开工")
+        if (item["action"] in ("verify", "accept", "plan", "assist")
+                and (name := delegated(running, key, item["row"]["record_id"], reserved))):
+            if name in running and other_release(wf, name, running[name]):
+                item.update(action="hold", reason=f"{name} 是更新前开工的，本班接不了。先交班，再用 wf start {name} <本人的决定> 按原版续上")
+            elif name in running:
+                item.update(action="follow", reason=f"已有委托 {name}，查原进度，不重复开工")
+            else:
+                why = f"已委托 {name}，本机任务记录缺失，核对原交件"
+                item.update(action="hold", reason=why, blockers=[delivery.issue("missing_task", why, task=name)])
 
 
-def progress(wf, shift):
+def progress(wf, shift, running):
     result = {}
-    for name, st in jobs(wf).items():
+    for name, st in running.items():
         ticket = st["night"]
         if ticket["shift"] != shift["shift"]:
             continue
@@ -154,9 +186,24 @@ def progress(wf, shift):
         if phase == "merged":
             phase = "已开 PR，合入与验收待核" if st.get("night_pr") else "已交出，待核实目标分支"
         result[name] = dict(key=ticket["key"], request=ticket.get("request", name), phase=phase,
+                            contract=ticket.get("contract"), status=ticket.get("status"),
+                            record=ticket.get("record"), proof=delivery.proof(shift, name, st), into=st.get("into"),
                             pr=st.get("night_pr"), result=st.get("said"), pushed=st.get("pushed"),
-                            evidence=ticket["evidence"], report=str(wf.docs(name) / "report.md"))
+                            evidence=ticket.get("evidence"), report=str(wf.docs(name) / "report.md"))
     return result
+
+
+def history(shift, live):
+    # 交付后的 PR 和提交号不随任务文件被删或改写而丢失。
+    tasks = dict(shift.get("tasks", {}))
+    for name, job in live.items():
+        old = tasks.get(name, {})
+        # 出口先保存 PR，随后才结束任务。两次写入之间读到的记录还要更新。
+        if job.get("proof") and old.get("proof") == job["proof"] and "contract" not in old:
+            tasks[name] = dict(old, contract=job["contract"], status=job["status"])
+        elif not old.get("pr") or (not old.get("proof") and old["pr"] == job["pr"] and old.get("pushed") == job["pushed"]):
+            tasks[name] = job
+    return tasks
 
 
 def called(s, key):
@@ -174,9 +221,9 @@ def bare(s, key, text):
     return re.sub(rf"^{number}\s*「?{re.escape(title)}」?\s*[：:，,·]?\s*", "", text) or text
 
 
-def merging(name, url, away, first=""):
+def merging(name, url, away):
     """要本人合的 PR，和合完要拉到本地的，各一行。"""
-    return f"拉到本地 · {name} · {levels.PULL}" if away else f"合 PR{first} · {name} · {url}".rstrip(" ·")
+    return f"拉到本地 · {name} · {levels.PULL}" if away else f"合 PR · {name} · {url}".rstrip(" ·")
 
 
 def sections(s):
@@ -190,6 +237,8 @@ def sections(s):
             "  |  ".join([f"计划交班 {s['deadline']}" if s["deadline"] else "一直值到本人叫停" if s["active"] else "没定交班时间",
                           *([f"每 {s['every'] or levels.EVERY} 分钟{source}"] if s["active"] else []),
                           f"上次成功{source} {s['last_read'] or '尚未读全'}"])]
+    if any(d["code"] == "merge" for d in s.get("deliveries", {}).values()):
+        head.append(f"合并建议依据 {s['last_read']} 的扫描结果，操作前请核对最新提交")
     if s.get("failed"):
         head.append(f"{source}中断，以下沿用上次结果。{s['failed']}")
     if s.get("level_broken"):
@@ -201,10 +250,31 @@ def sections(s):
         head.append(f"另有 {s['others']} 条别人的 main PR 没点名请你审，没列。要看某条，交班后用 --id pr:<号> 开班")
     todo, done, decided, idle = [], [], [], []
     named = lambda key: called(s, key)
+    pr = lambda name: "".join(f"PR #{n} " for n in re.findall(r"/pull/(\d+)$", s["tasks"][name]["pr"] or ""))  # 要他看的那个，点得开
+    expired, told_so = set(), settled(s)
+    for name, decision in s.get("deliveries", {}).items():
+        if decision.get("expired"):
+            key = s["tasks"][name]["key"]
+            expired.add(key)
+            todo.append((key, f"待核实 · {named(key)} · {pr(name)}{decision['reason']}"))
     for key, entry in s["pending"].items():
-        todo.append((key, f"待本人决定 · {named(key)} · {bare(s, key, entry['question'])} · 问题号 {entry['id']}"))
+        recheck = entry.get("recheck")
+        same = s.get("queue", {}).get(key, {}).get("record") == entry.get("record")
+        subject = named(key) if same else key
+        if entry.get("said"):
+            done.append(f"{subject} · 本人答过了，等在做的那件停下就照办")
+            continue
+        if recheck and key not in expired:
+            todo.append((key, f"待核实 · {subject} · {recheck['reason']}"))
+        label = "原问题待重核" if recheck or key in expired else "待本人决定"
+        question = bare(s, key, entry["question"]) if same else entry["question"]
+        todo.append((key, f"{label} · {subject} · {question} · 问题号 {entry['id']}"))
+        for cause in s.get("queue", {}).get(key, {}).get("blockers", []):
+            if cause["code"] in ("unknown", "unconfirmed"):
+                todo.append((key, f"待核实 · {named(key)} · {cause['reason']}"))
     for key in s["taken"]:
-        todo.append((key, f"本人接回 · {named(key)} · 不再派工，请核对在途结果"))
+        if key in s.get("queue", {}) or any(t["key"] == key for t in s["tasks"].values()):  # 收了的不再列
+            todo.append((key, f"本人接回 · {named(key)} · 不再派工，请核对在途结果"))
     for key in s["uncertain"]:
         todo.append((key, f"待核实 · {named(key)} 代接结果不明，勿重复写表"))
     for key in s.get("invalidated", []):
@@ -224,27 +294,46 @@ def sections(s):
             if item["action"] == "assisting" and ticket["shift"] != s["shift"]:
                 done.append("上班接续 · " + line)
             continue
-        if item["action"] == "hold":
+        if key in told_so and re.match("待本人确认|.*请本人批", item["reason"]):
+            idle.append((key, f"最近查表 · {key} {item.get('title', '')} · 本人答过了，照他说的先放着"))
+        elif item["action"] == "hold":
             todo.append((key, "待核实 · " + line))
         elif "请本人批" in item["reason"]:
             todo.append((key, "可以请你批 · " + line))
-        elif item["reason"].startswith((levels.WAIT, levels.PULL)):  # 以前的班交的、别人交的，也要本人合了才往下走
-            todo.append((key, merging(named(key), item["reason"].removeprefix(levels.WAIT).strip(), item["reason"] == levels.PULL)))
+        elif item["reason"] == levels.PULL:
+            todo.append((key, merging(named(key), "", True)))
+        elif any(b["code"] == "unverified" for b in item.get("blockers", [])):
+            todo.append((key, "待核实 · " + line))
         else:
             idle.append((key, ("最近查 PR · " if key.startswith("pr:") else "最近查表 · ") + line))
     for name, job in s["tasks"].items():
         target = job["pr"] or (f"已推送 {job['pushed']}，PR 待核" if job["pushed"] else job["report"])
-        word = "PR 已合" if landed(s, name) else s.get("doing", {}).get(name, job["phase"])
+        resting = not s["active"] and job["phase"] == "need_human" and (job["result"] or "").startswith(OVER)
+        word = ("PR 已合" if landed(s, name) else "停在交班那一刻，再开班就接着做" if resting
+                else s.get("doing", {}).get(name, job["phase"]))
         done.append(f"{named(job['key'])} · 开发团队 · {name} · {word} · {target}")
-        if job["result"] and not landed(s, name):
-            done.append("  " + job["result"])
         if job["pr"] and not landed(s, name):
-            first = "（先答上面那题）" if job["key"] in s["pending"] else ""  # 一边问要不要改，一边催合，人会先合了
-            todo.append((job["key"], merging(named(job["key"]), job["pr"], s.get("landed", {}).get(name) == "away", first)))
-        elif job["phase"] in ("need_human", "stuck") or "待人接管" in job["phase"]:
-            todo.append((job["key"], f"{named(job['key'])} · 开发团队停了 · {word}"))
+            # 原话可能还在催合。保留原交件，完整回执在 status 的 tasks。
+            done.append(f"  原交件 · {job['pushed'] or '提交待核'} · {job['report']}")
+            key = job["key"]
+            decision = s.get("deliveries", {}).get(name, {})
+            if (decision.get("expired") or key in s["pending"] or key in s["taken"]
+                    or key in s["uncertain"] or key in s.get("invalidated", [])):
+                continue
+            if decision.get("code") in ("merge", "sync"):
+                todo.append((key, merging(named(key), job["pr"], decision["code"] == "sync")))
+            else:
+                todo.append((key, f"待核实 · {named(key)} · {pr(name)}{decision.get('reason', delivery.UNKNOWN)}"))
+        elif not landed(s, name) and not resting:
+            if job["result"]:
+                done.append("  " + job["result"])
+            if job["phase"] in ("need_human", "stuck") or "待人接管" in job["phase"]:
+                todo.append((job["key"], f"{named(job['key'])} · 开发团队停了 · {word}"))
+    accounted = {(d["request"], d["item"]) for d in s.get("deliveries", {}).values() if d["code"] == "handoff"}
     for h in s.get("handoffs", []):
         if h.get("broken"):
+            if (h["request"], h.get("item")) in accounted:
+                continue
             ref = "/".join(filter(None, (h["request"], h.get("item"))))
             where = f" {ref} " if ref else ""
             todo.append((None, f"交接记录{where}读不了，请核对交接原件"))
@@ -260,10 +349,11 @@ def sections(s):
         subject = named(e["key"]) if e["key"] else "班次"
         if e["action"] == "answer":
             subject += " · 问题号 " + e["decision"] + ("（已续）" if e.get("used") else "")
-        text = " ".join(t for t in (e.get("result"), bare(s, e["key"] or "", e.get("evidence") or "")) if t)
+        said = "" if e["action"] == "reply" else bare(s, e["key"] or "", e.get("evidence") or "")  # 依据不是回给同事的话
+        text = " ".join(t for t in (e.get("result"), said) if t)
         (decided if e["action"] == "decide" else done).append(
             f"{e['at']} · {subject} · {WHO.get(e['action'], '值守员')} · {text}".rstrip(" ·"))
-    return head, todo, done, decided, idle
+    return head, delivery.group(s, todo), done, decided, idle
 
 
 def bullets(rows):
@@ -311,6 +401,18 @@ def looked(s):
     return {e["key"] for e in s["journal"] if e.get("key") and e.get("rev") == s["seen"].get(e["key"])}
 
 
+def settled(s):
+    """本人答过、之后原单没人再改的编号。"""
+    return {key for key, said in s.get("answered", {}).items() if s["seen"].get(key) == said["rev"]}
+
+
+def follow_answers(s, seen):
+    """答完后原单第一次变，是照他的话写回去的，跟到那一版为止。"""
+    for key, said in s.get("answered", {}).items():
+        if not said["wrote"] and seen.get(key, said["rev"]) != said["rev"]:
+            said.update(rev=seen[key], wrote=True)
+
+
 def unseen(s, idle, fresh=()):
     """还没看过：本班没在它现在这一版上记过一笔、也没委托出去的。版本一变又算没看过。"""
     skip = looked(s) | set(working(s)) | set(fresh)
@@ -349,7 +451,7 @@ def overview(s, fresh=(), removed=()):
 # 交班摘要每行先说是谁在办：人一眼看出流程走到了谁。
 WHO = {"review": "审批人", "accept": "值守员代接", "recovered": "值守员代接", "cancel": "值守员代接",
        "reply": "值守员代回", "decide": "值守员定", "allow": "本人批准",
-       "ask": "值守员问本人", "answer": "本人答复", "takeover": "本人接回", "release": "本人交回", "mode": "本人",
+       "ask": "值守员问本人", "answer": "本人答复", "restore-advice": "本人恢复提示", "takeover": "本人接回", "release": "本人交回", "mode": "本人",
        "level": "本人", "assist": "助理接手", "deliver": "助理交付"}
 
 
@@ -374,6 +476,7 @@ def handoffs(wf, shift):
         subject = row["version"]["key"] if row.get("watch") else row["task"]
         found.append(dict(request=request, item=key, round=row["round"], subject=subject, goal=row["goal"],
                           sender=handoff.TEAMS[row["sender"]], to=handoff.TEAMS[row["to"]],
+                          verified=row["phase"] == "verified" and not hold and bool(row["reply"]["result"]),
                           phase="待复核" if hold else handoff.PHASES[row["phase"]], hold=hold,
                           result=row["reply"]["result"] if row["phase"] in handoff.FINISHED else ""))
     return found
@@ -394,7 +497,7 @@ def local_stop(state, ticket):
     try:
         shift = read(state / ".nightwatch" / "shift.json")
         if not active(shift) or shift["shift"] != ticket["shift"]:
-            return "本班已结束或授权已撤销。" + HELP
+            return OVER + "再开班就接着做。自己接管用 wf start <短名> <本人的决定>，仍只提 PR"
         return ticket_change(shift, ticket)
     except (*FAILURES, KeyError, TypeError, AttributeError):
         return "无法核实本班授权。" + HELP
@@ -409,10 +512,10 @@ def branch(wf):
     return wf.git("symbolic-ref", "--short", "-q", "HEAD", cwd=wf.ROOT, check=False)
 
 
-def require_home(wf, shift):
+def require_home(wf, shift, *, local=False):
     stage = wf.tomllib.loads((wf.ROOT / wf.CONF).read_text()).get("pr_stage")
     if (str(wf.ROOT) != shift["home"] or branch(wf) != shift["branch"] or stage != shift["stage"]
-            or type(stage) is not type(shift["stage"]) or wf.PR_STAGE != stage):
+            or type(stage) is not type(shift["stage"]) or not local and wf.PR_STAGE != stage):
         die("检出、发起分支或交付配置已变，先交班")
 
 
@@ -428,6 +531,7 @@ def check_item(wf, shift, key, rev, expected):
                                 kind=shift.get("queue", {}).get(key, {}).get("kind"))
     current = work.get(key)
     if not current or rev != current["rev"] or shift["seen"].get(key) != rev:
+        lark_cache.forget(wf.STATE)  # 重新查的那次整份读，不靠改动号
         die("原行、归属、依赖或等级已变化，重新查表")
     if why := choices.barrier(shift, key, current["row"]["record_id"]):
         die(why)
@@ -436,11 +540,6 @@ def check_item(wf, shift, key, rev, expected):
     if key in shift.get("uncertain", {}):
         die("上次代接结果未核实，请先查原表")
     return current
-
-
-def settled(item, name):
-    """这条已经收了、移出范围了，或原行的「任务」写着这次交出的短名。"""
-    return not item or name in re.split(r"[^a-z0-9-]+", board.plain(item["row"].get("任务")))
 
 
 def contract(row):
@@ -512,6 +611,9 @@ def parser():
     level = cmds.add_parser("level", help="看或改放手到哪一级（L1 到 L5），马上生效")
     level.add_argument("level", nargs="?", type=levels.parse, metavar="L1-L5")
     level.add_argument("--quote", default="", help="往上调是多授权，留下本人的原话")
+    scope = level.add_mutually_exclusive_group()
+    scope.add_argument("--project", action="store_true", help="将这一档用于本机项目的已确认需求，只交本地候选，需 --quote")
+    scope.add_argument("--watch-only", action="store_true", help="退回只值守。与 L1 和 --quote 一起使用")
     every = cmds.add_parser("every", help="看或改多久查一次表（5 到 60 分钟），马上生效")
     every.add_argument("minutes", nargs="?", type=levels.minutes, metavar="分钟")
     scan = cmds.add_parser("scan", help="开班前按范围预览，开班后按本班范围刷新")
@@ -568,6 +670,7 @@ def parser():
 class Watch:
     def __init__(self, wf):
         self.wf = wf
+        self.invoked_from = Path.cwd()  # wf.ROOT 可能已被重定向到发起检出。
         directory = wf.STATE / ".nightwatch"
         self.file = directory / "shift.json"
         self.rules = directory / "policy.json"
@@ -581,13 +684,37 @@ class Watch:
         require_home(self.wf, shift)
         return shift
 
-    def summary(self, s):
+    def retained(self, s):
+        """只留防重的编号和原行。旧班没有索引时，从同一项目和身份的交接记录补一次。"""
+        result = {}
+
+        def remember(shift):
+            result.update(shift.get("reserved", {}))
+            for name, job in shift.get("tasks", {}).items():
+                if landed(shift, name):
+                    result.pop(name, None)
+                else:
+                    result[name] = dict(key=job["key"], record=job.get("record"))
+
+        if "reserved" not in s:
+            for path in self.file.parent.glob("*.json"):
+                if re.fullmatch("[0-9a-f]{16}", path.stem):
+                    old = read(path)
+                    if old.get("binding") == s["binding"]:
+                        remember(old)
+        remember(s)
+        return result
+
+    def summary(self, s, running=None):
         now = levels.load(self.wf.STATE)
         level = {"level": now["level"], "level_broken": now.get("broken", False)}
         every = levels.every(self.wf.STATE)
         if not s:
             return {"active": False, "message": "暂无值班记录", "every": every, **level}
-        running, tasks = jobs(self.wf), {**s.get("tasks", {}), **progress(self.wf, s)}
+        if running is None:
+            running = jobs(self.wf)
+        live = progress(self.wf, s, running)
+        tasks = history(s, live)
         on, gone = active(s), {"reason": "开班会话已关"} if closed(s) else {}
         if on:  # 旧班按它当时的等级显示，当班的照现在这一级
             gone.update(level)
@@ -598,13 +725,27 @@ class Watch:
             gone["assistance"] = {k: ticket for k, ticket in s["assistance"].items()
                                   if s.get("queue", {}).get(k, {}).get("record") == ticket["record"]}
         # doing 不进 tasks：wait 拿 tasks 比对有没有变化，进度行一动就叫醒会话太费。
-        return {"mode": "autonomous", "contact": "handoff", "pending": {}, "taken": {},
-                **s, **gone, "active": on, "here": s["session"] == me if me else None, "every": every, "next": self.due(s),
-                "tasks": tasks, "handoffs": handoffs(self.wf, s),
-                "doing": {n: doing(self.wf, n, j["phase"], running.get(n, {})) for n, j in tasks.items()},
-                "queue": choices.visible({**s, "level": gone.get("level", s.get("level"))}, s.get("queue", {})), "journal": night_pr.journal(self.wf.STATE, s),
-                "last_read": datetime.fromtimestamp(s["last_ok"]).astimezone().isoformat() if s.get("last_ok") else None,
-                "deadline": datetime.fromtimestamp(s["until"]).astimezone().isoformat() if s["until"] < FOREVER else None}
+        summary = {"mode": "autonomous", "contact": "handoff", "pending": {}, "taken": {},
+                   **s, **gone, "active": on, "here": s["session"] == me if me else None, "every": every, "next": self.due(s),
+                   "tasks": tasks, "handoffs": handoffs(self.wf, s),
+                   "doing": {n: doing(self.wf, n, j["phase"], running.get(n, {})) for n, j in tasks.items()},
+                   "queue": choices.visible({**s, "level": gone.get("level", s.get("level"))}, s.get("queue", {})), "journal": night_pr.journal(self.wf.STATE, s),
+                   "last_read": datetime.fromtimestamp(s["last_ok"]).astimezone().isoformat() if s.get("last_ok") else None,
+                   "deadline": datetime.fromtimestamp(s["until"]).astimezone().isoformat() if s["until"] < FOREVER else None}
+
+        source = None
+        if on and any(j.get("pr") for j in tasks.values()):
+            # status 不加载项目配置，撤权、换检出或配置损坏时仍可离线查历史。
+            with contextlib.suppress(*FAILURES):
+                require_home(self.wf, s, local=True)
+                source = self.wf.repo.origin()
+        summary.pop("reserved", None)  # 其他班的委托只用于防重。
+        summary["deliveries"] = delivery.visible(summary, live, running, source)
+        delivery.display(summary, summary["queue"])
+        if "order" in summary:
+            summary["order"] = [o for o in summary["order"] if summary["queue"].get(o["key"], {}).get("action") == "verify"
+                                and o["key"] not in settled(summary)]
+        return summary
 
     def due(self, s):
         """下次查表的时刻。间隔改短了马上照新的，没读到的照退避走。"""
@@ -626,6 +767,8 @@ class Watch:
                 s.update(ended=stamp(), reason="撤销授权" if revoke else "开班会话已关" if closed(s) else "本人接班")
                 save(self.file, s)
             if revoke:
+                if s:  # 撤销的授权不带进下一班，做到一半的也不接着做
+                    save(self.file, {**s, "revoked": True})
                 self.rules.unlink(missing_ok=True)
                 if (levels.current(self.wf.STATE) or 1) > 1:
                     levels.choose(self.wf.STATE, 1, "撤销全部值班授权", stamp())
@@ -633,17 +776,40 @@ class Watch:
 
     def level(self, a):
         """看或改放手到哪一级。只动本机这一份，断网、配置写坏时也能收。当班的 wait 马上照新的重查。"""
+        project = None
+        if a.watch_only and (a.level != 1 or not a.quote.strip()):
+            die("退出项目自主交付需选 L1 并用 --quote 留原话。")
+        if a.project:
+            if not a.level or not a.quote.strip():
+                die("启用项目自主交付需要本人明确选择等级并用 --quote 留原话。")
+            try:
+                project = autonomy.binding(self.wf)
+            except (OSError, ValueError) as exc:
+                die(str(exc))
         if a.level:
-            if os.environ.get("WF_TASK"):
+            if "WF_TASK" in os.environ or self.invoked_from.is_relative_to(self.wf.WT.resolve()):
                 die("开发副本不能改等级")
             with self.lock():
-                before = levels.choose(self.wf.STATE, a.level, a.quote, stamp())
+                current = levels.load(self.wf.STATE)
+                if not a.project and current.get("project") and a.level > current["level"]:
+                    autonomy.enrolled(self.wf, current)
+                if a.watch_only:
+                    import commission
+                    commission.check_exit(self.wf)
+                before = levels.choose(self.wf.STATE, a.level, a.quote, stamp(), project=project, watch_only=a.watch_only)
                 s = read(self.file)
-                if active(s) and before != a.level:
+                if active(s) and (before != a.level or a.project or a.watch_only):
+                    s["seq"] = s.get("seq", 0) + 1
                     s["journal"].append(dict(at=stamp(), action="level", key="", evidence=a.quote,
                                              result=(levels.title(before) if before else "没选过") + " → " + levels.title(a.level)))
                     save(self.file, s)
-        return {**levels.load(self.wf.STATE), "levels": levels.LEVELS}
+        result = {**levels.load(self.wf.STATE), "levels": levels.LEVELS}
+        if result.get("project"):
+            try:
+                autonomy.enrolled(self.wf, result)
+            except (*work_records.ERRORS, subprocess.SubprocessError):
+                result["project_stale"] = True
+        return result
 
     def every(self, a):
         """看或改多久查一次表。当班的 wait 几秒内照新的算，不叫醒会话。"""
@@ -703,9 +869,10 @@ class Watch:
         if args.cmd == "scan":
             mode = args.mode or "autonomous"
             work, ver, notes, others = night_pr.snapshot(wf, binding, dict(effective, assist=mode == "autonomous"), scope)
-            follow_existing(wf, work, jobs(wf))
             previous = read(self.file)
-            carry = previous if previous.get("binding") == binding else {}
+            carry = choices.carry(previous) if previous.get("binding") == binding else {}
+            running = jobs(wf)
+            follow_existing(wf, work, running, self.retained(carry or dict(binding=binding)))
             work = choices.visible({**carry, "mode": mode, "level": level, "failed": None}, work)
             return dict(preview=True, owner=who, account=account, home=str(wf.ROOT), version=ver, mode=mode, scope=scope,
                         level=level, policy=policy, order=levels.order(work, level), items=work, notes=notes, others=others)
@@ -730,13 +897,23 @@ class Watch:
             if closed(previous):
                 previous.update(ended=stamp(), reason="开班会话已关")
             if previous:
+                # 旧引擎可能在开工后、首次扫描前交班。归档时补记仍可见的原件。
+                previous["tasks"] = history(previous, progress(wf, previous, jobs(wf)))
                 save(self.file.with_name(previous["shift"] + ".json"), previous)
             if read(self.rules) != policy:
                 die("长期授权刚有变化，请重新核实")
-            carry = previous if previous.get("binding") == binding else {}
-            shift = dict(shift=secrets.token_hex(8), owner=who, account=account, binding=binding, home=str(wf.ROOT),
+            carry = choices.carry(previous) if previous.get("binding") == binding else {}
+            # 上一班做到一半的，本班接着做，本人点名批过的那句跟着走。
+            earlier = [] if not carry or carry.get("revoked") else [*carry.get("after", []), carry["shift"]]
+            half = {job["night"]["key"]: job["night"]["shift"] for job in jobs(wf).values()
+                    if job["night"]["shift"] in earlier and unfinished(job)}
+            grants = {k: v for k, v in carry.get("policy", {}).get("allowed", {}).items() if k in half}
+            if grants and not args.read_only:
+                effective["allowed"] = grants
+            shift = dict(shift=secrets.token_hex(8), after=sorted(set(half.values())), owner=who, account=account, binding=binding, home=str(wf.ROOT),
                          **choices.preference(args), pending=carry.get("pending", {}), taken=carry.get("taken", {}),
-                         uncertain=carry.get("uncertain", {}), assistance=carry.get("assistance", {}),
+                         uncertain=carry.get("uncertain", {}), assistance=carry.get("assistance", {}), answered=carry.get("answered", {}),
+                         reserved=self.retained(carry or dict(binding=binding)),
                          branch=branch(wf), stage=wf.PR_STAGE, until=until, started=stamp(), scope=scope, session=holder,
                          seen={}, changes=[], policy=effective, notes=[], journal=[], gaps=[], last_ok=None, tasks={})
             if getattr(wf, "RUNTIME_ID", None):
@@ -748,12 +925,14 @@ class Watch:
             save(self.file, shift)
         return self.scan(shift)
 
-    def landings(self, s):
+    def landings(self, s, running):
         """本班交出的 PR 合没合。合进开发起点的记下时刻，不再问，之后收了、退了都不再催合。"""
         known, found, ends = s.get("landed", {}), {}, cache(lambda into: board.ends(self.wf, into))  # 几个 PR 合到同一条，只取一次远端
-        for name, job in jobs(self.wf).items():
+        for name, job in running.items():
             if job["night"]["shift"] == s["shift"] and job.get("night_pr") and not landed(s, name):
                 with contextlib.suppress(*FAILURES):  # 问不到就下一轮再问，不耽误查表
+                    if job.get("into") != self.wf.target(s["branch"]):
+                        continue
                     where = levels.landing(self.wf, [name], *ends(job["into"]))
                     found[name] = stamp() if where == "here" else where
         return {**known, **found}
@@ -761,13 +940,17 @@ class Watch:
     def scan(self, s, *, changes_only=False):
         level = levels.current(self.wf.STATE)  # 先记等级再查表：查到一半切了，wait 对得出来，会再查一遍
         try:
-            work, ver, notes, others = night_pr.snapshot(self.wf, s["binding"], night_assist.policy(s), s["scope"])
-            merged = self.landings(s)
+            # 只认查原行之前已交付的任务。查表期间刚交出的要等下一轮对账。
+            running = jobs(self.wf)
+            tasks = history(s, progress(self.wf, s, running))
+            work, ver, notes, others = night_pr.snapshot(self.wf, s["binding"], night_assist.policy(s), s["scope"], cached=True)
+            merged = self.landings(s, running)
+            deliveries = delivery.reconcile(self.wf, s, tasks, running, work, ver, merged)
         except FAILURES as exc:
             with self.lock():
                 shift = self.reload(s["shift"])
                 if shift.get("seq") != s.get("seq"):
-                    die("另一轮扫描已完成，重新读取")
+                    return {**self.told(shift), "items": {}, "superseded": True}
                 if not shift.get("failed"):
                     shift["gaps"].append(dict(start=stamp(), error=str(exc)))
                 shift["failed"] = str(exc)
@@ -780,7 +963,7 @@ class Watch:
         with self.lock():
             shift = self.reload(s["shift"])
             if shift.get("seq") != s.get("seq"):
-                die("另一轮扫描已完成，重新读取")
+                return {**self.told(shift), "items": {}, "superseded": True}
             for key, pending in list(shift["uncertain"].items()):
                 if key in work:
                     item = work[key]
@@ -790,39 +973,81 @@ class Watch:
                         shift["journal"].append(dict(at=stamp(), key=key, action="recovered", result="已核实代接"))
                     else:
                         item.update(action="hold", reason="代接结果不明，先核实原表，不重复写")
-            running = jobs(self.wf)
-            follow_existing(self.wf, work, running)
-            choices.refresh(shift, work)
+            # 远端查询期间可能刚派出或交回另一项。在途停点仍照锁内的最新任务核。
+            current = jobs(self.wf)
+            shift["reserved"] = self.retained(shift)
+            follow_existing(self.wf, work, current, shift["reserved"])
+            whole = not (shift["scope"]["only"] or shift["scope"]["ids"])
+            lost = any(line.startswith("未读全 main PR") for line in notes)
+            choices.refresh(shift, work, lambda key: whole and not (lost and key.startswith("pr:")))
+            choices.settle(shift, underway(self.wf, current))
             seen = {k: v["rev"] for k, v in work.items()}
             removed = sorted(shift["seen"].keys() - seen.keys())
             changes = [k for k, v in seen.items() if shift["seen"].get(k) != v or
                        work[k].get("desk") != shift.get("queue", {}).get(k, {}).get("desk")]
+            # 远端提交变化不会改表上的 rev，也应叫醒 wait 并带回对应行。
+            for name, decision in deliveries.items():
+                key = tasks[name]["key"]
+                if decision != shift.get("deliveries", {}).get(name) and key in work and key not in changes:
+                    changes.append(key)
             if shift.get("failed"):
                 shift["gaps"][-1]["restored"] = stamp()
             if shift["last_ok"] and time.time() - shift["last_ok"] > 2 * max(POLL, self.pace()):
                 shift["gaps"].append(dict(last_ok=shift["last_ok"], restored=stamp(), error="长时间未查，期间撤回的变化无法保证看到"))
-            # 交出后写回原行、本人合了收了，都是正常往下走，不算在途条件变了。
-            invalid = {job["night"]["key"] for name, job in running.items() if job["night"]["shift"] == shift["shift"]
-                       and seen.get(job["night"]["key"]) != job["night"]["rev"]
-                       and not (job["phase"] == "merged" and settled(work.get(job["night"]["key"]), name))}
+            # 在途按整行版本停工。交出以后按开工约定和 PR 逐项对账。
+            invalid = {job["night"]["key"] for job in current.values() if job["night"]["shift"] == shift["shift"]
+                       and job["phase"] != "merged" and seen.get(job["night"]["key"]) != job["night"].get("rev")}
             shift["invalidated"] = sorted(invalid.union(shift.get("invalidated", [])))
             names = {**shift.get("gone", {}), **{k: v["title"] for k, v in shift.get("queue", {}).items()}}
-            shift["gone"] = {k: v for k, v in names.items() if v and k not in work}
+            shift["gone"] = {k: v for k, v in names.items() if k not in work}
             titles = {"需求": "需求", "bug": "原话", "待办": "标题", "调研": "题目", "沟通": "标题", "pr": "标题"}
             shift["queue"] = {k: dict(action=v["action"], reason=v["reason"], record=v["row"]["record_id"], kind=v["kind"],
-                                    fingerprint=board.digest([v["row"]])[:20],
+                                    blockers=v.get("blockers", []), fingerprint=board.digest([v["row"]])[:20],
                                     **({"desk": True} if v.get("desk") else {}),
                                     status=board.one(v["row"].get("状态")),
                                     title=self.wf.oneline(board.plain(v["row"].get(titles[v["kind"]])), 60),
                                     **({"head": v["pr"]["head"]} if v["kind"] == "pr" else {}))
                               for k, v in work.items()}
             shift["order"] = levels.order(choices.visible(shift, work), level)
+            follow_answers(shift, seen)
             shift.update(seen=seen, version=ver, landed=merged, last_ok=time.time(), next=time.time() + self.pace(), others=others, level=level,
                          changes=changes, removed=removed, notes=notes, failures=0, failed=None,
-                         seq=shift.get("seq", 0) + 1, tasks=progress(self.wf, shift))
+                         seq=shift.get("seq", 0) + 1, deliveries=deliveries,
+                         tasks=history(shift, tasks))
             save(self.file, shift)
+        self.carry_on(shift, work)
         items = {k: work[k] for k in changes} if changes_only else work
-        return {**self.told(shift, changes, removed), "items": choices.visible(shift, items)}
+        report = self.told(shift, changes, removed)
+        return {**report, "items": delivery.display(report, choices.visible(shift, items))}
+
+    def carry_on(self, s, work):
+        """上一班交班时停在检查点、没推送、原单没变的，沿用原来那次授权接着做。一次一件，和 run 一样占名额。"""
+        wf = self.wf
+        for name, st in jobs(wf).items():
+            ticket = st["night"]
+            key = ticket["key"]
+            if (ticket["shift"] not in s.get("after", ()) or not unfinished(st) or choices.barrier(s, key, ticket["record"])
+                    or key not in work or work[key]["rev"] != ticket["rev"]):
+                continue
+            stopped = st["phase"] == "need_human" and (st.get("said") or "").startswith(OVER)
+            if not stopped and (st["phase"] in wf.ENDED or wf.work_process.supervisor(name, st) is not False):
+                continue
+            with contextlib.suppress(SystemExit), wf.lock("start"), self.lock():  # 起不了的留在原处，照旧列「已有委托」
+                self.reload(s["shift"])
+                require_slot(wf, s["shift"], jobs(wf))
+                self.hand_on(name, st, s["shift"], "上一班停了，新开的班接着做，授权照旧")
+                return
+
+    def hand_on(self, name, st, sid, words):
+        """把上一班的票换到本班再起。在 start 和值班两把锁里用。"""
+        if other_release(self.wf, name, st):  # 先核版本再改票，不然任务起不来，票也回不去
+            die(f"{name} 是更新前开工的，本班接不了。先交班，再用 wf start {name} <本人的决定> 按原版续上")
+        ticket = {**st["night"], "shift": sid}
+        if self.wf.load(name) != st:
+            die("任务记录已变，先核实停点")
+        self.wf.save(name, {**st, "night": ticket})
+        with contextlib.redirect_stdout(sys.stderr):  # 标准输出留给本命令的 JSON
+            self.wf.start([name, words], ticket)
 
     def take_receipts(self, s, cache):
         """回执以原账为准。只记 wait 已报过的轮次，重试或两次等待之间到达的回执也能认出。"""
@@ -865,9 +1090,13 @@ class Watch:
             if not s.get("failed") and s.get("level") != levels.current(self.wf.STATE):
                 return self.scan(s, changes_only=True)
             if initial is None:
-                initial, began = len(s["journal"]), s["last_ok"] or time.time()
+                initial, began, read_at = len(s["journal"]), s["last_ok"] or time.time(), s["last_ok"]
             if len(s["journal"]) != initial:
                 return self.told(s)
+            if s["last_ok"] != read_at:  # 别处查过一次表（人在面板上刚写过），有变化就接着办
+                read_at = s["last_ok"]
+                if s["changes"] or s["removed"]:
+                    return self.told(s, s["changes"], s["removed"])
             require_home(self.wf, s)
             if result := self.take_receipts(s, ledger_cache):
                 return result
@@ -878,14 +1107,14 @@ class Watch:
                 result = self.scan(s, changes_only=True)
                 # 还有没看过的也返回：新事可能在 accept、allow、手动 scan 那一轮露过就被算作看过的变化，安静时段不能压到交班。
                 # 查得再勤，光为这个最多一刻钟叫醒一次。
-                if (result.get("failed") or s.get("failed") or result["changes"] or result["removed"]
-                        or result["tasks"] != s["tasks"] or result["notes"] != s["notes"]
+                if (result.get("superseded") or result.get("failed") or s.get("failed") or result["changes"] or result["removed"]
+                        or result["tasks"] != s["tasks"] or result.get("landed") != s.get("landed") or result["notes"] != s["notes"]
                         or (self.pace() >= POLL or time.time() - began >= POLL) and unseen(result, sections(result)[4])):
                     return result
-            elif (tasks := progress(self.wf, s)) != s["tasks"]:
+            elif (tasks := history(s, progress(self.wf, s, jobs(self.wf)))) != s["tasks"]:
                 with self.lock():
                     shift = self.reload(sid)
-                    shift["tasks"] = tasks
+                    shift["tasks"] = history(shift, tasks)
                     save(self.file, shift)
                 return self.told(shift)
             else:
@@ -894,7 +1123,8 @@ class Watch:
     def record(self, args, entry):
         with self.lock():
             s = self.reload(args.shift)
-            if s["seen"].get(args.key) != args.rev:
+            left = args.key not in s["seen"] and args.key in s.get("gone", {})  # 办完、取消的离开了清单，做过什么照样记
+            if not left and s["seen"].get(args.key) != args.rev:
                 die("编号或版本已变化，先重新扫描")
             s["journal"].append(dict(at=stamp(), key=args.key, rev=args.rev, evidence=args.evidence, **entry))
             save(self.file, s)
@@ -906,7 +1136,7 @@ class Watch:
             s = self.reload(args.shift)
             if why := choices.barrier(s, args.key, rid):
                 die(why)
-            if delegated(jobs(self.wf), args.key, rid):
+            if delegated(jobs(self.wf), args.key, rid, self.retained(s)):
                 die("已有委托，查原进度，不重复办理")
             if args.cmd == "assist":
                 check_desk(self.wf, item)
@@ -932,7 +1162,7 @@ class Watch:
             if why := choices.barrier(s, args.key, rid):
                 die(why)
             check_desk(self.wf, item)
-            if name := delegated(jobs(self.wf), args.key, rid):
+            if name := delegated(jobs(self.wf), args.key, rid, self.retained(s)):
                 die(f"{args.key} 已委托 {name}，不能重复代接")
             if args.key in s["uncertain"] or s["seen"].get(args.key) != args.rev or any(
                     e["key"] == args.key and e["action"] == "accept" for e in s["journal"]):
@@ -988,6 +1218,7 @@ class Watch:
                          quote=a.quote, at=stamp())
             if reviews:
                 entry.update(reviews=reviews, head=s["queue"][a.key]["head"])
+            s["seq"] = s.get("seq", 0) + 1
             s["policy"].setdefault("allowed", {})[a.key] = entry
             s["journal"].append(dict(at=stamp(), key=a.key, rev=a.rev, action="allow", evidence=a.quote,
                                      result="批准" + (" " + "、".join(reviews["actions"]) if reviews else "")))
@@ -1030,7 +1261,7 @@ class Watch:
         back = [r for r in board.read(base, "沟通") if r["record_id"] == rid]
         if len(back) != 1 or mark not in board.plain(back[0].get("回复")) or board.state("沟通", back[0]) != "已回":
             die("没读回回复，核对原表，不自动重写")
-        settle("已回复：" + self.wf.oneline(a.text, 60))
+        settle("已回复：" + a.text.strip())
         return self.scan(self.reload(a.shift))
 
     def _settle(self, a, action, result):
@@ -1046,29 +1277,42 @@ class Watch:
             die("任务短名或委托号无效")
         item = check_item(wf, s, a.key, a.rev, "verify")
         bug = item["kind"] == "bug"
+        if not bug and levels.load(wf.STATE).get("project"):
+            if self.invoked_from.is_relative_to(wf.WT.resolve()):
+                die("开发副本不能交办项目需求，请回发起检出。")
+            import commission
+            return commission.night(wf, a, s)
         if bug and not (a.repro or "").strip():
             die("需要 --repro 复现证据和 --evidence 原行为依据")
         if not branch(wf):
             die("没有可交付的分支")
         ticket = dict(shift=a.shift, key=a.key, rev=a.rev, request=a.request or name, record=item["row"]["record_id"],
-                      dependencies=item.get("dependencies", []),
+                      contract=delivery.contract(item), task=name,
+                      binding=s["binding"], into=wf.target(s["branch"]),
+                      status=board.one(item["row"].get("处理状态" if bug else "状态")),
+                      grant_status=board.one(item["row"].get("状态")), dependencies=item.get("dependencies", []),
                       doc=document(wf, name), evidence=a.evidence, repro=a.repro)
         prd = (wf.SHARED / name / "prd.md").read_text()
         tag = r"bug\s*#?\s*" + re.escape(a.key[4:]) if bug else re.escape(a.key)
         if not re.search(r"(?<![a-z0-9])" + tag + r"(?![a-z0-9])", prd, re.I):
             die("PRD 必须引用这一条的编号")
         own = self.choices_made(a.key, s, prd)
-        if not wf.repo.github(True):
+        ticket["origin"] = wf.repo.origin()
+        ticket["repository"] = wf.repo.github(True)
+        if not ticket["origin"] or not ticket["repository"]:
             die("不能核实 GitHub 仓库和目标分支，值守员只交付到 PR，先不开工")
         wf.repo.night_base(wf.target(s["branch"]), wf.PR_STAGE, ticket["dependencies"])
-        with wf.lock("start"):
+        with wf.lock("start"), self.lock():
             latest = self.reload(a.shift)
             if a.key in latest["uncertain"]:
                 die("代接结果待核实")
             running = jobs(wf)
             check_desk(wf, item)
-            if other := delegated(running, a.key, ticket["record"]):
+            reserved = self.retained(latest)
+            if other := delegated(running, a.key, ticket["record"], reserved):
                 die(f"{a.key} 已委托 {other}，检查旧任务，不能重复开工")
+            if name in reserved:
+                die(f"{name} 已有委托，检查旧任务，不能复用短名")
             require_slot(wf, a.shift, running)
             queued = task_docs.queue(wf.SHARED / "queue.md")
             if name in queued:
@@ -1078,11 +1322,11 @@ class Watch:
                 if prior.is_file() and re.search(r"(?<![a-z0-9])" + tag + r"(?![a-z0-9])", prior.read_text(), re.I):
                     die(f"{other} 的 PRD 已提及 {a.key}，核对原任务，不能重复开工")
             wf.start([name], ticket)
-        with self.lock():
-            s = read(self.file)
-            if s.get("shift") == a.shift:
-                s["journal"].extend(dict(at=stamp(), key=a.key, rev=a.rev, action="decide", evidence=line) for line in own)
-                save(self.file, s)
+            reserved[name] = dict(key=a.key, record=ticket["record"])
+            latest["reserved"] = reserved
+            latest["order"] = [o for o in latest.get("order", []) if o["key"] != a.key]
+            latest["journal"].extend(dict(at=stamp(), key=a.key, rev=a.rev, action="decide", evidence=line) for line in own)
+            save(self.file, latest)
 
     def choices_made(self, key, s, prd):
         """这次开工里值守员替本人定的先后和补的活。这一级不许的当场拒，许的交回去记账，不靠它自己想起来写。"""
@@ -1101,15 +1345,25 @@ class Watch:
     def control(self, a):
         """只改本机交接状态。收回不等网络，放行先在锁外重读原件，锁内再核问题。"""
         key = getattr(a, "key", "")
-        if a.cmd in ("answer", "release"):
-            if not a.quote.strip():
+        if a.cmd == "restore-advice" and ("WF_TASK" in os.environ or "WF_NIGHT" in os.environ
+                                          or self.invoked_from.is_relative_to(self.wf.WT.resolve())):
+            die("开发副本不能恢复合并提示，请本人回到发起检出操作")
+        running = None
+        before = read(self.file)
+        # 交班后本人在原会话里答的也算。那一班不再派工，只销问题，不用重查原单。
+        late = a.cmd == "answer" and before.get("shift") == a.shift and not active(before)
+        if a.cmd in ("answer", "release", "restore-advice"):
+            if a.cmd != "restore-advice" and not a.quote.strip():
                 die("请保留本人明确决定的原话")
-            before = self.reload(a.shift)
-            work = night_pr.snapshot(self.wf, before["binding"], night_assist.policy(before), before["scope"])[0]
-            item = work.get(key)
+            if late:
+                item = dict(rev=before["seen"].get(key), row=dict(record_id=before.get("pending", {}).get(key, {}).get("record")))
+            else:
+                before = self.reload(a.shift)
+                item = night_pr.snapshot(self.wf, before["binding"], night_assist.policy(before), before["scope"])[0].get(key)
         with self.lock():
             s = read(self.file)
-            require_shift(s, a.shift)
+            if not late or s.get("shift") != a.shift:
+                require_shift(s, a.shift)
             if a.cmd != "takeover":
                 require_home(self.wf, s)
             rev = s["seen"].get(key)
@@ -1131,21 +1385,56 @@ class Watch:
             elif a.cmd == "ask":
                 if not rev or a.rev != rev:
                     die("编号或版本已变化，先重新扫描")
-                existing = key in s.get("pending", {})
+                existing = s.get("pending", {}).get(key, {}).get("question") == a.question.strip()
                 choices.ask(s, key, a.question)
+                # 返回给提问人的原交件必须同时落盘。答复时可能已经拿不到任务文件。
+                running = jobs(self.wf)
+                s["tasks"] = history(s, progress(self.wf, s, running))
                 if existing:
-                    return self.summary(s)
+                    save(self.file, s)
+                    return self.summary(s, running)
                 event.update(result="登记待答问题", decision=s["pending"][key]["id"])
             else:
-                if not rev or not item or rev != item["rev"] or s.get("failed") or key in s["uncertain"]:
+                if (not rev or not item or rev != item["rev"] or key in s["uncertain"]
+                        or not late and (s.get("failed") or before.get("seq") != s.get("seq"))):
+                    lark_cache.forget(self.wf.STATE)
                     die("原行、范围或依据已变化，先重新扫描再核对")
                 rid = item["row"]["record_id"]
                 guard = s.get("taken" if a.cmd == "release" else "pending", {}).get(key)
-                if not rid or not guard or guard.get("record") != rid:
+                if a.cmd != "restore-advice" and (not rid or not guard or guard.get("record") != rid):
                     die("编号与保留的原行不符，先核对原表，不能解除其他事项")
-                name = delegated(running := jobs(self.wf), key, rid)
-                if name and running[name]["phase"] not in self.wf.ENDED:
+                running = jobs(self.wf)
+                name = delegated(running, key, rid)
+                if name and running[name]["phase"] not in self.wf.ENDED and a.cmd != "answer":
                     die("原任务尚在途，先核实停点")
+                if a.cmd == "answer" and (guard["id"] != a.decision or guard["rev"] != rev):
+                    die("待答问题或原版本不符，先查本班记录")
+                # 交件文件暂缺也不能把这条答复当成普通问题。只认本班原交件。
+                s["tasks"] = history(s, progress(self.wf, s, running))
+                sent = next((n for n, j in s["tasks"].items() if j.get("pr") and j["key"] == key), None)
+                if a.cmd == "restore-advice":
+                    current = self.summary(s, running)["deliveries"].get(sent, {})
+                    if (a.rev != rev or current.get("code") != "withheld" or current.get("decision") != a.decision
+                            or current != s.get("deliveries", {}).get(sent)):
+                        die("需先答复、重新扫描并核对本班仍阻塞的交件与问题号")
+                    job = self.checked_job(s, sent, running, rid, a.head)
+                    s.get("merge_holds", {}).pop(key, None)
+                    event.update(task=sent, head=a.head, proof=job["proof"], decision=a.decision,
+                                 result=f"问题号 {a.decision} · 仅恢复 {sent} {a.head} 的合并提示，待重扫")
+                elif a.cmd == "answer":
+                    s.setdefault("answered", {})[key] = dict(rev=rev, wrote=False)
+                    if a.resume_merge_advice is not None:
+                        self.checked_job(s, sent, running, rid, a.resume_merge_advice)
+                        event.update(resume_merge_advice=a.resume_merge_advice)
+                    # 旧参数只作交件校验。记录自由文本的这一步永远不能解除阻塞。
+                    missing = not name and delegated({}, key, rid, self.retained(s))
+                    event["delivered"] = bool(sent or missing)
+                    if event["delivered"] and not landed(s, sent):
+                        s.setdefault("merge_holds", {})[key] = a.decision
+                if sent:
+                    old = s.setdefault("deliveries", {}).get(sent, {})
+                    if not old.get("expired"):
+                        s["deliveries"][sent] = dict(old, code="rescan", reason="决定已更新，重新扫描核实交件")
                 if a.cmd == "release":
                     if rev != a.rev:
                         die("接管记录或版本不符")
@@ -1154,19 +1443,37 @@ class Watch:
                     if ticket and ticket["rev"] != rev and item["action"] == "assist":
                         del s["assistance"][key]
                     event.update(result="本人交回范围，仍须核权", evidence=a.quote)
-                else:
-                    if guard["id"] != a.decision or guard["rev"] != rev:
-                        die("待答问题或原版本不符，先查本班记录")
-                    del s["pending"][key]
-                    event.update(result="已答复 · " + guard["question"], decision=a.decision,
-                                 evidence=a.quote, task=name)
+                elif a.cmd == "answer":
+                    wait = key in underway(self.wf, running)
+                    if wait:  # 问题先留着，在跑的才会停到检查点。停下就销
+                        guard["said"] = a.quote
+                    else:
+                        del s["pending"][key]
+                    event.update(result=f"已答复{f'，等 {name} 停下再用 resume 续' if wait else ''} · " + guard["question"],
+                                 decision=a.decision, evidence=a.quote, task=sent or name)
+            s["seq"] = s.get("seq", 0) + 1  # 锁外已开始的扫描不能覆盖本人刚改的决定
             s["journal"].append(event)
             save(self.file, s)
-        return self.summary(s)
+        return self.summary(s, running)
+
+    @staticmethod
+    def checked_job(s, name, running, rid, head):
+        job = s["tasks"].get(name, {})
+        old = s.get("deliveries", {}).get(name, {})
+        if (not name or not job.get("proof") or job.get("record") != rid or name not in running
+                or old.get("code") not in ("merge", "withheld") or old.get("proof") != job["proof"]
+                or job["proof"] != delivery.proof(s, name, running[name])
+                or not head or job["pushed"] != head or job["key"] in s.get("taken", {})):
+            die("恢复提示需要本班已核实的原交件和完整提交号，先重新扫描")
+        return job
 
     def resume(self, a):
         """仅本班、原票、已停、未推送且已明确答复的任务。答复只用一次。"""
-        wf, s = self.wf, self.reload(a.shift)
+        wf = self.wf
+        with self.lock():
+            s = self.reload(a.shift)
+            choices.settle(s, underway(wf, jobs(wf)))
+            save(self.file, s)
         answer = next((e for e in reversed(s["journal"]) if e["key"] == a.key
                        and e["action"] in ("ask", "answer", "takeover", "release")), {})
         if (answer.get("action") != "answer" or answer["decision"] != a.decision
@@ -1174,11 +1481,12 @@ class Watch:
             die("没有可续的本班原任务答复")
         st = wf.load(name)
         ticket = st.get("night")
-        if (not ticket or ticket["shift"] != a.shift or ticket["key"] != a.key
+        if (not ticket or ticket["shift"] not in (a.shift, *s.get("after", ())) or ticket["key"] != a.key
                 or ticket["rev"] != answer["rev"] or st["phase"] not in ("need_human", "stopped", "stuck")
                 or st.get("pushed") or st.get("night_pr")):
-            die("只续本班原任务，已交出或已有推送先核实结果")
-        if why := check_task(wf, name, st, online=True):
+            die("只续本班或上一班没做完的原任务，已交出或已有推送先核实结果")
+        ticket = {**ticket, "shift": a.shift}
+        if why := check_task(wf, name, {**st, "night": ticket}, online=True):
             die(why)
         with wf.lock("start"), self.lock():
             current = self.reload(a.shift)
@@ -1189,7 +1497,7 @@ class Watch:
             answer["used"] = stamp()
             current["journal"] = s["journal"]
             save(self.file, current)
-            wf.start([name, answer["evidence"]], ticket)
+            self.hand_on(name, st, a.shift, answer["evidence"])
 
     def command(self, a):
         if a.cmd in ("end", "revoke"):
@@ -1219,7 +1527,7 @@ class Watch:
             if a.only or a.ids or a.mode or a.read_only or a.no_bugs or a.no_replies:
                 die("已在值班，直接用 wf night scan 刷新本班范围。更改范围先交班")
             return self.scan(self.reload(s["shift"]))
-        if a.cmd in ("mode", "ask", "answer", "takeover", "release"):
+        if a.cmd in ("mode", "ask", "answer", "takeover", "release", "restore-advice"):
             return self.control(a)
         if a.cmd == "allow":
             return self.allow(a)
@@ -1246,9 +1554,10 @@ class Watch:
 
 
 def command(wf, argv):
+    watch = Watch(wf)
     os.chdir(wf.ROOT)
     try:
-        result = Watch(wf).command(parser().parse_args(argv))
+        result = watch.command(parser().parse_args(argv))
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         die(f"值班操作未完成，核实后再继续：{exc}")
     if result is not None:

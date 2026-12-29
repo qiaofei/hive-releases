@@ -37,7 +37,7 @@ def snapshot(name):
 
 def activity(ws):
     if ws.bindings(include_qa=False):
-        return "还有未收尾的任务、交接单或班次。请在原分支交接后再迁移。"
+        return "还有未收尾的任务、交接单、班次或持续职责。请在原分支收尾后再迁移。"
     return ""
 
 
@@ -45,7 +45,7 @@ def activity(ws):
 def quiet(ws, *, writing=False):
     # Previews never create state. Confirmation also excludes first use of these tools.
     with contextlib.ExitStack() as stack:
-        for name in ("start.lock", "nightwatch.lock", "check.lock", "qa-inc/run.lock"):
+        for name in ("start.lock", "nightwatch.lock", "check.lock", "qa-inc/run.lock", "goal.lock"):
             path = ws.state / name
             require(path.resolve() == path and not path.is_symlink(), "请核对任务锁路径。")
             if not path.exists():

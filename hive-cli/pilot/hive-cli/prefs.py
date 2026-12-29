@@ -1,10 +1,11 @@
-"""The two config files behind the settings sheet, merged by the project's own engine.
+"""The two config files behind the settings sheet, read with bundled engine code.
 
 workflow/config.toml is the team preset. Only an explicit team change can edit its numeric rules.
 workflow/config.local.toml in the main checkout is personal. Everything not listed
 there keeps following the preset. Pinning a role can change dispatch even at the same model.
 Orca session choices are local to the plugin, separate from wf's automatic development models.
 """
+import ast
 import copy
 import hashlib
 import json
@@ -16,6 +17,7 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import extras
 from board import digest
@@ -28,7 +30,6 @@ LOCAL = "workflow/config.local.toml"
 ROLE_DEFAULTS = Path(__file__).with_name("role-defaults.toml")
 NAMES = {"claude": "Claude", "codex": "Codex", "gemini": "Antigravity"}
 TIERS = ("strong", "top")
-RESERVED = {*NAMES, "other", "default", "tiers", *TIERS, "qa-inc"}
 LABELS = {
     "default": "默认档", "strong": "强档", "top": "最高档",
     "planner": "技术负责人", "runner": "开发工程师", "reviewer": "代码审查员", "reporter": "交付报告员",
@@ -62,9 +63,25 @@ class Refused(SystemExit):
 
 
 def engine():
-    sys.path.insert(0, str(ENGINE))
-    import wf_ai
-    return wf_ai
+    """Use trusted model rules, checking legacy checkout capabilities statically."""
+    sys.path.insert(0, str(role_skills.HERE))
+    from template.workflow.engine import wf_ai
+    if ENGINE == role_skills.HERE:
+        return wf_ai
+    path = ENGINE / "wf_ai.py"
+    if not path.is_file() or path.resolve() != path:
+        raise Refused("无法核实本项目的引擎版本。")
+    try:
+        functions = set()
+        for node in ast.parse(path.read_text()).body:
+            if isinstance(node, ast.FunctionDef):
+                functions.add(node.name)
+            elif isinstance(node, ast.Delete):
+                functions.difference_update(t.id for t in node.targets if isinstance(t, ast.Name))
+    except (SyntaxError, UnicodeError, OSError):
+        raise Refused("无法核实本项目的引擎版本。") from None
+    return SimpleNamespace(**{k: v for k, v in vars(wf_ai).items()
+                              if k not in ("dispatch_roles", "order") or k in functions})
 
 
 def git(*args):
@@ -82,7 +99,8 @@ def load():
         try:
             parsed.append(tomllib.loads(texts[-1]))
         except tomllib.TOMLDecodeError as error:
-            raise Refused(f"{path.name} 不是合法的 TOML（{error}），改好后再打开设置。") from None
+            line = re.search(r"at line (\d+)", str(error))
+            raise Refused(f"workflow/{path.name} {f'第 {line[1]} 行' if line else '末尾'}写坏了，设置读不出来。") from None
     return main, texts, parsed
 
 
@@ -124,60 +142,14 @@ def resolved(models, vendor, key):
     return model_pair(row)
 
 
-def card_meta(path):
-    text = path.read_text()
-    header, end, _ = text.partition("\n---\n")
-    if not end or not header.startswith("---\n"):
-        return {}
-    return {k.strip(): v.strip() for k, v in (line.split(":", 1) for line in header.splitlines() if ":" in line)}
-
-
 def registered(ai):
-    """Use engine membership for edits. Background session lookups can only read static card metadata."""
-    info = dict(manual=[], other=[], teams=[], issue="")
-    folder = ENGINE / "cards"
+    """Role discovery and Skill lookup see the same cards in this checkout."""
     try:
-        if folder.resolve() != folder:
-            raise ValueError
-        files = sorted(folder.glob("*.md"))
-        if not files or any(p.resolve() != p or not p.is_file() for p in files):
-            raise ValueError
-        if ai is None:
-            # Mirror wf_ai.cards without importing any code from the project. Before members,
-            # every subagent belonged to development.
-            meta = {p.stem: card_meta(p) for p in files}
-            members = meta.get("planner", {}).get("members")
-            agents = {key: card for key, card in meta.items() if card.get("kind") == "subagent"
-                      and (members is None or key in members.split() or card.get("team") == "planner")}
-        else:
-            _, agents = ai.cards(folder, {})
-        roles = ["planner"]
-        for path in files:
-            key = path.stem
-            if key == "planner":
-                continue
-            # Model rows use unquoted TOML keys. A card must never replace a vendor or tier table.
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", key) or key in RESERVED or key.startswith("qa-inc-"):
-                info["issue"] = "部分岗位名与配置键冲突或格式不受支持，已跳过。"
-                continue
-            if key in agents:
-                roles.append(key)
-            else:
-                card = meta[key] if ai is None else card_meta(path)
-                if ai is None and card.get("kind") not in ("manual", "subagent"):
-                    continue
-                kind = "manual" if card.get("kind") == "manual" else "other"
-                info[kind].append(dict(key=key, label=LABELS.get(key, key)))
-        others = [c["key"] for c in info["manual"] + info["other"]]
-        info["teams"] = role_skills.team_directory(ENGINE / "tools/team_roles.py", roles, others, LABELS)
-        if not info["teams"]:
-            # Keep legacy model rows separate but use stable role IDs for shared Skills.
-            bundled = Path(role_skills.__file__).with_name("team_roles.py")
-            info["skillTeams"] = role_skills.team_directory(bundled, roles, others, LABELS)
-        return roles, agents, info
+        return role_skills.catalog(ENGINE / "cards", Path.cwd(), LABELS, ai)
+    except role_skills.RoleConfigError as exc:
+        return [], {}, dict(manual=[], other=[], teams=[], issue=str(exc), unavailable=True)
     except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError, SystemExit):
-        info["issue"] = "无法读取本项目的岗位卡，请检查 workflow/engine/cards 和 Hive 版本。"
-        return [], {}, info
+        return [], {}, dict(manual=[], other=[], teams=[], issue="无法读取本项目的岗位卡，请检查 workflow/engine/cards 和 Hive 版本。")
 
 
 def session_token(value):
@@ -225,7 +197,8 @@ def session_items(info, shared, mine):
     delegated = {c["key"] for c in info["other"]}
     roles = [role for team in info["teams"] for role in team["roles"]]
     if not roles:  # Older engines have no directory.
-        roles = [dict(cards=[key], label=label) for key, label in available.items()]
+        projects = {r["id"] for t in info.get("skillTeams", []) for r in t["roles"] if r.get("project")}
+        roles = [dict(cards=[key], label=label, project=key in projects) for key, label in available.items()]
     for role in roles:
         cards = [key for key in role["cards"] if key in available]
         if not cards:
@@ -239,6 +212,11 @@ def session_items(info, shared, mine):
         value = saved[stored[0]] if stored else None
         item = dict(id=f"session/{key}", kind="session", key=key, cards=cards, label=label,
                     delegated=all(card in delegated for card in cards), now=None, mine=None, team=None)
+        if role.get("project"):
+            item["project"] = True
+        elif label != LABELS.get(key, key):
+            # A display override must not turn a menu selection into a different command.
+            item["entry"] = LABELS.get(key, "岗位 " + key)
         if stored and stored != [key]:
             item["personalCards"] = stored
         if defaults := session_defaults(key, presets):
@@ -274,6 +252,8 @@ def model_items(ai, shared, mine, cfg, now):
         if reviews and "reviewer" not in keys:
             keys.append("reviewer")
         for key in keys:
+            if key in info.get("disabled", ()):
+                continue  # The automatic engine's mandatory roster and model pins remain intact.
             kind = "default" if key == "default" else "tier" if key in TIERS else "role"
             own = written(local, vendor, key)
             row = resolved(effective, vendor, key)
@@ -284,6 +264,8 @@ def model_items(ai, shared, mine, cfg, now):
                             teamFixed=written(preset, vendor, key) is not None,
                             tiers=[tier for tier in TIERS if f"{key}-{tier}" in aliases],
                             review=reviews and key == "reviewer")
+                if own is None and "model" not in (written(preset, vendor, key) or {"model": ""}):
+                    item["followsModel"] = True  # Only the effort is written down.
                 # Pre-13.6 projects may take the independent reviewer's model directly from 'other'.
                 if item["review"] and vendor == second and "secondary" not in cfg["ai"] and effective.get("other"):
                     item.update(now=model_pair(effective["other"]), mine=None, fixed=True,
@@ -368,10 +350,12 @@ def sessions():
             return empty
         shared = optional_config(Path.cwd() / "workflow/config.toml")
         mine = optional_config(common.parent / LOCAL)
-        roles, _, info = registered(None)
-        if not roles:
-            return empty
+        _, _, info = registered(None)
+        if info.get("unavailable"):
+            return dict(items=[], roleIssue=info["issue"])
         result = dict(items=list(session_items(info, shared, mine)))
+        if info.get("disabled"):
+            result["disabled"] = info["disabled"]
         # No user-authored metadata or bodies in the workbench's launch request.
         if cards := role_skills.active_cards(ENGINE / "cards", common):
             result["skillCards"] = cards

@@ -8,20 +8,36 @@ from urllib.parse import urlencode
 
 from template.workflow.engine.tools.hive_schema import BUG, CHAIN, NEEDS, REQUIRED, SOURCES, STUDY, TALK, TITLE, TODO
 
-DONE = {"已验收", "不做", "已完成", "已取消", "关了", "已修", "不修", "有结论", "不查了", "做成", "搁置"}
+DONE = {"已验收", "不做", "已完成", "已取消", "关了", "已修", "不修", "有结论", "不查了", "做成"}
 # Only show these fields. Extra project columns, screenshots and user profiles stay out of the frame.
 DETAILS = ("内容", "原话", "现状", "期望交付", "交付结果", "回复", "验收场景", "还差什么", "前置", "怎么做",
            "任务", "进度", "PR", "验收证据", "复核人", "复测", "处理去向", "严重度", "优先级", "模块",
-           "现状与差距", "做成的样子", "材料", "结论", "备注", "来源", "代码依据", "计划开始", "计划完成", "截止日期")
+           "现状与差距", "做成的样子", "材料", "结论", "备注", "来源", "代码依据", "版本", "计划开始", "计划完成", "截止日期")
 REF = {"版本": r"NO\.\d+", "需求池": r"NO\.\d+", TODO: r"DB-\d+", TALK: r"R-\d+", BUG: r"\d+",
        CHAIN: r"S\d+", STUDY: r"DY-\d+"}
 
 
 BUG_STATES = ("新", "已排", "待验收", "重开", "已修", "不修")
+# Colleagues also write 待验收 on a 待办. It means the same: handed in, waiting for the one who asked.
+HANDED_IN = ("待确认", "待验收")
+RANK = {"高": 0, "中": 1, "低": 2}
+# A requirement in these is under way. The engine takes it to a later version only after it is back to 已确认.
+UNDER_WAY = ("进行中", "阻塞", "待测试", "验收未过")
+HALF = "从需求池挪了一半"
+# What a row in 待办 or 沟通 may carry and still have nothing said in it: defaults, dates and who it is for.
+CARRIES = {TODO: {"状态", "优先级", "负责人", "提出人", "截止日期", "完成日期"}, TALK: {"状态", "类型", "给谁", "提出人"}}
+KEPT_BY_LARK = {"auto_number", "created_at", "updated_at", "created_by", "updated_by", "formula", "lookup", "button"}
+# A 催办 names the record it is about at the start of its title.
+CHASE = re.compile(r"(?:请跟进 )?(#\d+|(?:DB-|NO\.|R-)\d+)(?!\d)")
 
 
 def digest(*values):
     return hashlib.sha256(json.dumps(values, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def row_key(base, table, rid):
+    """Which record this is, whatever its cells say. What changed in it is checked when something is written."""
+    return digest(base, table, rid)[:32]
 
 
 def day(value, zone):
@@ -36,37 +52,85 @@ def day(value, zone):
         return ""
 
 
-def next_states(table, state, cell, own, made, this, ready, needs):
-    """The states this person may change the record to, in the words of the table: {state: whether it needs a reason}.
-    own: it is theirs to do. made: they asked for it. needs: the engine's list of what a state must have first.
-    The engine checks each change again."""
+def linked(tables):
+    """Every record that another one points at. Some links only show on the side they were made from."""
+    return {x["id"] for rows in tables for raw in rows for cell in raw.values() if isinstance(cell, list)
+            for x in cell if isinstance(x, dict) and "id" in x}
+
+
+def complete(manifest):
+    """Lark sent every column of every row."""
+    return manifest.get("query_context") == {"field_scope": "all_fields", "record_scope": "all_records"}
+
+
+def deletable(cli, table, raw, actor, manifest, tied):
+    """Nobody wrote anything in this row and it is this person's alone, so deleting it loses nothing.
+    Whatever is not known to be harmless keeps the row: a column of the project's own, a zero, a column that was not read."""
+    columns = manifest.get("columns", {})
+    if (table not in CARRIES or not complete(manifest) or raw["record_id"] in tied
+            or raw.keys() - {"record_id"} != columns.keys() - {"record_id"}
+            or "field_id" in columns.get("record_id", {})):  # A column of that name would hide which record this is.
+        return False
+    ref = cli.plain(raw.get("编号")).strip()
+    names = {s.strip().casefold() for s in re.split(r"[,，、]", native_owner(cli, table, raw)) if s.strip()}
+    made = cli.author(cli.plain(raw.get("提出人"))) == actor
+    # A 沟通 to several people, or to nobody in particular, is everyone's.
+    mine = names == {actor} or made and (table == TODO or len(names) == 1)
+    said = (cell for key, cell in raw.items() if key not in CARRIES[table] | {"record_id", "编号"}
+            and columns[key].get("field_type") not in KEPT_BY_LARK)
+    empty = lambda cell: cell is None or cell is False or cell == [] or isinstance(cell, str) and not cell.strip()
+    return (mine and cli.state(table, raw) not in DONE and (not ref or bool(re.fullmatch(REF[table], ref)))
+            and all(map(empty, said)))
+
+
+def tested(cli, raw):
+    """Somebody other than the one who did it has tested it, so it waits for a person's word."""
+    step = cli.phase(raw)
+    # Engines before 15.17 only trust a line they wrote themselves, and call evidence a person filled in 待核对.
+    return step == "等人收" or (step == "待核对" and not hasattr(cli, "turn")
+                              and all(cli.plain(raw.get(c)).strip() for c in ("验收证据", "复核人")))
+
+
+def need_states(state, cell, own, this, past, passed):
+    """A requirement's own part of next_states(). passed: it has been tested."""
+    if not cell("负责人") and not passed:
+        return {"已确认": False}  # Anyone may take it.
+    if not own:
+        return {"已验收": False, **({} if past else {"验收未过": True})} if passed else {}
+    if state in DONE:  # The engine takes a closed one back into work, never straight to 待验收.
+        return {"进行中" if state == "已验收" else "已确认": False}
     to = {}
-    # 任务 is the name of a Hive task. Work a person does by hand has none.
-    filled = lambda new: all(cell(c) for c in needs.get(new, ()) if c != "任务")
-    if table in NEEDS and own:
-        # Work done through Hive (it has a 任务) is finished by its own tests, so only work done by hand skips them.
-        if (state == "待确认" and cell("验收场景")
-                or state in ("进行中", "阻塞") and not cell("任务") and filled("已确认")):
-            to["已确认"] = False
-        if this:
-            if state in ("已确认", "阻塞", "待测试", "验收未过") and filled("进行中"):
-                to["进行中"] = False
-            if state in ("已确认", "进行中", "验收未过"):
-                to["阻塞"] = True
-            if ready:
-                to.update({"已验收": False, "验收未过": True})
-            elif state in ("已确认", "进行中", "阻塞") and not any(map(cell, ("任务", "PR", "验收证据", "复核人"))):
-                to["已验收"] = True
-        to["不做"] = True
+    if not past and state in ("", "待确认", "进行中", "阻塞"):
+        to["已确认"] = False
+    if state == "已确认":
+        to["待确认"] = False
+    if this:
+        if state in ("已确认", "阻塞", "待测试", "验收未过"):
+            to["进行中"] = False
+        if state in ("已确认", "进行中", "验收未过"):
+            to["阻塞"] = True
+        if state in ("待测试", "待验收"):
+            to["验收未过"] = True
+    # The owner's word is enough at any point, with a line on what was made unless a tester has left one.
+    return {**to, "已验收": not cell("验收证据"), "不做": True}
+
+
+def next_states(table, state, cell, own, made):
+    """The states this person may change the record to, in the words of the table: {state: whether it needs a reason}.
+    own: it is theirs to do. made: they asked for it. The engine checks each change again."""
+    to = {}
+    if table == TODO and state in DONE:
+        to["进行中"] = not own
     elif table == TODO and (own or made):
         given = bool(cell("交付结果"))
-        if state == "待确认":
+        if state in HANDED_IN:
             to["进行中"] = not own
-            if made and given:
-                to["已完成"] = False
         elif own:
             to["进行中" if state == "待办" else "待办"] = False
-            to["已完成" if made else "待确认"] = not given
+            if not made:
+                to["待确认"] = not given
+        if made:  # The one who asked decides that it is done, whatever the other side has filled in.
+            to["已完成"] = not given
         to["已取消"] = True
     elif table == TALK:
         if own and cell("类型") == "提问" and state == "开着":  # also when it was reopened after a reply
@@ -75,6 +139,8 @@ def next_states(table, state, cell, own, made, this, ready, needs):
             to["开着"] = True
         if made or own and cell("类型") != "提问":
             to["关了"] = False
+    elif table == BUG and state in DONE:
+        to["重开"] = True
     elif table == BUG:
         # The one who fixed it does not call it fixed. The one who reported it may.
         if state in ("新", "重开"):
@@ -89,14 +155,24 @@ def next_states(table, state, cell, own, made, this, ready, needs):
     elif table == CHAIN and own:
         to = {"线索": False, "待排": False, "在做": False, "做成": False, "搁置": True}
     elif table == STUDY and own:
-        to = {"有结论": not cell("结论"), "不查了": True}
+        to = {"有结论": True, "不查了": True}  # 结论 also takes notes on the way, so it may already hold some.
     to.pop(state, None)
     return to
 
 
+def chase(cli, raw):
+    """(the record a 催办 is about, whom it asks), or None. Whoever has the record now may not be the one asked then."""
+    about = CHASE.match(cli.plain(raw.get("标题")))
+    if about and cli.one(raw.get("类型")) == "催办" and cli.state(TALK, raw) == "开着":
+        return about[1], cli.plain(raw.get("给谁")).strip().casefold()
+
+
+def owner_field(table):
+    return {TALK: "给谁", CHAIN: "牵头人", BUG: "归属"}.get(table, "负责人")
+
+
 def native_owner(cli, table, raw):
-    field = {TALK: "给谁", CHAIN: "牵头人", BUG: "归属"}.get(table, "负责人")
-    return cli.plain(raw.get(field)).strip()
+    return cli.plain(raw.get(owner_field(table))).strip()
 
 
 def project_rows(project, tables, warnings):
@@ -110,10 +186,27 @@ def project_rows(project, tables, warnings):
     counts = Counter(("需求" if t in NEEDS else t, cli.plain(r.get("编号")))
                      for t, rows in tables.items() for r in rows if not r.get("节点"))
     needs = [r for t in NEEDS for r in tables.get(t, []) if not r.get("节点")]
+    # Moving one into a version builds the new row before it deletes the old. Where that stopped in between, the same
+    # move again finishes it.
+    twice = {ref: {t: r for t in NEEDS for r in tables.get(t, []) if not r.get("节点") and cli.plain(r.get("编号")) == ref}
+             for (kind, ref), n in counts.items() if kind == "需求" and ref and n == 2}
+    halves = {ref for ref, pair in twice.items() if len(pair) == 2 and cli.way(pair) == "版本"}
     unfinished = {cli.plain(r.get("编号")).strip() for r in needs if cli.state("版本", r) not in DONE}
+    # The engine takes 已确认 as "ready to start", so it comes with 验收场景 here even on engines that do not ask for one yet.
+    scened = {"已确认", *(new for new, cells in cli.NEEDS.items() if "验收场景" in cells)}
     later = sorted({cli.plain(r.get("版本")).strip() for r in tables.get("版本", [])
                     if cli.plain(r.get("排期")).strip() == "后续"} - {"", version})
-    chains, rows = [], []
+    members = {name.casefold() for name in project.owners or project.people}
+    state_of = lambda table, raw: (cli.plain(raw.get("处理状态")).strip() or "新") if table == BUG else cli.state(table, raw)
+    number = lambda table, raw: ("#" if table == BUG else "") + cli.plain(raw.get("编号")).strip()
+    settled = {number(t, r): state_of(t, r) in DONE or t == TALK and state_of(t, r) == "已回"
+               for t in (*NEEDS, TODO, BUG, TALK) for r in tables.get(t, [])}
+    chased = {}  # What this person has asked others to move on, and the last day they did.
+    for raw in tables.get(TALK, []):
+        if (asked := chase(cli, raw)) and cli.author(cli.plain(raw.get("提出人"))) == actor:
+            chased[asked] = max([chased.get(asked, ""), day(raw.get("日期"), project.zone),
+                                 *re.findall(r"\d{4}-\d{2}-\d{2}", cli.plain(raw.get("备注")))])
+    rows, tied = [], linked(tables.values())
     for table, records in tables.items():
         for raw in records:
             def cell(key):
@@ -122,62 +215,74 @@ def project_rows(project, tables, warnings):
             ref = cell("编号")
             node = table == "版本" and bool(raw.get("节点"))
             kind = "节点" if node else "需求" if table in NEEDS else "Bug" if table == BUG else table
-            state = (cell("处理状态") or "新") if table == BUG else cli.state(table, raw)
+            state = state_of(table, raw)
             if node:
                 state = "版本节点"
             owner = native_owner(cli, table, raw)
             names = {s.strip().casefold() for s in re.split(r"[,，、]", owner) if s.strip()}
+            last = chased.get((number(table, raw), owner.casefold()), "")
             own = actor in names
             author = cli.author(cell("提出人"))
             made = author == actor
             title = cell(TITLE[table]) or cell("内容") or cell("期望交付") or "未填标题"
-            empty_todo = table == TODO and not any(cell(key) for key in ("标题", "内容", "期望交付", "交付结果"))
-            missing_delivery = table == TODO and state == "待确认" and not cell("交付结果")
+            blank = table in (TODO, TALK) and not any(cell(key) for key in ("标题", "内容", "期望交付", "交付结果", "回复"))
+            missing_delivery = table == TODO and state in HANDED_IN and not cell("交付结果")
             rid = raw["record_id"]
             known = bool(re.fullmatch(REF[table], ref) and counts[("需求" if table in NEEDS else table, ref)] == 1)
             this = (table == "版本" and rid in current or
                     table == BUG and bool(version and cell("所属版本") == version) or
                     table == TODO and any(isinstance(x, dict) and x.get("id") in current
                                           for x in raw.get("版本里的需求") or []))
-            if table == CHAIN and known:
-                chains.append([ref, title[:60]])
-            if not this and (node or state in DONE or table == "版本" and cell("排期") == "往期"):
+            if not this and (node or state in DONE):
                 continue
+            past = table == "版本" and cell("排期") == "往期"
+            # Which version it is in, for a requirement that is not in this one.
+            place = "" if this or table not in NEEDS else "需求池" if table == "需求池" else cell("版本") or "没排版本"
 
             due = day(raw.get("截止日期") or raw.get("计划完成"), project.zone)
-            late = bool(due and due < project.today and state not in DONE)
+            late = bool(due and due < project.due_today and state not in DONE and not node and not place)
             groups = {}
-            actions, intents, states = [], [], {}
+            actions, intents, states, moves = [], [], {}, []
             role = cell("轮到谁") if table in (*NEEDS, TODO, BUG) and not node else ""
-            note = ""
+            note, asker, hint = "", "", ""
             if this:
                 groups["version"] = "版本节点" if node else "关联待办" if table == TODO else "本版 Bug" if table == BUG else state or "未定状态"
+            passed = table in NEEDS and not node and state == "待验收" and tested(cli, raw)
             if table in (*NEEDS, BUG, TODO) and hasattr(cli, "turn") and not node:
-                role = cli.turn(table, state, state != "待验收" or table not in NEEDS or cli.phase(raw) == "等人收")
+                role = cli.turn(table, state, state != "待验收" or table not in NEEDS or passed)
+            if missing_delivery:
+                role = ""  # It waits for the delivery, not for whoever checks it.
             if state not in DONE and not node:
-                if table == TALK:
+                if blank:
+                    title, note = "空行", "没写内容"
+                    if own:
+                        groups["mine"] = "待补内容"
+                    if made and not own:
+                        groups["sent"] = "待补内容"
+                elif table == TALK:
                     typ = cell("类型")
-                    if cli.inbox(raw, actor):
+                    about = CHASE.match(title) if typ == "催办" else None
+                    if about and settled.get(about[1]):
+                        continue  # What it asks for is done.
+                    if cli.inbox(raw, actor) and (own or not made or state == "已回"):  # their own notice is not news to them
                         groups["mine"] = "等我看回复" if state == "已回" else "有人在催" if typ == "催办" else "等我回复" if typ == "提问" else "知会"
+                        asker = author if state == "开着" else ""
                         if state == "已回" and made:
-                            actions.append("close")
-                        elif own and names == {actor} and typ == "提问" and state == "开着":
+                            actions += ["close", "ask"]
+                        elif names != {actor}:
+                            hint = "这条不只发给你，关掉后别人也看不到，所以这里不给关。" if not made else ""
+                        elif typ == "提问" and state == "开着":
                             actions.append("reply")
-                        elif own and names == {actor} and typ in ("催办", "知会"):
+                        elif typ in ("催办", "知会"):
                             actions.append("close")
                     if made and not own and state == "开着":
                         groups["sent"] = "等对方回复" if typ == "提问" else "已发出"
                 elif table == TODO:
-                    pending = state == "待确认"
+                    pending = state in HANDED_IN
                     if made and not own:
-                        groups["sent"] = "待补交付" if missing_delivery else {"待办": "待接手", "待确认": "等我确认"}.get(state, "对方在办")
-                    if empty_todo:
-                        title, note = "待补充待办内容", "仅查看"
-                        if own:
-                            groups["mine"] = "待补内容"
-                        if "sent" in groups:
-                            groups["sent"] = "待补内容"
-                    elif missing_delivery:
+                        groups["sent"] = ("待补交付" if missing_delivery else "等我确认" if pending
+                                          else "待接手" if state == "待办" else "对方在办")
+                    if missing_delivery:
                         note = "缺交付结果"
                         if own or made:
                             groups["mine"] = "待补交付"
@@ -197,27 +302,34 @@ def project_rows(project, tables, warnings):
                         else:
                             groups["work"] = "待办"
                             actions.append("deliver")
-                        if late or due == project.today:
+                        if late or due == project.due_today:
                             groups["mine"] = "到期和逾期"
                 elif table == BUG:
-                    if made and not own:
+                    fixed = state == "待验收"
+                    if made and fixed:
+                        groups["mine"], role = "修好了，等你看", ""
+                        actions += ["accept", "return"]
+                    elif own and state == "已排":
+                        groups["work"] = "Bug"
+                    elif own or not names and not fixed:  # Nobody has it yet, so it stays in view even when marked 已排.
+                        groups["mine"] = "待复测" if fixed else "待处理 Bug"
+                    elif made:
                         groups["sent"] = "我提的 Bug"
-                    if own or not names:
-                        if state in ("新", "重开", "待验收"):
-                            groups["mine"] = "待复测" if state == "待验收" else "待处理 Bug"
-                        if own and state == "已排":
-                            groups["work"] = "Bug"
-                        if own and state in ("新", "重开", "已排") and cell("处理去向") in ("", "AI直接修"):
-                            intents.append("fix")
-                        if state == "待验收":
-                            intents.append("test")
+                    if (own or not names) and not fixed and cell("处理去向") in ("", "AI直接修"):
+                        intents.append("fix")
+                    if fixed and (own or made or not names):
+                        intents.append("test")
                 elif table in NEEDS:
-                    if own and (table == "需求池" or state == "待确认"):
-                        groups["mine"] = "待确认需求" if state == "待确认" else "需求池"
-                        if state == "待确认" and cell("验收场景"):
-                            actions.append("confirm")
-                        elif state == "待确认":
+                    if not past and (own and state in ("", "待确认") or known and not names and state in ("", "待确认", "已确认")):
+                        actions.append("confirm")
+                        if not cell("验收场景"):
                             note = "待补验收场景"
+                    if past:
+                        groups["version"] = "往期待验收"
+                        if own:
+                            groups["mine"] = "往期等我验收"
+                    elif place and (own or known and not names and (table == "需求池" or cell("排期") == "后续")):
+                        groups["mine"] = "以后的需求"
                     if this and state in ("进行中", "阻塞", "待测试", "待验收", "验收未过"):
                         groups["work"] = "受阻和退回" if state in ("阻塞", "验收未过") else "需求"
                     # Confirmed, but something it builds on is not finished yet.
@@ -227,22 +339,26 @@ def project_rows(project, tables, warnings):
                     if this and own:
                         if state in ("阻塞", "验收未过"):
                             groups["mine"] = "受阻和退回"
-                        elif state == "已确认":
-                            groups.update({"work": "等前置"} if before else {"mine": "可开工"})
-                        if state in ("已确认", "验收未过") and cell("验收场景"):
+                        elif state == "已确认" and before:
+                            groups["work"] = "等前置"
+                        elif state in ("", "待确认", "已确认"):
+                            groups["mine"] = ("到期和逾期" if late or due == project.due_today else
+                                              "可开工" if state == "已确认" else "待确认需求")
+                        if state in ("已确认", "验收未过"):
                             intents.append("develop")
-                    if this and state in ("待测试", "待验收"):
+                    if passed:
+                        # The settings do not say who the product manager is, so it waits for everyone who can accept it.
+                        if this:
+                            groups["mine"] = "等我验收"
+                        actions.extend(["accept"] if past else ["accept", "return"])
+                    elif state in ("待测试", "待验收"):
                         phase = cli.phase(raw)
-                        review = cell("复核人").casefold() == actor
-                        if state == "待验收" and phase == "等人收" and cell("验收场景"):
-                            if own:
-                                groups["mine"] = "等我验收"
-                                actions.extend(["accept", "return"])
-                        else:
-                            note = phase if phase not in ("待测试", "等验收") else "待测试"
-                            if review or own:
-                                groups["mine"] = "待复测"
-                                intents.append("test")
+                        # 等装入 is how the engine checks a delivery, and its 状态 already says that it waits to be tested.
+                        untested = phase in ("待测试", "等验收", "等测试") or state == "待测试" and phase == "等装入"
+                        note = ("" if state == "待测试" else "待验收，还没测") if untested else phase
+                        if this and (own or cell("复核人").casefold() == actor):
+                            groups["mine"] = "待测试"
+                            intents.append("test")
                 elif table == CHAIN:
                     # What a user gets done end to end: where the project is heading, not a job on someone's list.
                     if cell("链路"):
@@ -253,28 +369,57 @@ def project_rows(project, tables, warnings):
                     groups["mine"] = "调研"
                     intents.append("explore")
 
-                if ("sent" in groups and len(names) == 1 and names != {actor} and TALK in tables
-                        and (state != "待确认" or groups["sent"] == "待补交付") and cell("类型") != "催办"):
-                    actions.append("nudge")
-                ready = state == "待验收" and table in NEEDS and cli.phase(raw) == "等人收" and bool(cell("验收场景"))
+                if (not blank and len(names) == 1 and TALK in tables
+                        and ("sent" in groups and groups["sent"] != "等我确认" and (table != TALK or typ == "提问")
+                             # A colleague's requirement stays where it is. It can be nudged once it is late and theirs to move.
+                             or table in NEEDS and late and not passed and not own)):
+                    if not names <= members:
+                        hint = f"{owner} 不在项目成员里，这里催不了，去飞书找本人。"
+                    elif last != project.today:
+                        actions.append("nudge")
+                if late and groups.get("sent") in ("待接手", "对方在办", "待补交付"):
+                    groups["sent"] = "逾期"
                 alone = names == {actor} if table == TALK else own or table == BUG and not names
-                if alone or made:
-                    states = next_states(table, state, cell, alone, made, this, ready, cli.NEEDS)
-                if states:
+                if table in NEEDS:
+                    states = need_states(state, cell, own, this, past, passed)
+                    # The engine moves a tested or returned one into this version, but not out of it.
+                    if own:
+                        moves = ([version] if place and version else []) + [
+                            v for v in later if v != place and state in ("", "待确认", "已确认", *UNDER_WAY)]
+                    elif past and passed:
+                        hint = "没过就去飞书排回本版。"  # Only its owner moves it.
+                elif alone or made:
+                    states = next_states(table, state, cell, alone, made)
+                if states and (own or table not in NEEDS):
                     actions.append("state")
-                    if table in NEEDS and this and later and state in ("待确认", "已确认"):
-                        actions.append("later")
-                if ("备注" in raw and table in (*NEEDS, TODO, TALK) and (own or made)
+                if moves:
+                    actions.append("later")
+                if ("备注" in raw and table in (*NEEDS, TODO, TALK, BUG) and (own or made or table == BUG and not names)
                         and not missing_delivery):
                     actions.append("note")
+            elif own and state in DONE and table in NEEDS and not node:
+                states = need_states(state, cell, own, this, past, passed)
+                actions.append("state")
+            elif own and node:
+                actions.append("state")  # Only its date.
+            elif table in (TODO, BUG) and (own or made or table == BUG and not names):
+                states = next_states(table, state, cell, own, made)
+                actions.append("state")
             if not groups:
                 continue
             handling = ""
             if not node:
-                if not known or table in NEEDS and not set(NEEDS) <= tables.keys():
+                if table in NEEDS and ref in halves:
+                    note, intents = HALF, []
+                    actions, states, moves = (["later"], {}, [cell("版本")]) if own and table == "版本" else ([], {}, [])
+                    hint = "" if actions else "点版本里那一行的「接着挪完」。" if own else f"要 {owner or '负责人'} 接着挪完。"
+                elif blank:
+                    # It has no words to go by, only its record id, so a missing number does not matter.
+                    bare = deletable(cli, table, raw, actor, project.manifests.get(table, {}), tied)
+                    actions, intents, states = ["delete"] if bare else [], [], {}
+                    hint = "" if state in DONE else "要用就去飞书补上内容。" if bare else "去飞书补上内容，或在那边删掉。"
+                elif not known or table in NEEDS and not set(NEEDS) <= tables.keys():
                     note, actions, intents = "编号缺失、重复或未核全", [], []
-                elif empty_todo:
-                    actions, intents = [], []
                 elif "Hive 跨人交办" in cell("内容") or re.search(r"(?m)^Hive [0-9a-f]{16}\b", cell("交付结果") + "\n" + cell("验收证据")):
                     note, actions, intents = "旧插件交办", [], ["discuss", "inspect"]
                 else:
@@ -282,29 +427,47 @@ def project_rows(project, tables, warnings):
                     # the actual owner and stage, never the tab from which it was opened.
                     if state in DONE or "accept" in actions:
                         handling = "review"
-                    elif names != {actor}:
-                        handling = "follow"
-                    else:
+                    elif names == {actor}:
                         handling = "work"
+                    elif table == BUG and not names:
+                        handling = "open"  # Theirs once they say that it is to be fixed.
+                    else:
+                        handling = "follow"
                     intents = ["discuss", "handle", "inspect", *intents]
             fields = []
             for label in DETAILS:
+                if label == "还差什么" and state == "已验收":
+                    continue
                 value = day(raw.get(label), project.zone) if label in ("计划开始", "计划完成", "截止日期") else cell(label)
                 if value and (label != "原话" or len(title) > 120):
                     fields.append([label, value[:6000] + ("…（详见原单）" if len(value) > 6000 else "")])
             order = BUG_STATES if table == BUG else () if node else cli.STATUS["需求" if table in NEEDS else table]
-            dated = "计划完成" if table in NEEDS else "截止日期" if table == TODO and own else ""
-            # Who is waiting for this one: shown before it is put off or dropped.
-            waiting = [cli.plain(r.get("编号")) for r in needs if states and table in NEEDS and cli.state("版本", r) not in DONE
-                       and re.search(re.escape(ref) + r"(?!\d)", cli.plain(r.get("前置")))]
-            rows.append(dict(key=digest(project.scope, table, raw)[:32], kind=kind, title=title[:180],
+            live = state not in DONE and bool(states)
+            dated = ("计划完成" if table in NEEDS else "截止日期" if table == TODO else "") if live or node else ""
+            # What is still open behind this one, shown before it is put off, dropped or called done: the requirements
+            # that name it in 前置, or for a chain the ones that belong to it.
+            behind = re.compile(re.escape(ref) + r"(?!\d)")
+            waiting = [cli.plain(r.get("编号")) for r in needs if states and cli.state("版本", r) not in DONE and (
+                       table in NEEDS and behind.search(cli.plain(r.get("前置"))) or
+                       table == CHAIN and any(isinstance(x, dict) and x.get("id") == rid for x in r.get("链路") or []))]
+            if not actions:
+                states, moves = {}, []
+            scene = [x for x in states if x in scened] if table in NEEDS and not cell("验收场景") else []
+            rows.append(dict(key=row_key(project.base, table, rid), kind=kind, title=title[:180],
                              fingerprint=digest(raw)[:20], linked=bool(cell("任务")),
+                             # What a person goes by when they sign off, answer or send back.
+                             basis=digest(*map(cell, ("验收场景", "交付结果", "验收证据", "回复")))[:12],
                              ref=("#" if table == BUG else "") + ref, state=state, owner=owner, by=cell("提出人"),
                              due=due, late=late, role=role, note=note, groups=groups, actions=actions, intents=intents, handling=handling,
                              url=project.url + "?" + urlencode({"table": project.ids[table], "record": rid}),
                              fields=fields, table=table, rid=rid,
                              states=[x for x in dict.fromkeys([*([] if state in order else [state]), *order])
-                                     if x == state or x in states] if "state" in actions else [],
-                             must=[x for x, reason in states.items() if reason], dated=dated, waiting=waiting))
-    rows.sort(key=lambda r: (not r["late"], r["due"] or "9999", r["ref"]))
-    return dict(version=version, later=later, rows=rows, chains=chains)
+                                     if x == state or x in states] if states else [],
+                             must=[x for x, reason in states.items() if reason or x in scene], scene=scene,
+                             dated=dated, waiting=waiting, place=place, moves=moves,
+                             assign=live and table in (*NEEDS, TODO, BUG), asker=asker, hint=hint, level=cell("优先级") or cell("严重度"),
+                             since=day(raw.get("日期"), project.zone) if table == TALK else "", chased=last,
+                             given=table == TODO and state == "进行中" and bool(cell("交付结果"))))
+    rows.sort(key=lambda r: (not r["late"], r["due"] or r["since"] or "9999", RANK.get(r["level"], len(RANK)),
+                             int(re.sub(r"\D", "", r["ref"]) or 0)))
+    return dict(version=version, later=later, rows=rows)

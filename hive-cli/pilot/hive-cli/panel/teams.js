@@ -1,4 +1,4 @@
-// Teams describe the organisation. Only existing model rows are allowed to create editors.
+// Legacy group IDs are filters only. Only existing model rows create editors.
 window.hiveTeams = ({ el, button, fold, cards, groups, model, selection, moved, writer, skills }) => {
   const manual = new Map((cards.manual || []).map(card => [card.key, card.label]))
   const label = role => el('span', 'pref-label', role.title,
@@ -61,7 +61,7 @@ window.hiveTeams = ({ el, button, fold, cards, groups, model, selection, moved, 
 
   const picker = el('div', 'team-picker')
   picker.setAttribute('role', 'group')
-  picker.setAttribute('aria-label', '选择团队')
+  picker.setAttribute('aria-label', '筛选岗位')
   const panes = new Map()
   function activate(id) {
     selection.team = id
@@ -74,28 +74,29 @@ window.hiveTeams = ({ el, button, fold, cards, groups, model, selection, moved, 
 
   let total = 0, firstChanged
   for (const team of teams) {
-    const lead = team.roles.find(r => r.id === team.lead)
+    const category = team.label === '助理团队' ? '协调与支持' : team.label.replace(/团队$/, '')
     const count = team.roles.length + ' 个岗位'
     total += team.roles.length
     const edits = role => role.cards.some(key => groups.get(key)?.some(item => !item.readonly))
     const editable = team.roles.filter(edits).length
-    const changed = team.roles.some(role => role.cards.some(key => groups.get(key)?.some(moved)))
+    const having = test => team.roles.filter(role => role.cards.some(key => groups.get(key)?.some(test))).length
+    const changed = having(moved)
+    const mine = having(item => item.mine != null)
+    const mark = changed ? '预设有更新' : mine > 0 && mine + ' 个已改'
     if (changed) firstChanged ||= team.id
-    const tab = button([team.label, count, lead && '负责人 ' + lead.title + ' ' + lead.label,
-      changed && '预设有更新'].filter(Boolean).join('，'), 'team-choice', () => activate(team.id),
-      el('span', 'flex', el('strong', 'fill', team.label), el('small', '', count)),
-      lead ? label(lead) : el('small', '', '未指定负责人'),
-      changed && el('small', 'warn', '预设有更新'))
+    const tab = button([category, count, mark].filter(Boolean).join('，'), 'team-choice', () => activate(team.id),
+      el('span', 'flex', el('strong', 'fill', category), el('small', '', count)),
+      mark && el('small', changed ? 'warn' : 'blue', mark))
     tab.name = 'team-' + team.id
     picker.append(tab)
     const roster = el('div', 'setting-list', team.roles.map(role => withSkills(roleInfo(role, team), role)))
-    const pane = el('div', 'form team-roster', el('h2', '', team.label,
+    const pane = el('div', 'form team-roster', el('h2', '', category,
       el('small', '', editable ? editable + ' 个岗位可设置模型' : '沿用模型')),
       el('p', 'hint', '点岗位查看职责、模型和 Skills。设置仅在本机生效。'), roster)
     panes.set(team.id, { tab, pane })
   }
   activate(panes.has(selection.team) ? selection.team : firstChanged || (panes.has('dev') ? 'dev' : teams[0].id))
-  const teamCount = teams.filter(team => team.id !== 'ungrouped').length
-  const overview = el('div', 'form', el('h2', '', '团队与负责人', el('small', '', teamCount + ' 个团队 · ' + total + ' 个岗位')), picker)
+  const overview = el('div', 'form', el('h2', '', '项目岗位库', el('small', '', total + ' 个岗位')),
+    el('p', 'hint', '分类方便查找。按任务选择岗位，具体操作仍需核对项目权限。'), picker)
   return [overview, ...Array.from(panes.values(), entry => entry.pane)]
 }

@@ -15,7 +15,7 @@ import skill_sources
 from board import digest
 from skill_roles import RECOMMENDATIONS, default_mode
 from template.workflow.engine.tools.role_skills import (
-    BUILTIN, CUSTOM, DEFAULTS, LIMIT, ROLE, chosen, common_dir, installed, read_store, require, validate,
+    BUILTIN, CUSTOM, DEFAULTS, LIMIT, ROLE, card_map, chosen, common_dir, installed, read_store, require, validate,
 )
 
 STALE = "Skill 或岗位已变化，请重新打开设置后再操作。"
@@ -23,11 +23,9 @@ DUPLICATE = "已有同名 Skill，请换一个名称。"
 
 
 def directory():
-    dev, _, info = prefs.registered(None)
-    teams = info["teams"] or info.get("skillTeams")
-    if teams:
-        return {role["id"]: role["cards"] for team in teams for role in team["roles"]}
-    return {card: [card] for card in dev + [c["key"] for c in info["manual"] + info["other"]]}
+    _, _, info = prefs.registered(None)
+    require(not info.get("unavailable"), info["issue"])
+    return card_map(info)
 
 
 def catalog(base, stored, team, roles):
@@ -39,7 +37,8 @@ def catalog(base, stored, team, roles):
 
     for key in team.keys() | stored.keys():
         row = stored.get(key, {})
-        item = dict(id=key, roles=chosen(stored, key, roles if key in team else ()), recommended=[])
+        item = dict(id=key, roles=chosen(stored, key, roles if key in team else ()), recommended=[],
+                    declined=[role for role, mode in row.get("roles", {}).items() if mode == "off"])
         if key in team:
             name = key.split(":")[1]
             item.update(source="builtin", name=name, description=team[key]["description"], recommended=suggested(name))
@@ -113,8 +112,8 @@ def change(data, stored, state, roles):
     current = {item["id"]: item for item in state["skills"]}
     if action == "recommend":
         require(data.keys() == {"action", "skill"} and not key, STALE)
-        for item in current.values():
-            assign(stored, item, item["recommended"])
+        for item in current.values():  # A role it was taken from stays without it.
+            assign(stored, item, [role for role in item["recommended"] if role not in item["declined"]])
         return
     if action == "assign":
         require(key in current and not current[key].get("missing"), STALE)

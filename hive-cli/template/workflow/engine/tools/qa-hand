@@ -24,7 +24,8 @@
                                          行尾带 [精确数据] 的格换了数据不许盖 pass
                                          行尾带 [规则待定: …] 的格不盖 pass：看到的是哪个候选盖 hit <A|B|C>，一个都对不上、或者卡上写的那条路径界面上根本没有，盖 miss。
                                          手替它留一张图，并说要不要报问题（同一组的候选全没命中才报）
-  qa-hand retry <格号>                    补测：全部格都盖完以后，盖了 partial / blocked、原因是 缺数据 · 缺服务 · 前置没成 · 其他 的格许再进一次（每格一次、最多 8 步），走完重新盖章
+  qa-hand retry <格号>                    补测：全部格都盖完以后，盖了 partial / blocked、原因是 缺数据 · 缺服务 · 前置没成 · 其他 的格许再进一次（每格一次、最多 8 步），走完重新盖章。
+                                         一轮的名额照手认得的格数算：每 40 格 12 格，不少于 12 格（格多的轮分几场走，每一场把放出来的格盖完都许补，几场合着算）
   qa-hand report-bug <json | ->           记一条问题（键：原话 · 原文位置 · 严重度 · 复现步骤 · 特征 · 截图 = 之前 shot 打印的路径，可以是几张；没带就现拍一张）。
                                          拍那张图时另存过「那一刻的画面」的，手自己把那一张跟着挂上，不用会话写
 
@@ -36,13 +37,13 @@
 树上每行：[编号] 角色 名字，后面是它现在的状态——填了什么（= "…"，密码打码）· ☑ 勾着 / ☐ 没勾 ·（选中）·（展开着 / 收着）·（置灰，点不了）。有弹窗时先列弹窗里的控件。
 编号跟着元素走：元素活着、名字和它所在的那一行都没换，编号就不变；没了、换了就「编号不在」（先 look）。树后面是「提示 / 弹窗里的字」，和跟上一步比「新出现的字」「消失的字」：这一步起没起作用看这里。
 元素树里看不见的对话框（应用主进程弹的选文件 / 存文件 / 确认框，网页的 confirm）：手替应用回掉，并且打一行「⚑ 应用弹了…」说弹了什么、它按了哪个。
-三把锁：盖过章的格不能再进（收尾前的补测 retry 除外，一格一次）、↩ 格里不许写（不许 type · upload · drag · 换人 · 切语言，名字里带「删除、提交、保存」这类词的钮也点不了；进格时驱动记下原页，盖章自动退回）、跨模块链只进不退；连续 3 步页面没变或 A↔B 往返 3 次就熔断这格（填值、勾选、下拉换项、翻页都算页面变了）；一格 ≤ 12 步；一棵树的步数 = 格数 × 每格预算（增量 8，全量默认 12，至少够一格），而且给后面没走的格各留 4 步。
-状态在 $QA_HAND_DIR（没设 = 脚本旁的 .hand/）：state.json · leaves.jsonl · bugs.jsonl · alarms.jsonl · hand-ops.jsonl（手发给驱动的每一步，收尾拿它跟驱动记的对账）· shots/。
+三把锁：盖过章的格不能再进（收尾前的补测 retry 除外，一格一次，一轮每 40 格 12 格、不少于 12 格）、↩ 格里不许写（不许 type · upload · drag · 换人 · 切语言，名字里带「删除、提交、保存」这类词的钮也点不了；进格时驱动记下原页，盖章自动退回）、跨模块链只进不退；连续 3 步页面没变或 A↔B 往返 3 次就熔断这格（填值、勾选、下拉换项、翻页都算页面变了）；一格 ≤ 12 步；一棵树的步数 = 格数 × 每格预算（增量 8，全量默认 12，至少够一格），而且给后面没走的格各留 4 步；格多的轮分几场放出来，格数照这一轮的全数算（没放出来的也算、也给它们留着），每格分到的不变。
+状态在 $QA_HAND_DIR（没设 = 脚本旁的 .hand/）：state.json · leaves.jsonl · bugs.jsonl · alarms.jsonl · hand-ops.jsonl（手发给驱动的每一步，收尾拿它跟驱动记的对账）· shots/ · lock（一条命令从读状态到写回一直拿着它：一条做完才轮到下一条）。
 账号的口令只在窗口驱动手里（qa-inc 起驱动前放进状态目录，驱动起来就读走、删掉）：type --secret <别名> 由驱动换成口令，只许填进口令框；手只核别名在不在这一轮给的账号里。
 备料的人用的手（free 为真）：不记格、不限步、不量尺子，环境用完就重建。
 环境摸底（state.json 里 probe 为真）：只看不改——点东西一律带上「看着会改数据」的词表，不许 upload · drag · answer · report-bug · retry。
 截图先存在 $QA_SHOTS（没设 = 状态目录的 shots/）：qa-inc 起的轮里它在黑盒屋里，会话看图不用出屋；收尾拷回状态目录的 shots/，记进报警和问题里的是拷回去以后的路径。
-每步动作做成以后，手自己把那一刻的画面盖着存一张（shots/.step.png，只留最新的），记下这一步新出现了哪些字（元素树的字和「提示 / 弹窗里的字」都算）：
+每步动作做成以后，手自己把那一刻的画面盖着存一张（shots/.step.png 是临时底图，正式走格每步另留一份给人判页），记下这一步新出现了哪些字（元素树的字和「提示 / 弹窗里的字」都算）：
 提示语几秒就没，会话读完回字再 shot 已经拍不到了。shot / report-bug 现拍时再看一眼，那些新出现的字有不在了的，才把它另存成 <时刻>-step.png、跟着那张图挂进问题；
 进新的一格、换人、↩ 格退回原页、窗口没了以后那一张作废。这一张拍不成不碍事：不算这一步没做成。
 """
@@ -60,7 +61,7 @@ WHYS = {"缺账号": "要另一个账号或角色才走得下去", "缺权限": 
         "前置没成": "要用的那一格没测、没走成，照条件也找不到别的起点", "步数不够": "步数用完了", "其他": "都不是，一句话写清"}  # partial · blocked 的原因类别：收尾照它分「缺环境 · 卡写错 · 手做不了」
 RETRY = ("缺数据", "缺服务", "前置没成", "其他")  # 这几类收尾前许补测一次：别的格可能已经把数据做出来了、服务缓过来了。缺账号、缺权限、手做不了的再走一遍也一样
 WAITS = ("缺数据", "缺账号", "缺权限", "前置没成")  # 开着备料的轮（状态里有 again）：缺东西的不自己补测，收工以后有人把它补上，再叫你走 again 里的那几格
-RETRY_STEPS, RETRY_MAX = 8, 12  # 补测的一格最多几步（不占那棵树的步数）· 一轮最多补几格
+RETRY_STEPS, RETRY_MAX, RETRY_PER = 8, 12, 40  # 补测的一格最多几步（不占那棵树的步数）· 每 RETRY_PER 格许补几格，一轮不少于这么多（见 retry_max）
 ACTS = ("click", "dblclick", "rclick", "hover", "drag", "type", "press", "upload")  # 算步数的
 RO_KEYS = ("Escape", "Tab", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End")  # ↩ 只读态里还许按的键
 I18N = re.compile(r"(?<![\w./@-])[a-z][a-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*){2,}(?![\w/-])")
@@ -148,6 +149,11 @@ def tree_of(leaf):
     return leaf.split(".")[0]
 
 
+def ordered(leaves):
+    """格号照数排（01.1.10 在 01.1.9 后面）。照字面排它在 01.1.2 前面：会话跟着 status 列的顺序走，跨模块链上先进了第 10 站，2～9 站就再也进不去了（只进不退）。"""
+    return sorted(leaves, key=lambda l: [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in str(l).split(".")])
+
+
 def mod_of(st, leaf):
     return st["leaves"].get(leaf, {}).get("mod") or st["trees"].get(tree_of(leaf), "")
 
@@ -155,7 +161,7 @@ def mod_of(st, leaf):
 def enter(st, leaf):
     """进一格：认不认得 · 盖过没 · 手上那格封了没 · 跨模块链只进不退。"""
     if (st.get("trees") or st.get("leaves")) and leaf not in st.get("leaves", {}):
-        raise Refuse(f"卡上没有 {leaf} 这格（有：{' '.join(sorted(st['leaves']))}）")
+        raise Refuse(f"卡上没有 {leaf} 这格（有：{' '.join(ordered(st['leaves']))}）")
     if leaf in st["done"]:
         raise Refuse(f"{leaf} 盖过章了（{st['done'][leaf]}），不能再进，接下一格")
     if st.get("open") and st["open"] != leaf:
@@ -164,7 +170,7 @@ def enter(st, leaf):
         flow, stop = leaf.rsplit(".", 1)
         ahead = [d for d in st["done"] if d.startswith(flow + ".") and d.rsplit(".", 1)[1].isdigit() and stop.isdigit() and int(d.rsplit(".", 1)[1]) > int(stop)]
         if ahead:
-            raise Refuse(f"跨模块链只进不退：{flow} 已经走到 {max(ahead)}，不回 {leaf}")
+            raise Refuse(f"跨模块链只进不退：{flow} 已经走到 {ordered(ahead)[-1]}，不回 {leaf}")
     st.update(open=leaf, fps=[])
     st["steps"].setdefault(leaf, 0)
 
@@ -189,18 +195,25 @@ def guard(st, op, arg=""):
     if st["steps"].get(leaf, 0) >= LEAF_MAX:
         raise Refuse(f"{leaf} 用满 {LEAF_MAX} 步", fuse=f"一格 {LEAF_MAX} 步用满")
     cap, used = tree_cap(st, leaf), st["tree_steps"].get(tree_of(leaf), 0)
-    later = [l for l in (st.get("leaves") or {}) if tree_of(l) == tree_of(leaf) and l != leaf and l not in st["done"]]  # 这棵树上还没盖的别的格
+    known = [l for l in (st.get("leaves") or {}) if tree_of(l) == tree_of(leaf)]
+    later = len([l for l in known if l != leaf and l not in st["done"]]) + max(0, tree_size(st, tree_of(leaf)) - len(known))  # 这棵树上还没盖的别的格，这一轮还没放出来的也算
     if used >= cap:
         raise Refuse(f"树 {tree_of(leaf)} 用满 {cap} 步", fuse=f"一棵树 {cap} 步用满")
-    if used >= cap - RESERVE * len(later):  # 排在后面的格别饿死
-        raise Refuse(f"树 {tree_of(leaf)} 一共 {cap} 步，用了 {used}：剩下的要给后面 {len(later)} 格各留 {RESERVE} 步", fuse=f"步数要留给这棵树后面的 {len(later)} 格")
+    if used >= cap - RESERVE * later:  # 排在后面的格别饿死
+        raise Refuse(f"树 {tree_of(leaf)} 一共 {cap} 步，用了 {used}：剩下的要给后面 {later} 格各留 {RESERVE} 步", fuse=f"步数要留给这棵树后面的 {later} 格")
     st["steps"][leaf] = st["steps"].get(leaf, 0) + 1
     st["tree_steps"][tree_of(leaf)] = st["tree_steps"].get(tree_of(leaf), 0) + 1
 
 
+def tree_size(st, tree):
+    """这棵树这一轮一共几格。格多的轮分几场放出来，手认得的格是一批一批多起来的：qa-inc 在 sizes 里把全数先给了（没放出来的也算），
+    步数上限和给后面留的步数都照全数算——放出来几格，每格分到的都跟一场走完时一样。没给的照手认得的格数。"""
+    return max((st.get("sizes") or {}).get(tree, 0), sum(tree_of(l) == tree for l in st.get("leaves") or {}))
+
+
 def tree_cap(st, leaf):
     """这棵树一共能走几步：格数 × 每格预算，不少于一格的上限；没给卡（不知道有几格）照 TREE_MAX。"""
-    n = sum(tree_of(l) == tree_of(leaf) for l in st.get("leaves") or {})
+    n = tree_size(st, tree_of(leaf))
     return max(n * st.get("steps_per_cell", PER_LEAF), LEAF_MAX) if n else TREE_MAX
 
 
@@ -278,8 +291,13 @@ def swapped(said):
 
 def retriable(st):
     """收尾前许补测的格：盖了 partial / blocked、原因在 RETRY 里、没补过、不在跨模块链上。开着备料的轮，缺东西的只认补上了的。"""
-    return [l for l in sorted(st["done"]) if st["done"][l] in ("partial", "blocked") and may_retry(st, l)
+    return [l for l in ordered(st["done"]) if st["done"][l] in ("partial", "blocked") and may_retry(st, l)
             and l not in st.get("retried", {}) and tree_of(l) != st.get("cross")]
+
+
+def retry_max(st):
+    """这一轮最多补测几格：手认得的格每 40 格 12 格，不少于 12 格。格多的轮分几场走，每一场把放出来的格盖完都许补：还照一轮 12 格算，头一两场就把名额用完了。"""
+    return max(RETRY_MAX, RETRY_MAX * len(st.get("leaves") or {}) // RETRY_PER)
 
 
 def may_retry(st, leaf):
@@ -326,10 +344,12 @@ def note(name, row):
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def send(op, _soft=False, **kw):
+def send(op, _soft=False, _trace=None, **kw):
     """发一步给驱动。_soft：驱动没应就回空，不退（给「留一张画面」这种拍不成也不碍事的用）。"""
     try:
         port, tok = (DIR / "port").read_text().strip(), os.urandom(6).hex()
+        if _trace is not None:
+            _trace["shot_tok"] = tok  # 崩溃截不到图，也能从驱动账找到当时的窗口
         note("hand-ops.jsonl", {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "op": op, "tok": tok, "argv": [a[:40] for a in sys.argv[1:3]]})  # 先记账再发：驱动那头照这个记号认「是手发来的」
         req = urllib.request.Request(f"http://127.0.0.1:{port}/", json.dumps({"op": op, "tok": tok, **({"lang": LANG} if LANG else {}), **kw}).encode(), {"Content-Type": "application/json"})
         with LOCAL.open(req, timeout=90) as r:
@@ -340,20 +360,20 @@ def send(op, _soft=False, **kw):
         sys.exit(f"✗ 窗口驱动没应（{e}）：这不是你能修的，如实写进结论后收工")
 
 
-def shot(name="shot"):
+def shot(name="shot", soft=False, trace=None):
     safe = re.sub(r"[^\w.-]+", "-", name)[:40]  # 先算好再拼：f-string 的花括号里带反斜杠，Python 3.11 是语法错误
     stem, n = f"{time.strftime('%H%M%S')}{int(time.time() * 1000) % 1000:03d}-{safe}", 0
     while (p := SHOTS / f"{stem}{'-' + str(n) if n else ''}.png").exists():  # 文件名到毫秒；同一毫秒里又拍一张就加序号，不盖前一张
         n += 1
     p.parent.mkdir(parents=True, exist_ok=True)
-    send("shot", path=str(p))
+    send("shot", soft, _trace=trace, path=str(p))
     return str(p) if p.exists() else ""
 
 
-STEP = ".step.png"  # 上一步动作刚做完那一刻的画面：盖着存，只留最新的一张
+STEP = ".step.png"  # 闪现提示的临时底图，连环画另按内容留存
 
 
-def frame(st, snap):
+def frame(st, snap, op, arg):
     """动作刚做成的那一刻，把画面盖着存一张，记下这一步新出现了哪些字。toast 这类提示几秒就没：会话读完这一步的回字再 shot，画面里已经没有它了
     （「先拍再接着点」也救不了，中间隔着会话想的那几秒）。字多的页上元素树的字只收得到前几百段，排在页面最后的提示语常常只在「提示 / 弹窗里的字」里：两边都算。
     拍不成不碍事（驱动正好这时没了也一样）：这一步已经做成了，树照打、步数照记。"""
@@ -362,9 +382,23 @@ def frame(st, snap):
     p = SHOTS / STEP
     p.parent.mkdir(parents=True, exist_ok=True)
     p.unlink(missing_ok=True)  # 这回没截（或没截成）的话，别让上一步的那张冒充
-    if new:  # 这一步没带出新的字：没有会一闪就没的东西，不用拍
+    record = st.get("open") and st.get("take") and not (st.get("free") or st.get("probe"))
+    if new or record:
         send("shot", True, path=str(p))
-    st["frame"] = {"new": new, "at": f"{time.strftime('%H%M%S')}{int(time.time() * 1000) % 1000:03d}"} if p.exists() else None
+    st["frame"] = {"new": new, "at": f"{time.strftime('%H%M%S')}{int(time.time() * 1000) % 1000:03d}"} if new and p.is_file() else None
+    if record:
+        # 用操作前的控件名，不记输入值、口令、文件路径或任意按键文本。画面相同也留每一步，只存一份 PNG。
+        verb = dict(click="点击", dblclick="双击", rclick="右击", hover="悬停", drag="拖动", type="输入", press="按键", upload="上传")[op]
+        target = "" if op in ("press", "upload") else st.get("labels", {}).get(arg) or (f"[{arg}]" if arg.isdigit() else "")
+        if op == "press" and arg in ("Enter", "Tab", "Escape", "Backspace", "Space", "ArrowDown", "ArrowUp"):
+            target = arg
+        path = ""
+        with contextlib.suppress(OSError):
+            q = SHOTS / f"frame-{hashlib.sha256(p.read_bytes()).hexdigest()}.png"
+            if not q.exists():
+                shutil.copyfile(p, q)
+            path = kept(q)
+        note("frames.jsonl", {"leaf": st["open"], "take": st["take"], "did": f"{verb} {target}".strip(), "截图": path})
 
 
 def flashed(st, pic):
@@ -443,6 +477,7 @@ def show(st, snap):
     fp = fingerprint(snap)
     print(f"页 {snap.get('title', '')} · {snap.get('url', '')}" + (f" · 弹窗「{snap['dialog']}」" if snap.get("dialog") else "") + f" · 指纹 {fp}")
     ctl = [e for e in snap.get("els", []) if e.get("kind") == "ctl"]
+    st["labels"] = {str(e["id"]): str(e.get("name") or "")[:48] for e in ctl}
     inside = [e for e in ctl if e.get("dlg")][:120]  # 弹窗里的控件在 DOM 里常排在最后：先列它们，控件再多也砍不到
     rest = [e for e in ctl if not e.get("dlg")][:120 - len(inside)]
     if inside:
@@ -482,8 +517,8 @@ def clues(st, snap):
         key, pic = f"{a['ruler']}|{a['what']}|{a['where']}", ""
         if key not in st["seen"]:
             st["seen"].append(key)
-            pic, fresh = shot(a["ruler"]), fresh + 1
-            note("alarms.jsonl", {**a, "leaf": leaf, "off": not st.get("open"), "模块": mod_of(st, leaf), "url": snap.get("url", ""),
+            pic, fresh = shot(a["ruler"], trace=a), fresh + 1
+            note("alarms.jsonl", {**a, "leaf": leaf, "take": st.get("take"), "off": not st.get("open"), "模块": mod_of(st, leaf), "url": snap.get("url", ""),
                                   "截图": kept(pic), "t": time.strftime("%Y-%m-%d %H:%M:%S")})
         print(f"⚠ 尺子 {a['ruler']}：{a['what']}（{a['where']}）" + (f" {a['detail']}" if a.get("detail") else "") + (f" · 截图 {shown(pic)}" if pic else ""))
     if fresh:
@@ -501,8 +536,9 @@ def fuse(st, why, kind=""):
 def step_in(st, leaf):
     """进一格（头一回进，或者补测再进）：认格、看一眼现在的页面、说这格的规矩。"""
     enter(st, leaf)
+    st["take"] = os.urandom(8).hex()  # 同一格补测另起一段
     me = st["leaves"].get(leaf, {})
-    snap = send("save-origin" if me.get("ro") else "look", unbook=True)  # ↩ 格：驱动记下原页的真地址，盖章时退回去。上一格预约了没用上的回答作废
+    snap = send("save-origin" if me.get("ro") else "look", unbook=True, take=st["take"])  # ↩ 格：驱动记下原页的真地址，盖章时退回去。上一格预约了没用上的回答作废
     st["frame"] = None  # 上一格最后一步的那张画面不带进这一格
     again = leaf in st.get("retried", {})
     print(f"{'补测 ' if again else '进了 '}{leaf}" + ("（↩ 只读对账：只看不写，核完 mark-leaf 自动退回这页）" if me.get("ro") else "") + f"，这格最多 {again_steps(st, leaf) if again else LEAF_MAX} 步")
@@ -523,11 +559,11 @@ def main(a):
     LANG = st.get("lang") or ""
     try:
         if op == "status":
-            left = [l for l in sorted(st["leaves"]) if l not in st["done"]]
-            print(f"盖了 {len(st['done'])} 格：" + " · ".join(f"{k}={v}" for k, v in sorted(st["done"].items())))
+            left = [l for l in ordered(st["leaves"]) if l not in st["done"]]
+            print(f"盖了 {len(st['done'])} 格：" + " · ".join(f"{k}={st['done'][k]}" for k in ordered(st["done"])))
             print(f"没盖的：{' '.join(left) or '没有了'}" + (f" · 手上开着 {st['open']}" if st.get("open") else ""))
             print("每棵树用了：" + " · ".join(f"{t} {n}/{tree_cap(st, t)}" for t, n in sorted(st["tree_steps"].items())))
-            if again := [] if st.get("probe") else retriable(st)[:RETRY_MAX - len(st.get("retried", {}))]:
+            if again := [] if st.get("probe") else retriable(st)[:max(0, retry_max(st) - len(st.get("retried", {})))]:  # 名额用完了就不列（叫回来走的格不占名额，补过的可以比名额多：别倒着切）
                 print(f"可以补测的（{'都盖完了，现在' if not left else '全部格都盖完以后'}集中补一次：retry <格号>，每格一次、最多 {again_steps(st, again[0])} 步）：{' '.join(again)}")
         elif op == "leaf":
             step_in(st, a[1])
@@ -545,10 +581,10 @@ def main(a):
             if not may_retry(st, leaf) or tree_of(leaf) == st.get("cross"):
                 raise Refuse(f"{leaf} 不补测：" + ("跨模块链只进不退" if may_retry(st, leaf) else f"原因是「{why}」，收工以后有人补，补上了再叫你走" if why in WAITS and "again" in st else f"原因是「{why}」，再走一遍也一样（许补测的：{' · '.join(RETRY)}）"))
             called = leaf in (st.get("again") or [])
-            if not called and (left := [l for l in sorted(st["leaves"]) if l not in st["done"]]):
+            if not called and (left := [l for l in ordered(st["leaves"]) if l not in st["done"]]):
                 raise Refuse(f"还有没盖的格（{' '.join(left[:8])}）：先走完，补测放在最后集中做")
-            if not called and len(st.get("retried", {})) >= RETRY_MAX:
-                raise Refuse(f"这一轮补测满 {RETRY_MAX} 格了，不再补")
+            if not called and len(st.get("retried", {})) >= retry_max(st):
+                raise Refuse(f"这一轮补测满 {retry_max(st)} 格了，不再补")
             note("leaves.jsonl", {"leaf": leaf, "result": "reopen", "was": was, "why": why, "t": time.strftime("%Y-%m-%d %H:%M:%S")})
             st.setdefault("retried", {})[leaf] = was
             del st["done"][leaf]
@@ -598,7 +634,7 @@ def main(a):
             if snap.get("gone") or snap.get("dead"):
                 st["frame"] = None  # 窗口没了 / 页面量不了：再往前那一步的画面不能当成「上一步」的
             elif not (snap.get("op_error") or snap.get("blocked")):
-                frame(st, snap)  # 这一步做成了：趁提示语还在，先把这一刻的画面留一张，再往下打树、量尺子
+                frame(st, snap, op, arg)  # 这一步做成了：趁提示语还在，先把这一刻的画面留一张，再往下打树、量尺子
             if snap.get("op_error"):  # 手的操作没成：照样给树（看清元素到底是什么），不算步、不算踏步、不进报警
                 show(st, snap)
                 undo(st)
@@ -657,7 +693,9 @@ def main(a):
             if res in ("hit", "miss") or swap:  # 看到的是哪个候选、换的是哪份数据，当场拍一张为证；一闪就没的提示另有一张那一刻的画面
                 took = shot(f"{'swap' if swap and res not in ('hit', 'miss') else res}-{leaf}")
                 proof = {"截图": "\n".join(kept(p) for p in (took, flashed(st, took)[0]) if p)}
-            note("leaves.jsonl", {"leaf": leaf, "result": res, **({"pick": pick} if pick else {}), **({"why": why} if why else {}), **({"swap": swap} if swap else {}), **proof,
+            elif res == "pass" and st.get("review_pass"):
+                proof = {"截图": kept(shot(f"pass-{leaf}", soft=True))}
+            note("leaves.jsonl", {"leaf": leaf, "take": st.get("take"), "result": res, **({"pick": pick} if pick else {}), **({"why": why} if why else {}), **({"swap": swap} if swap else {}), **proof,
                                   "note": " ".join(said), "steps": st["steps"].get(leaf, 0), "t": time.strftime("%Y-%m-%d %H:%M:%S")})
             seal(st, leaf, f"{res} {pick}".strip())
             st.setdefault("why", {}).update({leaf: why}) if why else st.setdefault("why", {}).pop(leaf, None)
@@ -689,7 +727,7 @@ def main(a):
             took = "" if mine else shot("bug")  # 没带（或带的不是手存的）：现拍一张，画面可能已经不是出问题那一刻的了
             was, lost = flashed(st, took)
             pics = mine or [kept(p) for p in (took, was) if p]
-            bug = {"严重度": "中", **bug, "模块": own or bug.get("模块") or mod_of(st, leaf), "leaf": leaf, "off": not st.get("open"),
+            bug = {"严重度": "中", **bug, "模块": own or bug.get("模块") or mod_of(st, leaf), "leaf": leaf, "take": st.get("take"), "off": not st.get("open"),
                    "截图": "\n".join(pics), "t": time.strftime("%Y-%m-%d %H:%M:%S")}
             note("bugs.jsonl", bug)
             print("记下了" + ("" if st.get("open") else f"（现在没开着格：{'记在刚盖的 ' + leaf + ' 名下' if leaf else '还没进过格，模块由脚本照这轮的卡推定'}）")
@@ -710,4 +748,7 @@ def main(a):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    import fcntl
+    with open(DIR / "lock", "a") if DIR.is_dir() else contextlib.nullcontext() as held:  # 一条命令从读状态到写回是一整段：并着发的另一条、收掉一场以后要改状态的 qa-inc（quiet_hand）都等它做完
+        held and fcntl.flock(held, fcntl.LOCK_EX)
+        main(sys.argv[1:])

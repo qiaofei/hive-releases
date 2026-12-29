@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; media-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>人判页 · AI 报的问题</title>
+<style>
+:root{
+  --bg:#f3f4f8; --ink:#1d1f2b; --mute:#7a8094; --card:#fff;
+  --bug:#12b886; --false:#ff4a6b; --unsure:#f59f00; --undo:#8a6cf6; --peek:#2f9bff;
+  --pp:0; --pf:0; --pu:0; --pm:0;   /* 拖到哪了：往右（真 bug）· 往左（假 bug）· 往上（判不了）· 三样里最大的 */
+  --sans:ui-rounded,"SF Pro Rounded","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --spring:cubic-bezier(.2,.9,.25,1.18);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:var(--sans);color:var(--ink);background:var(--bg);display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;overflow:hidden;font-size:15px;line-height:1.6}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #9db8ff;outline-offset:3px}
+kbd{font:inherit;font-size:11.5px;line-height:1;padding:3px 6px;border-radius:6px;background:#e4e6ee;color:#555b6e}
+
+/* 两边的底色就是方向：左边红是假 bug，右边绿是真 bug；往哪边拖，哪边亮起来 */
+.glow{position:fixed;pointer-events:none;z-index:0;transition:opacity .2s}
+.glow.l{inset:0 auto 0 0;width:36vw;background:linear-gradient(90deg,rgba(255,74,107,.34),transparent);opacity:calc(.28 + .72*var(--pf))}
+.glow.r{inset:0 0 0 auto;width:36vw;background:linear-gradient(270deg,rgba(18,184,134,.34),transparent);opacity:calc(.28 + .72*var(--pp))}
+.glow.u{inset:0 0 auto 0;height:34vh;background:linear-gradient(180deg,rgba(245,159,0,.34),transparent);opacity:var(--pu)}
+.dragging .glow{transition:none}
+
+/* 顶栏 */
+.top{position:relative;z-index:2;display:flex;align-items:center;gap:14px;padding:14px 24px 6px;flex-wrap:wrap}
+.top h1{font-size:19px;font-weight:800;margin:0;white-space:nowrap}
+.round{font-size:12.5px;font-weight:600;color:#8a5a00;background:#ffecc2;border-radius:99px;padding:2px 12px;white-space:nowrap}
+#stacks{background:#e6e8ef;border-radius:99px;padding:4px;white-space:nowrap}
+#stacks button{font-size:14px;font-weight:700;border:0;border-radius:99px;padding:6px 14px;background:none;color:#606a80}
+#stacks button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 4px #20283b1a}
+.mid{flex:1;display:flex;align-items:center;justify-content:center;gap:14px;min-width:160px}
+.segs{display:flex;gap:5px;flex:1;max-width:380px;min-width:0;overflow:auto}
+.seg{flex:1;height:22px;border:0;background:none;padding:8px 0;min-width:10px}
+.seg::before{content:"";display:block;height:6px;border-radius:6px;background:#d6d9e3;transition:transform .25s var(--spring),background .2s}
+.seg[data-v=bug]::before{background:var(--bug)} .seg[data-v=false]::before{background:var(--false)} .seg[data-v=unsure]::before{background:var(--unsure)}
+.seg.cur::before{transform:scaleY(2);background:var(--ink)}
+.seg.cur[data-v=bug]::before{background:var(--bug)} .seg.cur[data-v=false]::before{background:var(--false)} .seg.cur[data-v=unsure]::before{background:var(--unsure)}
+.count,.clock{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mute);font-weight:600}
+.link{background:none;border:0;padding:6px 8px;color:var(--mute);font-weight:600;border-radius:10px;white-space:nowrap}
+.link:hover{color:var(--ink);background:#e7e9f0}
+.pill{border:0;background:var(--ink);color:#fff;font-weight:700;border-radius:99px;padding:8px 18px;white-space:nowrap;transition:transform .18s var(--spring)}
+.pill:hover{transform:translateY(-2px)} .pill:active{transform:scale(.94)}
+
+/* 牌桌：一摞牌，最上面那张能拖 */
+.table{position:relative;z-index:1;display:grid;place-items:center;padding:6px 24px 30px;min-height:0}
+.deck{--info:330px;--sh:min(calc(100vh - 252px),calc((100vw - 72px - var(--info))/1.6));--sw:calc(var(--sh)*1.6);display:grid}
+.card{grid-area:1/1;display:grid;grid-template-columns:var(--sw) var(--info);height:var(--sh);background:var(--card);border-radius:24px;overflow:hidden;
+  box-shadow:0 24px 60px rgba(34,38,66,.18),0 2px 8px rgba(34,38,66,.08);position:relative;user-select:none;-webkit-user-select:none;touch-action:pan-y;
+  transform-origin:50% 100%;transition:transform .42s var(--spring),opacity .3s}
+.card[data-pos="0"]{z-index:3;cursor:grab}
+.card[data-pos="1"]{z-index:2;transform:translateY(calc(13px*(1 - var(--pm)))) scale(calc(.955 + .045*var(--pm)))}
+.card[data-pos="2"]{z-index:1;transform:translateY(calc(26px - 13px*var(--pm))) scale(calc(.91 + .045*var(--pm)))}
+.card[data-pos="3"]{z-index:0;transform:translateY(40px) scale(.87);opacity:0}
+.card.held{cursor:grabbing}
+.dragging .card{transition:none}
+.card.leaving{z-index:5;pointer-events:none}
+.card.hint{animation:hint 1.15s .55s ease-in-out}
+@keyframes hint{0%,100%{transform:none}30%{transform:translateX(36px) rotate(.7deg)}65%{transform:translateX(-36px) rotate(-.7deg)}}
+
+.shot{width:var(--sw);height:var(--sh);touch-action:none;background:#fff;overflow:hidden;position:relative}
+.shot img,.shot video{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;background:#fff}
+.shot video{position:absolute;inset:0}
+.shot video[hidden],.card.playing .frame,.card.playing .reel,.film[hidden]{display:none}
+.film{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:13px;color:var(--mute);font-weight:600}
+.film button{border:0;border-radius:99px;padding:5px 12px;background:#e7edff;color:#3154b9;font-weight:700}
+.film button:disabled{color:var(--mute);background:#eee}
+.frame{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transition:opacity .22s}
+.frame.on{opacity:1}
+.missing{color:var(--mute);text-align:center;line-height:2}
+.reel{background:#f1f2f6;border-radius:16px;padding:11px 12px 9px;margin-bottom:16px}
+.pips{display:flex;gap:5px;margin-bottom:8px}
+.pip{flex:1;height:5px;border-radius:5px;background:#d3d6e0;overflow:hidden}
+.pip i{display:block;height:100%;width:0;background:var(--ink);border-radius:5px}
+.pip.seen i,.pip.cur i{width:100%}
+.pip.cur.auto i{animation:fill var(--d,1500ms) linear both}
+.pip.vid i{transition:width .25s linear}
+@keyframes fill{from{width:0}to{width:100%}}
+.cap{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:0;font-size:14px;font-weight:700;line-height:1.45}
+.cap kbd{flex:none;margin-top:3px;background:#dfe2ea;white-space:nowrap}
+.info{padding:26px 26px 22px;display:flex;flex-direction:column;min-width:0;border-left:1px solid #eef0f5;overflow:auto;overflow-wrap:anywhere}
+.info>*{flex-shrink:0}
+.a,.box{white-space:pre-line}
+.info h2{margin:0 0 8px;display:flex;align-items:baseline;gap:10px;font-size:30px;line-height:1.2;font-weight:800}
+.info h2 .no{font-size:19px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.ai,.kind{font-size:12.5px;font-weight:700;border-radius:99px;padding:2px 11px;overflow-wrap:anywhere}
+.ai{color:#976100;background:#fff1cd}
+.ai[data-level=高]{color:#ca2346;background:#ffe5ea}
+.ai[data-level=低]{color:#42627d;background:#e6f2ff}
+.kind{color:#5b43c9;background:#ece8ff}
+.q{font-size:13px;font-weight:700;color:var(--mute);margin:0 0 2px}
+.a{font-size:16.5px;line-height:1.62;margin:0 0 16px}
+.details{display:none}
+.card.show-note .details{display:block}
+.box{background:#e9f4ff;border-radius:16px;padding:10px 14px;font-size:15px}
+.box b{display:block;font-size:12.5px;color:#1c74c9}
+.prev{margin:auto 0 0;font-size:14px;border-radius:16px;padding:10px 14px;background:#f1f2f6}
+.prev b{font-weight:800}
+.prev[data-v=bug] b{color:var(--bug)} .prev[data-v=false] b{color:var(--false)} .prev[data-v=unsure] b{color:var(--unsure)}
+
+/* 章：拖的时候跟着显出来 */
+.stamp{position:absolute;font-weight:900;font-size:46px;line-height:1;padding:9px 18px;border:5px solid currentColor;border-radius:16px;background:rgba(255,255,255,.9);opacity:0;pointer-events:none;letter-spacing:.06em}
+.stamp.bug{color:var(--bug);left:26px;top:26px;transform:rotate(-13deg)}
+.stamp.false{color:var(--false);right:calc(var(--info) + 26px);top:26px;transform:rotate(13deg)}
+.stamp.unsure{color:var(--unsure);left:calc(var(--sw)/2);bottom:26px;transform:translateX(-50%)}
+.card[data-pos="0"]:not([data-v]) .stamp.bug{opacity:var(--pp)}
+.card[data-pos="0"]:not([data-v]) .stamp.false{opacity:var(--pf)}
+.card[data-pos="0"]:not([data-v]) .stamp.unsure{opacity:var(--pu)}
+.card[data-v=bug] .stamp.bug,.card[data-v=false] .stamp.false,.card[data-v=unsure] .stamp.unsure{opacity:1}
+
+/* 底下一排圆钮 */
+.dock{position:relative;z-index:2;display:grid;justify-items:center;padding:0 0 16px;min-height:118px}
+.actions{display:flex;align-items:flex-start;gap:26px;transition:transform .36s var(--spring),opacity .2s}
+.actions.away{transform:translateY(46px) scale(.9);opacity:0;pointer-events:none}
+.act{display:grid;justify-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--mute);white-space:nowrap}
+.act.s{padding-top:11px}
+.rb{--c:#888;--p:0;width:50px;height:50px;border-radius:50%;border:0;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--c) calc(var(--p)*100%),#fff);color:color-mix(in srgb,#fff calc(var(--p)*100%),var(--c));
+  box-shadow:0 8px 20px rgba(34,38,66,.14),0 1px 3px rgba(34,38,66,.1);transform:scale(calc(1 + .2*var(--p)));
+  transition:transform .2s cubic-bezier(.3,1.7,.5,1),background .15s,color .15s}
+.rb.lg{width:72px;height:72px}
+.rb svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2.9;stroke-linecap:round;stroke-linejoin:round}
+.rb:hover{transform:translateY(-3px) scale(1.06)}
+.rb:active{transform:scale(.88)}
+.rb.bug{--c:var(--bug);--p:var(--pp)} .rb.false{--c:var(--false);--p:var(--pf)} .rb.unsure{--c:var(--unsure);--p:var(--pu)}
+.rb.undo{--c:var(--undo)} .rb.peek{--c:var(--peek)} .rb.peek.on{--p:1}
+.dragging .rb{transition:none}
+.rb.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+
+/* 判假 bug、判不了的时候，从底下弹上来写一句 */
+.sheet{position:absolute;left:50%;bottom:20px;width:min(660px,92vw);transform:translate(-50%,170%);opacity:0;pointer-events:none;
+  transition:transform .42s var(--spring),opacity .2s;background:#fff;border-radius:24px;box-shadow:0 18px 50px rgba(34,38,66,.2);padding:14px 14px 10px}
+.sheet.open{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.sheet .row{display:flex;gap:10px;align-items:center}
+.sheet .tag{font-weight:800;border-radius:99px;padding:8px 16px;color:#fff;white-space:nowrap;background:var(--c)}
+.sheet input{flex:1;min-width:0;border:0;background:#f1f2f6;border-radius:16px;padding:12px 16px;font:inherit;font-size:16px}
+.sheet .go{flex:none;width:46px;height:46px;border-radius:50%;border:0;color:#fff;background:var(--c);display:grid;place-items:center;transition:transform .2s cubic-bezier(.3,1.7,.5,1)}
+.sheet .go:hover{transform:scale(1.08)} .sheet .go:active{transform:scale(.9)}
+.sheet .go svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.sheet #cancel{border:0;background:none;text-decoration:underline}
+.sheet .tip{font-size:12.5px;color:var(--mute);margin:8px 6px 0}
+
+/* 判完了 */
+.done{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:rgba(243,244,248,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);opacity:0;pointer-events:none;transition:opacity .25s}
+.done.open{opacity:1;pointer-events:auto}
+.paper{background:#fff;border-radius:28px;box-shadow:0 30px 80px rgba(34,38,66,.24);padding:30px 32px 26px;width:min(680px,100%);max-height:100%;overflow:auto;transform:translateY(40px) scale(.92);transition:transform .5s var(--spring)}
+.done.open .paper{transform:none}
+.paper h2{font-size:34px;line-height:1.2;font-weight:900;margin:0 0 4px}
+.paper .sum{color:var(--mute);font-weight:600;margin:0 0 18px}
+.bubs{display:flex;gap:12px}
+.bub{flex:1;border-radius:22px;padding:12px 16px 14px;color:#fff;font-weight:700}
+.bub b{display:block;font-size:38px;line-height:1.15;font-weight:900;font-variant-numeric:tabular-nums}
+.bub.bug{background:var(--bug)} .bub.false{background:var(--false)} .bub.unsure{background:var(--unsure)}
+.paper h3{font-size:15px;margin:20px 0 6px}
+.paper ul{margin:0;padding:0;list-style:none}
+.paper li{overflow-wrap:anywhere;padding:8px 0;border-top:1px solid #eceef4;display:grid;grid-template-columns:5em 1fr;gap:10px}
+.paper li .no{font-variant-numeric:tabular-nums;font-weight:800}
+.paper li .none{color:var(--mute)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center}
+.ghost{border:0;background:#eceef4;font-weight:700;border-radius:99px;padding:8px 18px}
+.note{font-size:13px;color:var(--mute);margin:12px 0 0}
+
+@media (max-width:980px){
+  body{height:auto;min-height:100vh;overflow:visible auto;overflow-x:clip}
+  .deck{--sw:calc(100vw - 28px);--sh:calc(var(--sw)/1.6)}
+  .table{padding:6px 14px 34px}
+  .top{padding:10px 14px;gap:6px}
+  #export{margin-left:auto}
+  .mid{order:1;flex-basis:100%}
+  .round{margin-right:auto}
+  .card{grid-template-columns:minmax(0,1fr);width:var(--sw);height:auto;grid-template-rows:var(--sh) minmax(0,1fr)}
+  .info{max-height:38vh;padding:16px 20px;border-left:0;border-top:1px solid #eef0f5}
+  .info h2{font-size:24px}
+  .dock{padding-top:14px;background:linear-gradient(transparent,var(--bg) 28%);min-height:0}
+  .rb.lg{width:58px;height:58px}
+  .rb{width:42px;height:42px}
+  .act.s{padding-top:8px}
+  .act kbd{display:none}
+  .paper{padding:20px}
+  .bubs{gap:6px}
+  .bub{padding:10px;font-size:13px;white-space:nowrap}
+  .sheet .tag{padding:6px 9px}
+  .sheet .row{gap:6px}
+  .sheet input{padding:9px}
+  .sheet .tip{font-size:12px}
+  .stamp{font-size:34px}
+  .stamp.false{right:22px}
+  .dock{position:sticky;bottom:0}
+  .actions{gap:min(3vw,16px)}
+}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
+
+</style>
+</head>
+<body>
+<div class="glow l"></div><div class="glow r"></div><div class="glow u"></div>
+
+<header class="top">
+  <h1>人判页</h1>
+  <span class="round" id="round"></span>
+  <nav id="stacks" hidden><button id="issues"></button><button id="passed"></button></nav>
+  <div class="mid">
+    <div class="segs" id="segs"></div>
+    <span class="count" id="count"></span>
+  </div>
+  <span class="clock" id="clock" title="这一轮你一共看了多久"></span>
+  <button class="link" id="reset">清空重判</button>
+  <button class="link" id="summary">看汇总</button>
+  <button class="pill" id="export">导出结果</button>
+</header>
+
+<main class="table"><div class="deck" id="deck"></div></main>
+
+<footer class="dock">
+  <div class="actions" id="actions">
+    <div class="act s"><button class="rb undo" id="bUndo" aria-label="撤回上一条"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><span>撤回 <kbd>Z</kbd></span></div>
+    <div class="act"><button class="rb lg false" id="bFail" aria-label="假 bug"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span>假 bug <kbd>←</kbd></span></div>
+    <div class="act s"><button class="rb unsure" id="bUnsure" aria-label="光看这张图判不了"><svg viewBox="0 0 24 24"><path d="M8.8 8.6a3.3 3.3 0 1 1 5 2.8c-1 .7-1.8 1.4-1.8 2.8"/><path d="M12 18.4v.1"/></svg></button><span>判不了 <kbd>↑</kbd></span></div>
+    <div class="act"><button class="rb lg bug" id="bPass" aria-label="真 bug"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><span>真 bug <kbd>→</kbd></span></div>
+    <div class="act s"><button class="rb peek" id="bPeek" aria-label="看待审备注" title="展开或收起待审备注"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></svg></button><span>备注 <kbd>E</kbd></span></div>
+  </div>
+
+  <form class="sheet" id="sheet" autocomplete="off">
+    <div class="row">
+      <span class="tag" id="sheetTag"></span>
+      <input id="whyIn" required pattern=".*\S.*" type="text" maxlength="200" aria-label="原因">
+      <button class="go" aria-label="存下，看下一条"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+    <p class="tip">请写一句话，回车存下并看下一条。<button type="button" id="cancel">取消 (Esc)</button></p>
+  </form>
+</footer>
+
+<div class="done" id="done" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+  <div class="paper">
+    <h2 id="doneTitle"></h2>
+    <p class="sum" id="doneSum"></p>
+    <div class="bubs" id="bubs"></div>
+    <div id="doneLists"></div>
+    <div class="acts">
+      <button class="pill" id="other" hidden></button>
+      <button class="pill" id="doneExport">导出结果</button>
+      <button class="ghost" id="doneBack">回去改</button>
+    </div>
+    <p class="note">导出后回到对话里说「判完了」。AI 会把真 bug 和假 bug 写回待审池，判不了和没判的留在池里。</p>
+  </div>
+</div>
+
+<script>
+const ROUND = __QA_REVIEW__;
+const ALL = [...ROUND.cards, ...ROUND.passes];
+let CARDS = ROUND.cards.length ? ROUND.cards : ROUND.passes;
+const checking = () => CARDS === ROUND.passes;
+const $ = id => document.getElementById(id);
+const root = document.documentElement, deck = $("deck");
+const KEY = "qa-inc-review-v1:" + ROUND.pool;
+const NAMES = { bug: "真 bug", false: "假 bug", unsure: "判不了" };
+const ASK = { false: "为什么是假 bug？", unsure: "还要看什么才能判？" };
+const IDLE = 300;  // 一条最多记 5 分钟：走开了的时间不算在「人花了多久」里
+const J = {}, T = {};  // J 每条判的 {v, why, at} · T 每条看了几秒（撤回重判的接着加）
+try {
+  const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+  for (const {id, key} of ALL) {
+    if (s.J?.[id]?.key === key && Object.hasOwn(NAMES, s.J[id].v)) J[id] = s.J[id];
+    if (Number.isFinite(s.T?.[id])) T[id] = s.T[id];
+  }
+} catch {}
+if (ROUND.passes.some(c => !J[c.id]) && ROUND.cards.every(c => J[c.id])) CARDS = ROUND.passes;
+let at = CARDS.findIndex(c => !J[c.id]);  // 最上面那张是第几条；-1 = 都判了
+let shownAt = Date.now(), pending = null, drag = null, showNote = false;
+const historyForStack = () => CARDS.map((c, i) => i).filter(i => J[CARDS[i].id]).sort((a,b) => J[CARDS[a].id].at.localeCompare(J[CARDS[b].id].at));
+let hist = historyForStack();
+const memo = {};  // 判过的顺序（撤回照它退）· 撤回前写的原因（再判成同一样时先填上）
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ J, T })); } catch {} };
+const lived = () => Math.min(IDLE, (Date.now() - shownAt) / 1000);
+const spent = () => CARDS.reduce((s, c) => s + (T[c.id] || 0), 0);
+const judged = () => CARDS.filter(c => J[c.id]).length;
+const after = k => CARDS.map((_, n) => (k + 1 + n) % CARDS.length).filter(n => n !== k && !J[CARDS[n].id]);
+const queue = () => at < 0 ? [] : [at, ...after(at)].slice(0, 3);
+const topEl = () => [...deck.children].find(el => el.dataset.pos === "0" && !el.classList.contains("leaving"));
+const clock = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const isDone = () => $("done").classList.contains("open");
+const OFF = {  // 飞出去落在哪
+  bug: () => `translate(${innerWidth * 1.15}px,-40px) rotate(9deg)`,
+  false: () => `translate(${-innerWidth * 1.15}px,-40px) rotate(-9deg)`,
+  unsure: () => `translate(0,${-innerHeight}px)`,
+};
+
+function stackLabels() {
+  const pass = checking();
+  $("round").hidden = Boolean(ROUND.cards.length && ROUND.passes.length);
+  $("round").textContent = (pass ? "通过的格 · " : "AI 报的问题 · ") + ROUND.id;
+  $("stacks").hidden = !$("round").hidden;
+  $("issues").textContent = "报的问题 " + ROUND.cards.length;
+  $("passed").textContent = "通过的格 " + ROUND.passes.length;
+  $("issues").setAttribute("aria-pressed", !pass);
+  $("passed").setAttribute("aria-pressed", pass);
+  NAMES.bug = pass ? "过" : "真 bug";
+  NAMES.false = pass ? "不过" : "假 bug";
+  ASK.false = pass ? "哪里有问题？会新增为待审问题" : "为什么是假 bug？";
+  for (const [id, name] of [["bPass", NAMES.bug], ["bFail", NAMES.false]]) {
+    $(id).setAttribute("aria-label", name);
+    $(id).nextElementSibling.firstChild.textContent = name + " ";
+  }
+  if (ROUND.passes.length) {
+    $("done").querySelector(".note").textContent = "导出包含所有牌。回到对话说「判完了」，真、假 bug 写回待审池。通过的格里判「不过」的新增为待审问题，其余不动。";
+    $("reset").title = "只清空当前这摞";
+  }
+}
+
+function switchStack() {
+  if (pending || drag) return;
+  $("done").classList.remove("open");
+  CARDS = checking() ? ROUND.cards : ROUND.passes;
+  deck.querySelectorAll("video").forEach(v => v.pause());
+  deck.replaceChildren();
+  reelStart();
+  hist = historyForStack();
+  armed = 0; $("reset").textContent = "清空重判";
+  stackLabels();
+  jump(Math.max(0, CARDS.findIndex(c => !J[c.id])));
+}
+
+function cardEl(k) {
+  const c = CARDS[k], el = document.createElement("article");
+  el.className = "card"; el.dataset.k = k;
+  const picture = (src, i) => `<div class="frame${i ? "" : " on"}">
+    <p class="missing"${src ? " hidden" : ""}>${c.shots.length ? "截图文件不在了或无法打开" : "应用崩溃或卡死，没能截到图"}<br>证据不足时，按 ↑ 说明还要看什么</p>
+    ${src ? `<img src="${esc(src)}" alt="问题截图 ${i + 1}" draggable="false">` : ""}</div>`;
+  const shot = c.shots.length ? c.shots.map(picture).join("") : picture("", 0);
+  el.innerHTML = `<div class="shot">${shot}${c.video ? '<video muted playsinline hidden></video>' : ""}</div>
+    <div class="info">
+      <h2><span>${esc(c.module)}</span><span class="no">#${esc(c.id)}</span></h2>
+      <div class="pills"><span class="ai" data-level="${esc(c.severity || "")}">${checking() ? "AI 判通过" : "严重度 · " + esc(c.severity)}</span><span class="kind">${c.pr.startsWith("#") ? "PR " : ""}${esc(c.pr)}</span></div>
+      ${c.video ? '<div class="film"><button type="button">▶ 看录像</button><span>跳到这一步</span></div>' : ""}
+      ${c.shots.length > 1 ? `<div class="reel"><div class="pips">${'<span class="pip"><i></i></span>'.repeat(c.shots.length)}</div>
+        <div class="cap"><span class="txt"></span><kbd>空格 下一张</kbd></div></div>` : ""}
+      <p class="q">${checking() ? "盖章说明" : "AI 原话"}</p><p class="a">${esc(c.said)}</p>
+      <p class="q">${checking() ? "这一格要验什么" : "复现步骤"}</p><p class="a">${esc(c.steps || c.location || "未记录")}</p>
+      <div class="details box"><b>${checking() ? "复核说明" : "待审备注"}</b>${esc(c.note)}</div>
+      <p class="prev" hidden></p>
+    </div>
+    <div class="stamp bug">${NAMES.bug}</div><div class="stamp false">${NAMES.false}</div><div class="stamp unsure">判不了</div>`;
+  for (const img of el.querySelectorAll("img")) {
+    const missing = () => { img.previousElementSibling.hidden = false; img.remove(); };
+    if (img.complete && !img.naturalWidth) missing();
+    else img.addEventListener("error", missing, {once: true});
+  }
+  if (c.video) bindVideo(el, c.video);
+  return el;
+}
+
+function bindVideo(el, clip) {
+  const v = el.querySelector("video"), button = el.querySelector(".film button"), label = el.querySelector(".film span");
+  let end = clip.end;
+  const close = () => {
+    v.pause(); v.hidden = true; el.classList.remove("playing");
+    button.textContent = "▶ 看录像"; label.textContent = "跳到这一步";
+  };
+  const fail = () => {
+    close(); button.disabled = true; button.textContent = "录像不可用"; label.textContent = "请看截图";
+  };
+  function play() {
+    if (v.hidden || el !== topEl() || isDone()) return;
+    if (Number.isFinite(v.duration)) end = Math.min(clip.end, v.duration);
+    if (clip.start >= end) return fail();
+    v.currentTime = clip.start;
+    v.play().catch(err => { if (err.name !== "AbortError") fail(); });
+  }
+  button.addEventListener("click", () => {
+    button.blur();
+    if (!v.hidden) return close();
+    clearTimeout(reel.timer);
+    reel.auto = false;
+    el.classList.add("playing"); v.hidden = false;
+    button.textContent = "看截图";
+    label.textContent = "正在打开录像…";
+    if (v.readyState) play();
+    else v.src = clip.src;
+  });
+  v.addEventListener("loadedmetadata", play);
+  v.addEventListener("error", fail);
+  v.addEventListener("play", () => label.textContent = "本段循环 · 空格暂停");
+  v.addEventListener("pause", () => { if (!v.hidden) label.textContent = "已暂停 · 空格继续"; });
+  v.addEventListener("timeupdate", () => { if (!v.paused && v.currentTime >= end) play(); });
+  v.addEventListener("ended", play);
+}
+
+/* 把牌摆好：最上面一张，后面压两张。enter = {k, from}：撤回的那张从它飞出去的那边飞回来 */
+function layout(enter) {
+  const q = queue();
+  for (const old of deck.querySelectorAll(".playing")) {
+    if (+old.dataset.k !== at || old.classList.contains("leaving")) old.querySelector(".film button").click();
+  }
+  [...deck.children].forEach(el => { if (!el.classList.contains("leaving") && !q.includes(+el.dataset.k)) el.remove(); });
+  q.forEach((k, pos) => {
+    let el = [...deck.children].find(x => +x.dataset.k === k && !x.classList.contains("leaving"));
+    if (!el) {
+      el = cardEl(k);
+      const back = enter && enter.k === k;
+      el.dataset.pos = back ? 0 : 3;
+      if (back) { el.style.transition = "none"; el.style.transform = OFF[enter.from](); }
+      deck.append(el);
+      void el.offsetWidth;  // 先照起点画一帧，再走到位
+      el.style.transition = ""; el.style.transform = "";
+    }
+    el.dataset.pos = pos;
+    el.classList.toggle("show-note", pos === 0 && showNote);
+    const j = J[CARDS[k].id], prev = el.querySelector(".prev");
+    prev.hidden = !j;
+    if (j) { prev.dataset.v = j.v; prev.innerHTML = `你判过：<b>${NAMES[j.v]}</b>${j.why ? "　" + esc(j.why) : ""}`; }
+  });
+  $("bPeek").classList.toggle("on", showNote);
+  $("segs").innerHTML = CARDS.map((c, k) => `<button class="seg${k === at ? " cur" : ""}" ${J[c.id] ? `data-v="${J[c.id].v}"` : ""} data-k="${k}" aria-label="第 ${k + 1} 条 ${esc(c.id)}${J[c.id] ? "，判的是" + NAMES[J[c.id].v] : ""}" title="${esc(c.id)} ${esc(c.module)}"></button>`).join("");
+  $("count").textContent = `已判 ${judged()} / ${CARDS.length}`;
+  reelStart();
+}
+
+/* 只自动放顶牌，最后一张多停一会儿。点图或按空格后手动翻。 */
+const FRAME_MS = 1500, LAST_MS = 2600;
+let reel = { k: -1, i: 0, auto: true, timer: 0 };
+function reelStart() {
+  const el = topEl(), k = el ? +el.dataset.k : -1;
+  if (k === reel.k) return;  // 还是那一张（只是展开了预期之类）：不从头放
+  clearTimeout(reel.timer);
+  reel = { k, i: 0, auto: true, timer: 0 };
+  if (!el) return;
+  frame(0);
+}
+function frame(i) {
+  const el = topEl(), c = el && CARDS[+el.dataset.k];
+  if (!c || c.shots.length < 2) return;
+  const n = c.shots.length;
+  reel.i = (i + n) % n;
+  const hold = reel.i === n - 1 ? LAST_MS : FRAME_MS;
+  el.querySelectorAll(".frame").forEach((f, x) => f.classList.toggle("on", x === reel.i));
+  el.querySelectorAll(".pip").forEach((p, x) => { p.style.setProperty("--d", hold + "ms"); p.classList.toggle("seen", x < reel.i); p.classList.toggle("cur", x === reel.i); p.classList.toggle("auto", reel.auto); });
+  el.querySelector(".cap .txt").textContent = `${reel.i + 1} / ${n}　${c.captions[reel.i]}`;
+  clearTimeout(reel.timer);
+  if (reel.auto) reel.timer = setTimeout(() => frame(reel.i + 1), hold);
+}
+function step(d) {
+  if (isDone()) return;
+  const video = topEl()?.querySelector("video:not([hidden])");
+  if (video) return void (video.paused ? video.play().catch(() => {}) : video.pause());
+  reel.auto = false;
+  frame(reel.i + d);
+}
+
+function progress(pp, pf, pu, pm = Math.max(pp, pf, pu)) {
+  root.style.setProperty("--pp", pp); root.style.setProperty("--pf", pf); root.style.setProperty("--pu", pu); root.style.setProperty("--pm", pm);
+}
+
+function fly(el, v) {
+  el.classList.remove("held", "hint"); el.classList.add("leaving"); el.dataset.v = v;
+  el.style.transition = "transform .44s cubic-bezier(.5,-.14,.75,.4), opacity .44s ease-in";
+  requestAnimationFrame(() => { el.style.transform = OFF[v](); el.style.opacity = ".5"; });
+  setTimeout(() => el.remove(), 480);
+}
+
+/* 判：真 bug 直接飞走；假 bug、判不了先停在原地歪一下，等写完那一句再飞 */
+function decide(v) {
+  const el = topEl();
+  if (!el || pending || isDone()) return;
+  if (v === "bug") { fly(el, v); commit(v, ""); return; }
+  pending = { v, el };
+  el.classList.remove("hint"); el.dataset.v = v;
+  el.style.transform = v === "false" ? "translate(-10px,0) rotate(-1.1deg)" : "translate(0,-14px)";  // 只歪一点：写原因的时候整张图还得看得全
+  progress(0, +(v === "false"), +(v === "unsure"), 0);
+  const id = CARDS[at].id;
+  $("sheet").style.setProperty("--c", `var(--${v})`);
+  $("sheetTag").textContent = NAMES[v];
+  $("whyIn").placeholder = ASK[v];
+  $("whyIn").value = (memo[id] || J[id])?.v === v ? (memo[id] || J[id]).why : "";
+  $("sheet").classList.add("open"); $("actions").classList.add("away");
+  $("whyIn").focus({ preventScroll: true });
+}
+
+function cancel() {
+  if (!pending) return;
+  const { el } = pending; pending = null;
+  delete el.dataset.v; el.style.transform = "";
+  closeSheet(); progress(0, 0, 0);
+}
+function closeSheet() { $("sheet").classList.remove("open"); $("actions").classList.remove("away"); $("whyIn").blur(); }
+
+function commit(v, why) {
+  const k = at, id = CARDS[k].id;
+  T[id] = Math.round(((T[id] || 0) + lived()) * 10) / 10;
+  J[id] = { key: CARDS[k].key, v, why, at: new Date().toISOString() };
+  if (hist.includes(k)) hist.splice(hist.indexOf(k), 1);
+  hist.push(k); delete memo[id]; save();
+  const rest = after(k);
+  at = rest.length ? rest[0] : -1;
+  shownAt = Date.now(); showNote = false; progress(0, 0, 0);
+  layout();
+  if (at < 0) setTimeout(() => { if (at < 0) openDone(); }, 520);
+}
+
+function rewind() {
+  if (pending) return cancel();
+  const k = hist.pop();
+  if (k === undefined) { const b = $("bUndo"); b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); return; }
+  $("done").classList.remove("open");
+  const id = CARDS[k].id, old = J[id];
+  delete J[id]; memo[id] = old; save();
+  at = k; shownAt = Date.now(); showNote = false;
+  layout({ k, from: old.v });
+}
+
+function jump(k) {
+  cancel();
+  at = k; shownAt = Date.now(); showNote = false;
+  layout();
+}
+
+function peek() {
+  if (at < 0 || isDone() || pending) return;
+  showNote = !showNote; layout();
+  const info = topEl().querySelector(".info");
+  if (!showNote) info.scrollTop = 0;
+  else info.querySelector(".details").scrollIntoView({ block: "start" });
+}
+
+function result() {
+  return { format: "qa-inc-review-v1", round: ROUND.id, pool: ROUND.pool, exported_at: new Date().toISOString(),
+    cards: ALL.map(({id, key}) => {
+      const v = J[id]?.v || "";
+      const verdict = id.includes(".") ? ({bug:"pass", false:"fail"}[v] || v) : v;
+      return { id, key, verdict, why: J[id]?.why || "" };
+    }) };
+}
+
+function exportFile() {
+  if (pending) return $("whyIn").focus();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(result(), null, 2)], { type: "application/json" }));
+  a.download = `人判结果-${ROUND.id}.json`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function openDone() {
+  cancel();
+  topEl()?.querySelector("video")?.pause();
+  const n = { bug: 0, false: 0, unsure: 0 };
+  CARDS.forEach(c => J[c.id] && n[J[c.id].v]++);
+  const left = CARDS.length - judged(), secs = spent();
+  const other = checking() ? ROUND.cards : ROUND.passes;
+  $("other").hidden = !other.length;
+  $("other").textContent = (checking() ? "看报的问题" : "看通过的格") + " · 剩 " + other.filter(c => !J[c.id]).length;
+  $("doneTitle").textContent = left ? `还有 ${left} 条没判` : `${CARDS.length} 条判完了`;
+  $("doneSum").textContent = (checking() ? "通过的格" : "报的问题") + ` · 用了 ${clock(secs)}` + (judged() ? `，平均一条 ${Math.round(secs / judged())} 秒` : "");
+  $("bubs").innerHTML = ["bug", "false", "unsure"].map(v => `<div class="bub ${v}"><b>${n[v]}</b>${NAMES[v]}</div>`).join("");
+  const list = (v, title) => {
+    const got = CARDS.filter(c => (J[c.id] || {}).v === v);
+    return got.length ? `<h3>${title}</h3><ul>${got.map(c => `<li><span class="no">#${esc(c.id)}</span><span>${J[c.id].why ? esc(J[c.id].why) : `<span class="none">没写原因</span>`}</span></li>`).join("")}</ul>` : "";
+  };
+  $("doneLists").innerHTML = list("false", checking() ? "人判不过，导入后新增待审" : "假 bug 的原因") + list("unsure", "还要看什么");
+  $("done").classList.add("open");
+  $("doneExport").focus({ preventScroll: true });
+}
+function closeDone() {  // 回去改：都判了的从第一条看起，照旧能左右拖着改
+  $("done").classList.remove("open");
+  if (at < 0) jump(0); else shownAt = Date.now();
+}
+
+/* 拖 */
+const TH = () => Math.min(170, innerWidth * .16), THY = () => Math.min(150, innerHeight * .2);
+function paint(el, dx, dy) {
+  el.style.transform = `translate(${dx}px,${dy}px) rotate(${dx * .014}deg)`;  // 牌很宽，转一点点两头就动很多
+  const up = -dy > Math.abs(dx);
+  progress(up ? 0 : Math.min(1, Math.max(0, dx / TH())), up ? 0 : Math.min(1, Math.max(0, -dx / TH())), up ? Math.min(1, -dy / THY()) : 0);
+}
+deck.addEventListener("pointerdown", e => {
+  const el = e.target.closest(".card");
+  if (!el || el !== topEl() || pending || e.button || e.target.closest("button")) return;
+  drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, on: false };
+});
+addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
+  if (!drag.on) {
+    if (Math.hypot(drag.dx, drag.dy) < 6) return;
+    drag.on = true; drag.el.classList.remove("hint"); drag.el.classList.add("held"); document.body.classList.add("dragging");
+    try { drag.el.setPointerCapture(drag.id); } catch {}
+  }
+  paint(drag.el, drag.dx, drag.dy);
+});
+function drop(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  document.body.classList.remove("dragging"); d.el.classList.remove("held");
+  if (!d.on) {  // 没拖，只是点了一下图：点左边三分之一往回翻，其余往后翻
+    const r = d.el.querySelector(".shot").getBoundingClientRect();
+    if (e.type === "pointerup" && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) step(e.clientX < r.left + r.width / 3 ? -1 : 1);
+    return;
+  }
+  const v = e.type === "pointercancel" ? "" : -d.dy > THY() && -d.dy > Math.abs(d.dx) ? "unsure" : d.dx > TH() ? "bug" : d.dx < -TH() ? "false" : "";
+  if (v) return decide(v);
+  d.el.style.transform = ""; progress(0, 0, 0);  // 没拖够：弹回去
+}
+addEventListener("pointerup", drop);
+addEventListener("pointercancel", drop);
+
+/* 点 */
+const tap = (id, fn) => $(id).addEventListener("click", e => { e.currentTarget.blur(); fn(); });
+tap("bPass", () => decide("bug")); tap("bFail", () => decide("false")); tap("bUnsure", () => decide("unsure"));
+tap("cancel", cancel);
+tap("passed", () => { if (!checking()) switchStack(); });
+tap("issues", () => { if (checking()) switchStack(); });
+tap("other", switchStack);
+tap("bUndo", rewind); tap("bPeek", peek);
+$("segs").addEventListener("click", e => { const b = e.target.closest(".seg"); if (b) jump(+b.dataset.k); });
+$("sheet").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!pending || !$("whyIn").value.trim()) return;
+  const { v, el } = pending; pending = null;
+  closeSheet(); fly(el, v); commit(v, $("whyIn").value.trim());
+});
+$("whyIn").addEventListener("keydown", e => {
+  if (e.isComposing || e.keyCode === 229) return;  // 输入法还在选字：这时的回车是选字，不是提交
+  if (e.key === "Escape") { e.preventDefault(); cancel(); }
+});
+$("export").addEventListener("click", exportFile);
+$("doneExport").addEventListener("click", exportFile);
+$("summary").addEventListener("click", openDone);
+$("doneBack").addEventListener("click", closeDone);
+let armed = 0;
+$("reset").addEventListener("click", e => {
+  if (Date.now() - armed < 3000) {
+    for (const {id} of CARDS) { delete J[id]; delete T[id]; delete memo[id]; }
+    hist.length = 0; armed = 0; save(); e.currentTarget.textContent = "清空重判"; jump(0); return;
+  }
+  armed = Date.now(); e.currentTarget.textContent = "再点一次就清空";
+  setTimeout(() => { if (armed && Date.now() - armed >= 3000) { armed = 0; $("reset").textContent = "清空重判"; } }, 3100);
+});
+
+/* 键：方向就是判法 */
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (isDone()) {
+    if (e.key === "Escape") closeDone();
+    if (e.code === "KeyZ") rewind();
+    return;
+  }
+  if (pending || drag || e.repeat) return;  // 正在写原因：键都归输入框
+  const el = document.activeElement;
+  if (el && el.tagName === "BUTTON" && (e.code === "Space" || e.code === "Enter")) return;  // 用 Tab 走到按钮上的，照按钮自己的来
+  const act = { ArrowRight: () => decide("bug"), ArrowLeft: () => decide("false"), ArrowUp: () => decide("unsure"),
+    ArrowDown: peek, KeyE: peek, KeyZ: rewind, Backspace: rewind, Space: () => step(1) }[e.code];
+  if (act) { e.preventDefault(); act(); }
+});
+
+setInterval(() => { $("clock").textContent = clock(spent() + (at < 0 || isDone() ? 0 : lived())); }, 500);
+stackLabels(); layout();
+$("clock").textContent = clock(spent());
+if (at < 0) openDone();
+else if (!judged()) topEl().classList.add("hint");  // 头一回打开：最上面那张左右晃一下，告诉你它能拖
+</script>
+</body>
+</html>

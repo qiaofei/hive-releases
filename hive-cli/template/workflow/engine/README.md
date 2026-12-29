@@ -6,6 +6,7 @@
 
 | 手头的事 | 从这里开始 |
 | --- | --- |
+| 跟进一个议题 | 告诉助理希望核对什么、等哪些材料、跟多久。已有目标或[持续职责](tools/goal.md)在 Hive CLI「进行中」查看、暂停或结束。 |
 | 第一次用 | [加入项目](manual.html#setup)后，跟着[日期筛选](manual.html#quickstart)走一次。 |
 | 调整项目计划 | Leader 问 `/hive 插单后月底还能上线吗`，助理会转给[项目经理](manual.html#role-project-manager)推演。也可用 `/hive 项目` 直达。 |
 | 找人或交接 | 查[团队分工和岗位](manual.html#team)。没点名找谁的事先到[助理](manual.html#role-assistant)，[助理团队](manual.html#shared-team)的岗位也可以直接调用。同一件事换会话先核[原委托和在途工作](manual.html#resume)。 |

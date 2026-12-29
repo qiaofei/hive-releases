@@ -282,6 +282,8 @@ class Repository:
         return ""
 
     def deliver(self, name, st, head, body, save, recheck, gh_repo, lease, before_write, confirmed=None):
+        if st.get("commission") or st.get("work_candidate") or st.get("stage"):
+            return "need_human", "自主委托只交本机候选，不推送、不合并。"
         into, branch = st["into"], st["branch"]
         if st.get("night") and (not gh_repo or st.get("pr_stage") not in (1, 3)):
             return "need_human", "值守员只允许向核实的仓库提 PR"

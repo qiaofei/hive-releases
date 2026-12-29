@@ -1,12 +1,15 @@
-// The project owns the folder. Display text only, never execute HTML or
+// The project owns the folder. Display text only, never execute HTML here or
 // fetch a linked resource just because someone opened the directory.
-window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, assist }) => {
+const unsavedOverviews = new Map() // By project key. Settings are rebuilt each time they open.
+window.hiveKnowledge = ({ state, el, button, icon, external, request, busy, show, dialog, assist }) => {
   const node = el('section', 'knowledge')
   node.setAttribute('data-pane', 'knowledge')
   const close = () => dialog.close()
   const remote = source => /^https:\/\//i.test(source)
+  const page = source => !remote(source) && /\.html?$/i.test(source)
   const project = () => [state.project?.name, state.project?.branch].filter(Boolean).join(' · ') || '当前分支'
   let data, key, pending = false
+  const later = () => data.used === false ? '升级 Hive 后全队才照它用。' : ''
 
   function notice(kind = 'alert') {
     const p = el('p', kind === 'alert' ? 'knowledge-note bad' : 'knowledge-note good')
@@ -30,7 +33,8 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
     try {
       await work(current)
     } catch (reason) {
-      if (node.isConnected) error.textContent = reason.message
+      // The page says why the project has to be read again. A dialog covers that line.
+      if (node.isConnected) error.textContent = reason.recheck && !error.closest('dialog') ? '没办成，先按上面的「重新读取」。' : reason.message
     } finally {
       for (const field of fields) field.disabled = false
       busy(false)
@@ -55,7 +59,7 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
       paint()
     })
     progress.hidden = true
-    actions.hidden = false
+    actions.hidden = !!state.stale
     if (refocus) node.querySelector('button')?.focus()
   }
 
@@ -65,8 +69,10 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
       if (!current()) throw new Error('项目已变化，请回到原分支核对写入结果。')
       data = reply.knowledge
       close()
+      if (change.action === 'overview') unsavedOverviews.delete(key)
       paint(change.action === 'routine'
         ? (change.enabled ? '已启用本分支的日常维护。' : '已切回仅建议。')
+        : change.action === 'set' && reply.files?.length ? '以后都用 ' + change.source + '。记在 ' + reply.files.join('、') + '，还没提交。' + later()
         : reply.files?.length ? '已更新 ' + reply.files.join('、') + '（' + project() + '），尚未提交。' : '检查完成，没有文件变化。')
       node.querySelector('button')?.focus()
     }, fields)
@@ -102,6 +108,7 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
         el('strong', '', plan.directory + '/ · ' + plan.standards.length + ' 个团队入口'),
         el('ul', 'knowledge-files', plan.standards.map(item =>
           el('li', '', item.title + ' · ' + (item.source === 'prototype' ? '原型合集' : item.source || item.status)))),
+        ...(plan.absent || []).map(name => el('p', 'warn', '项目里没有 ' + name + '/ 这个目录。')),
         el('p', 'hint', '其他参考资料 · ' + plan.reference + '/'),
         ...[...plan.issues, ...plan.referenceIssues].map(note => el('p', 'warn', note)),
         el('p', 'hint', plan.changes.length ? '只修改 ' + project() + ' 的 ' + plan.changes.join('、') +
@@ -128,12 +135,13 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
   function editOverview() {
     const error = notice()
     const field = el('textarea')
-    Object.assign(field, { value: data.overviewEdit, rows: 5, maxLength: 400,
-      placeholder: '项目服务谁？主要解决什么问题？哪些内容还在探索？' })
+    Object.assign(field, { value: unsavedOverviews.get(key) ?? data.overviewEdit, rows: 5, maxLength: 400,
+      placeholder: '项目服务谁？主要解决什么问题？哪些内容还在探索？',
+      oninput: () => unsavedOverviews.set(key, field.value) })
     const go = () => {
-      const overview = field.value.trim()
-      if (!overview || /[\r\n]/.test(overview)) {
-        error.textContent = '请用一段话填写概览，最多 400 字。'
+      const overview = field.value.trim().replace(/\s*[\r\n]\s*/g, ' ') // The file keeps it on one line.
+      if (!overview) {
+        error.textContent = '请写一段概览，最多 400 字。'
         field.focus()
         return
       }
@@ -153,6 +161,8 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
       el('h2', '', fill ? '补齐规范模板' : data.items.length ? '创建目录导航' : '初始化项目文档'),
       el('p', '', '将在 ' + project() + ' 新建以下 ' + paths.length + ' 项内容。'),
       el('ul', 'knowledge-files', paths.map(path => el('li', '', path))),
+      !fill && data.standards?.some(row => row.candidates?.length) &&
+        el('p', 'hint', '同主题的候选资料会一起列出，保留待核状态。'),
       el('p', 'hint', '只新建列出的文件。已有原件请先关联，模板还需负责人补充和核实。'),
       error, finish('确认创建', () => save({ action: fill ? 'fill' : 'init' }, error))))
   }
@@ -172,7 +182,8 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
         const target = ref && data.items.find(item => item.source === ref && !remote(ref))
         parts.push(text.slice(pos, match.index), match[1] ? el('code', '', match[1]) :
           match[2] ? el('strong', '', match[2]) : target
-            ? button('阅读 · ' + match[3], 'link knowledge-ref', () => open(target), match[3])
+            ? button((page(ref) ? '浏览器打开 · ' : '阅读 · ') + match[3], 'link knowledge-ref', () => open(target),
+              match[3] + (page(ref) ? ' ↗' : ''))
             : el('span', 'knowledge-ref', match[3]))
         pos = match.index + match[0].length
       }
@@ -183,11 +194,11 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
     view.tabIndex = 0
     view.setAttribute('aria-label', '文档阅读')
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim()
+      const line = lines[i].trim().replace(/^(?:>\s*)+/, '')
       if (!line) continue
       const heading = line.match(/^(#{1,6})\s+(.+)/)
       if (!i && heading?.[1] === '#' && heading[2] === title && lines.length > 1) continue
-      const bullet = line.match(/^(?:[*+-]|\d+\.)\s+(.+)/)
+      const bullet = line.match(/^(?:[*+-]|\d+\.)\s+(?:\[([ xX])\]\s+)?(.+)/)
       const columns = cells(line)
       const divider = columns && cells(lines[i + 1])
       if (line.startsWith('```')) {
@@ -205,17 +216,29 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
           view.append(row)
         }
       } else if (heading) view.append(el('h3', heading[1].length === 1 ? 'knowledge-title' : '', inline(heading[2])))
-      else if (bullet) view.append(el('p', 'knowledge-bullet', el('span', '', /^\d+/.test(line) ? line.split('.')[0] + '.' : '•'), el('span', '', inline(bullet[1]))))
+      else if (bullet) view.append(el('p', 'knowledge-bullet', el('span', '', bullet[1] ? (bullet[1] === ' ' ? '☐' : '☑') : /^\d+/.test(line) ? line.split('.')[0] + '.' : '•'), el('span', '', inline(bullet[2]))))
       else view.append(el('p', '', inline(line)))
     }
     return view
   }
 
   async function preview(item, problem, progress) {
+    // A prototype is for trying out, so it goes to the browser. Its source is no use to a reader.
+    if (page(item.source)) {
+      await run(problem, async () => {
+        await request('knowledge', { action: 'open', topic: item.id })
+        progress.textContent = '已在浏览器里打开 ' + item.title + '。'
+      })
+      return
+    }
     if (remote(item.source)) progress.textContent = '正在从飞书读取原文…'
+    let opened
     await run(problem, async current => {
       const { document: doc } = await request('knowledge', { action: 'show', stamp: data.stamp, topic: item.id })
       if (!current()) return
+      opened = true
+      // The reader for test tools numbers every line and names the document first.
+      if (remote(doc.source)) doc.text = doc.text.replace(/^# (?:文档|表格) · .*\n?/, '').replace(/^〔\d+〕/gm, '')
       const error = notice()
       const body = el('pre', '', doc.text || '（原件为空）')
       body.tabIndex = 0
@@ -231,34 +254,48 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
       }, '显示原文')
       show(el('div', 'form knowledge-sheet',
         el('div', 'flex', el('h2', 'fill', item.title), button('关闭', 'secondary', close)),
-        el('div', 'flex', el('p', 'fill knowledge-path', doc.source), toggle),
+        el('div', 'flex', remote(doc.source) ? el('div', 'fill', external('去飞书看', doc.source)) : el('p', 'fill knowledge-path', doc.source), toggle),
         doc.pathOnly ? el('p', '', '请在项目中按上方路径查看原件。') : [article, body],
-        item.kind === 'prototype' && el('p', 'hint', '仅预览原型源码。按项目说明在本机试走。'),
         doc.truncated && el('p', 'warn', '仅显示部分内容。请在原件中查看全文。'),
         remote(doc.source) && el('p', 'hint', '飞书原件只读，内容以飞书当前版本为准。'),
         item.status === '已确认' && el('p', 'good', '已核实 · ' + item.verified),
-        item.issues?.map(note => el('p', 'warn', note)), error,
-        home && button('返回目录入口', 'link', () => open(home))))
+        // For a Lark document the listing can only say that access is unknown. It has just been read.
+        !remote(doc.source) && item.issues?.map(note => el('p', 'warn', note)),
+        item.others?.length > 0 && button('看另外 ' + item.others.length + ' 份 · ' + item.title, 'link', () => {
+          close()
+          compare(item, [item.source, ...item.others])
+        }, '看另外 ' + item.others.length + ' 份'),
+        item.status === '待确认' && item.owner && el('div', 'flex', el('p', 'fill', '还没核实过，由' + item.owner + '定。'),
+          !data.readOnly && button('交给助理检查', 'link', () => assist(true))),
+        error, home && button('返回目录入口', 'link', () => open(home))))
     })
     progress.textContent = ''
+    if (opened) return
+    if (remote(item.source)) problem.append(' ', external('去飞书看', item.source))
+    problem.scrollIntoView({ block: 'nearest' })
   }
 
-  function browse(items, title) {
+  /** `extra(item)` adds a control beside a row. */
+  function browse(items, title, extra) {
     const list = el('div', 'setting-list knowledge-list')
     const progress = notice('status')
     const error = notice()
     const rows = items.map(item => {
       const isRemote = remote(item.source)
       const entry = item.source === data.entry
-      const label = isRemote ? '联网预览' : item.kind === 'asset' ? '查看位置' : '查看'
-      const type = entry ? '入口' : isRemote ? '飞书 ↗' : item.kind === 'prototype' ? 'HTML' : ''
+      const label = isRemote ? '联网预览' : page(item.source) ? '浏览器打开' : item.kind === 'asset' ? '查看位置' : '查看'
+      const type = entry ? '入口' : isRemote ? '飞书 ↗' : page(item.source) ? '浏览器打开 ↗' : ''
       const warning = ['无法访问', '可能过时', '有冲突'].includes(item.status)
       const source = isRemote ? '飞书 · 联网预览' : item.source
-      const row = button(label + ' · ' + item.title, 'knowledge-item', () => preview(item, error, progress),
+      const open = button(label + ' · ' + item.title, 'knowledge-item', () => {
+        row.after(progress, error) // Where he clicked. The list can be longer than the page.
+        return preview(item, error, progress)
+      },
         icon(entry ? 'repo' : isRemote ? 'external' : item.kind === 'prototype' ? 'code' : 'file'),
         el('span', 'fill', el('strong', '', item.title), el('small', 'knowledge-path', source)),
         warning ? el('small', 'warn', item.status) : type && el('small', entry ? 'blue' : '', type))
-      if (isRemote && data.readOnly) row.disabled = true
+      if (isRemote && data.readOnly) open.disabled = true
+      const row = extra ? el('div', 'knowledge-choice', open, extra(item, error)) : open
       list.append(row)
       return { row, text: [item.title, item.source, item.keywords, type].join(' ').toLowerCase() }
     })
@@ -295,25 +332,39 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
     const progress = notice('status')
     subpage(el('div', 'knowledge-intro',
       guide && button('查看原型说明', 'secondary', () => preview(guide, error, progress)),
-      el('p', 'hint', '按说明核对版本、试走步骤和限制。HTML 只显示源码。'),
+      el('p', 'hint', '点开就在浏览器里打开。版本、试走步骤和限制看原型说明。'),
       item.issues.map(note => el('p', 'warn', note)), error, progress),
     browse(data.prototypes, '产品原型'))
+  }
+
+  /** Several files on one subject. Reading them and naming the one to go by happen in the same place. */
+  function compare(item, sources) {
+    const rows = sources.map(source => data.items.find(row => row.source === source)).filter(Boolean)
+    subpage(el('p', 'hint', '点开看内容，选一份给全队用。别的原样留着，之后还能换。' + later()),
+      browse(rows, item.title + ' · 选一份', (row, error) => row.source === item.source
+        ? el('small', 'blue', '现在用的')
+        : !data.readOnly && button('就用这份 · ' + row.source, 'secondary',
+          () => save({ action: 'set', topic: item.id, source: row.source }, error), '就用这份')))
   }
 
   function standard(item, error, progress) {
     const group = item.kind === 'collection'
     const warning = ['无法访问', '可能过时', '有冲突', '待补充', '未建立'].includes(item.status)
-    const label = group ? '查看' : !item.source ? '查看缺项' : remote(item.source) ? '联网预览' : '查看'
+    const choices = item.candidates || []
+    const gone = item.source && item.status === '未建立'
+    const label = choices.length ? '核对候选' : group ? '查看' : !item.source || gone ? '查看缺项' : remote(item.source) ? '联网预览' : '查看'
     const tag = group && item.count && !warning ? item.count + ' 份' : item.status
     const open = () => {
       if (group) return prototypes(item)
-      if (!item.source || item.status === '无法访问') {
+      if (choices.length) return compare(item, item.candidates)
+      if (!item.source || gone || item.status === '无法访问') {
         show(el('div', 'form knowledge-sheet',
           el('div', 'flex', el('h2', 'fill', item.title), button('关闭', 'secondary', close)),
           el('p', '', item.owner + ' · ' + item.status),
-          el('p', 'knowledge-path', item.source || '建议位置 ' + item.target),
-          item.issues.map(note => el('p', 'warn', note)),
-          el('p', 'hint', '先核对现有原件。可由助理协调负责人和文档管理员确认适用版本。')))
+          !gone && (item.source || item.status !== '无法访问') &&
+            el('p', 'knowledge-path', item.source || '建议位置 ' + item.target),
+          gone ? el('p', 'warn', item.source + ' 找不到了，可能被删或挪走。') : item.issues.map(note => el('p', 'warn', note)),
+          !data.readOnly && el('div', 'tools', button('交给助理完善', 'secondary', () => assist(false)))))
         return
       }
       return preview(item, error, progress)
@@ -366,8 +417,8 @@ window.hiveKnowledge = ({ state, el, button, icon, request, busy, show, dialog, 
       m.warning && el('p', 'warn', m.warning),
       el('div', 'knowledge-folder flex', el('strong', 'fill', m.routine ? '日常维护已启用' : '仅建议'),
         m.available && button(m.routine ? '切回仅建议' : '启用日常维护', 'link', routine)),
-      el('h3', '', '待核对 · ' + m.pending.length), error, progress,
-      m.pending.length ? el('div', 'setting-list', m.pending.map(record)) : el('p', 'hint', '当前没有待处理的建议。'),
+      el('h3', '', '待处理的建议 · ' + m.pending.length), error, progress,
+      m.pending.length ? el('div', 'setting-list', m.pending.map(record)) : el('p', 'hint', '现在没有。标着「待确认」的规范不在这里，点开那份看由谁定。'),
       m.history.length > 0 && el('details', 'identity', el('summary', '', '最近处理 · ' + m.history.length),
         el('div', 'setting-list', m.history.map(record))),
       !data.readOnly && el('div', 'tools', button('交给文档管理员', 'primary', () => assist('maintain')),

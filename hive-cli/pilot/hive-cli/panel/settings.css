@@ -7,12 +7,14 @@
 .settings-page h2 { padding-inline: 2px }
 .settings-page h2 small { margin-left: 7px }
 .settings-page .hint { font-size: 12px; line-height: 17px; padding-inline: 2px }
+.settings-page .hint .link { display: inline; min-height: 0; padding: 0; font-size: inherit; line-height: inherit }
 .setting-list { background: var(--fill); border: 1px solid var(--line); border-radius: 10px; overflow: clip }
 .setting-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; min-height: 38px }
 .setting-list > :is(.setting-row, .development) + :is(.setting-row, .development) { border-top: 1px solid var(--line) }
 .setting-row strong { font-weight: 600 }
 .setting-row > svg { color: var(--muted) }
 .setting-row .path { max-width: 72%; text-align: right }
+.setting-row .branch-hint { display: block }
 .setting-row select, .pref-field select {
   width: auto; max-width: 68%; padding: 3px 5px; background: var(--card); border-color: var(--line);
   box-shadow: 0 1px 2px #0001; border-radius: 6px; text-overflow: ellipsis;
@@ -22,6 +24,7 @@
 .finish { justify-content: flex-end }
 #top { container-type: inline-size }
 .project .branch { flex: none; max-width: 31%; font-size: 12px }
+.project .counter { flex: none; white-space: nowrap }
 @container (max-width: 345px) {
   .project { gap: 5px }
   .project .counter { display: none }

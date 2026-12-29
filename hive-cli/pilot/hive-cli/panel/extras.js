@@ -73,7 +73,7 @@ window.hiveExtras = ({ el, button, select, teamForm }) => {
         read() {
           if (field.value !== 'custom') return field.value || null
           if (!input.value.trim()) throw new Error('请填写自定义席位。')
-          return input.value.trim().replaceAll('，', ',')
+          return input.value.trim().replaceAll('，', ',').replaceAll('：', ':')
         } }
     }
     if (kind === 'vendor' || kind === 'bool' || kind === 'fallback') {

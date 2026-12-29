@@ -12,12 +12,14 @@
 //   QA_CDP       已开着的 Chromium 的 CDP 地址，连接后只在独立上下文里打开 QA_URL；没配地址时只认唯一的网页
 //   QA_RESET_DIRS 换人（reset）时要清掉的目录（JSON 数组，只认 $APP_TMP 下面的）：给了，Electron 下 reset = 关应用、清这些目录、重起
 //   QA_I18N      文案目录（qa-inc.py 在屋外读好的一份 JSON：{keys: [键…], values: {语言: [文案…]}}）；没给就不比
+//   QA_RECORD_VIDEO  1 = 在本轮手目录 video/ 下录 WebM。缺少录制能力仍照常测。
 //   QA_SHOTS     截图只许存在这个目录里（没给 = <状态目录>/shots）；别的路径一概不写
 //   QA_CLOSE_MS  收工时好好关窗最多等多久（默认 10000 毫秒），到点照 pid 强杀      QA_MEASURE_MS  量一遍页面最多等多久（默认 15000），到点算页面卡死
 // 测试账号的口令：起它的 qa-inc.py 放在 <状态目录>/secrets.json（{别名: 口令}），这里起来就读进内存、把文件删掉——黑盒会话和手都碰不到。
 //   type 带 secret（别名）的由这里换成口令、只许填进口令框（<input type=password>）；回给手的每一份应答里出现口令的一律盖成〔口令〕
 // 收工（quit，或自己收到 TERM / HUP / INT）：先关窗，关不掉就强杀受测的 Electron，然后才应答、退出。Electron 的 pid 起来就记在 <状态目录>/electron.pid，
 // 驱动自己被杀掉来不及收时，由起它的 qa-inc.py 照这个 pid 兜底。
+// 录制时另记 take（本次走格）、video、ms（从接到窗口算起）、shot（截图名）。
 // 每一步记一行在 <状态目录>/driver-ops.jsonl（也打到标准输出）：{t, op, tok, id}。tok 是手随每一步带来的记号，手那头也记了一份（hand-ops.jsonl）：
 // 起它的 qa-inc.py 收尾时对账，驱动记了而手没记的 = 有人不经 ./qa-hand 直接打了这个口。不认的 op 一概拒掉（以前不认的也照量一遍；goto 手从来不用，只在 QA_TEST_HOOKS=1 的自测里留着）。
 // playwright 用受测项目自己装的（playwright 或 @playwright/test）：先照本文件的位置找，找不到照当前目录找。
@@ -25,7 +27,7 @@
 // 14.3.5：Electron 只跟可见的顶层窗（后台隐藏窗、子视图不跟），这条只对假 playwright 测过。
 // 14.3.9：原生对话框的桩、换人时重起应用、重起以后的跟窗（启动画面换主窗、后台隐藏窗、子视图、新开的窗）在真 Electron 上跑过。
 // 14.3.7：收工在真 Electron 上跑过：关得掉的；关窗时弹同步原生确认框、close() 回不来的（到点照 pid 强杀）。
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -52,10 +54,10 @@ const veil = (o) => !WORDS.length ? o : typeof o === "string" ? WORDS.reduce((t,
   : Array.isArray(o) ? o.map(veil) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, veil(v)])) : o;
 
 // playwright 或 @playwright/test 都行（后者同样导出 chromium 和 _electron）：各先照本文件的位置 import，再照当前目录解析
-let pw;
+let pw, packageName;
 for (const pkg of ["playwright", "@playwright/test"]) {
   pw = await import(pkg).catch(() => import(pathToFileURL(createRequire(path.join(process.cwd(), "x")).resolve(pkg)).href)).catch(() => null);
-  if (pw) break;
+  if (pw) { packageName = pkg; break; }
 }
 if (!pw) {
   console.error("qa-hand: 找不到 playwright 或 @playwright/test：在受测项目里装其一（npm i -D playwright），或把 [blackbox] node_dir 指到装了它的目录");
@@ -87,6 +89,62 @@ const within = (pr, ms) => {
   let t;
   return Promise.race([Promise.resolve(pr), new Promise((_, no) => (t = setTimeout(() => no(new Error(`页面 ${ms / 1000} 秒没应`)), ms)))]).finally(() => clearTimeout(t));
 };
+// 每个受测窗口各有自己的 WebM 和计时起点。异步取路径，不占操作队列。
+const videoDir = path.resolve(DIR, "video"), clips = new WeakMap();
+let record = process.env.QA_RECORD_VIDEO === "1", take = "";
+function noVideo() {
+  console.error("qa-hand: 录像不可用，保留截图");
+  try { fs.writeFileSync(path.join(DIR, "video.failed"), "录像不可用\n"); } catch {}
+}
+// 有的 Playwright 在首窗启动后才发现没有 ffmpeg，第一步就会卡住。先核本机该版自带的编码器，不下载。
+function canRecord() {
+  try {
+    const here = createRequire(import.meta.url), project = createRequire(path.join(process.cwd(), "x"));
+    let entry;
+    try { entry = here.resolve(packageName); } catch { entry = project.resolve(packageName); }
+    const core = createRequire(createRequire(entry).resolve("playwright")).resolve("playwright-core/package.json");
+    const { browsers } = JSON.parse(fs.readFileSync(path.join(path.dirname(core), "browsers.json"), "utf8"));
+    const revision = browsers.find(b => b.name === "ffmpeg").revision;
+    let dir = path.dirname(pw.chromium.executablePath());
+    while (dir !== path.dirname(dir) && !/^chromium-\d+$/.test(path.basename(dir))) dir = path.dirname(dir);
+    if (path.dirname(dir) === dir) return false;
+    const binary = { darwin: "ffmpeg-mac", linux: "ffmpeg-linux", win32: "ffmpeg-win64.exe" }[process.platform];
+    const encoder = path.join(path.dirname(dir), "ffmpeg-" + revision, binary);
+    fs.mkdirSync(videoDir, { recursive: true });
+    const check = fs.mkdtempSync(path.join(videoDir, ".check-"));
+    fs.rmdirSync(check);
+    return spawnSync(encoder, ["-version"], { timeout: 1500, killSignal: "SIGKILL", stdio: "ignore" }).status === 0;
+  } catch { return false; }
+}
+if (record && !canRecord()) { record = false; noVideo(); }
+
+async function withVideo(start) {
+  if (!record) return start({});
+  try {
+    return await start({ recordVideo: { dir: videoDir, size: { width: W, height: H } } });
+  } catch (e) {
+    // 启动应用本身的错误原样报，避免把它误当录制失败又起一遍。
+    if (!/ffmpeg|recordVideo|video recording|video recorder|[\\/]video\b/i.test(String(e))) throw e;
+    record = false;
+    noVideo();
+    return start({});
+  }
+}
+function capture(p) {
+  if (!record) return;
+  try {
+    const v = p.video(), start = Date.now();
+    if (!v) return noVideo();
+    v.path().then(file => clips.set(p, { file, start })).catch(noVideo);
+  } catch { noVideo(); }
+}
+function timestamp(c) {
+  if (typeof c.take === "string") take = c.take;
+  const clip = clips.get(page);
+  return clip ? { take, video: path.basename(clip.file), ms: Math.max(0, Date.now() - clip.start),
+    ...(c.op === "shot" ? { shot: path.basename(String(c.path)) } : {}) } : {};
+}
+
 const errors = []; // 只收应用自己的错：页面抛错 · 渲染进程崩 / 卡死 · HTTP 5xx（watch 里听来的）；手的操作没成走 op_error
 const said = new Set(), consoles = []; // console 的 error 级：单算一类线索（应用的错误边界接住的渲染异常只会打在这），同一句话只报一回
 const flying = new WeakMap(); // 页 → 还没回来的 xhr / fetch（什么时候发的）
@@ -96,6 +154,7 @@ const crashed = new WeakSet(), hung = new WeakSet(), watched = new WeakSet(); //
 const watch = (p) => { // 开页面之前就挂上：页面一载入就抛的错、打的 console error 别漏了
   if (watched.has(p)) return;
   watched.add(p);
+  capture(p);
   p.on("pageerror", (e) => errors.push({ type: "pageerror", msg: String(e.message || e) }));
   p.on("crash", () => { crashed.add(p); errors.push({ type: "crash", msg: "渲染进程崩了" }); });
   p.on("response", (r) => r.status() >= 500 && errors.push({ type: `http ${r.status()}`, msg: new URL(r.url()).pathname }));
@@ -271,8 +330,8 @@ async function boot() {
     delete env.WAYLAND_DISPLAY;
     delete env.WAYLAND_SOCKET;
   }
-  app = await pw._electron.launch({ args: packed ? extra : [...extra, process.env.QA_ELECTRON], env, cwd: process.env.QA_ELECTRON_CWD || where.dir || process.cwd(),
-    ...(exe ? { executablePath: exe } : {}) });
+  app = await withVideo(options => pw._electron.launch({ ...options, args: packed ? extra : [...extra, process.env.QA_ELECTRON], env, cwd: process.env.QA_ELECTRON_CWD || where.dir || process.cwd(),
+    ...(exe ? { executablePath: exe } : {}) }));
   fs.mkdirSync(DIR, { recursive: true });
   appProc = app.process();
   fs.writeFileSync(path.join(DIR, "electron.pid"), String(appProc.pid)); // 先记 pid 再等首窗：首窗一直不来、驱动被收掉时，起它的人照这个 pid 杀
@@ -300,6 +359,7 @@ async function boot() {
 
 if (electronTarget) await boot();
 else {
+  const context = () => withVideo(options => browser.newContext({ ...options, viewport: { width: W, height: H } }));
   let target = process.env.QA_URL;
   if (process.env.QA_CDP) {
     browser = await pw.chromium.connectOverCDP(process.env.QA_CDP);
@@ -323,12 +383,12 @@ else {
       target = candidates[0];
     }
     // CDP 已有的页、登录态和新开的其他标签均不接管。不能建隔离上下文的连接不回退到共享窗口。
-    cdpContext = await browser.newContext({ viewport: { width: W, height: H } }).catch(() => {
+    cdpContext = await context().catch(() => {
       console.error("qa-hand: CDP 建不了独立测试上下文，未操作已有页面。请改用支持独立上下文的 Chromium");
       process.exit(2);
     });
   } else browser = await pw.chromium.launch({ headless });
-  page = await (cdpContext ?? await browser.newContext({ viewport: { width: W, height: H } })).newPage();
+  page = await (cdpContext ?? await context()).newPage();
   watch(page);
   await page.goto(target, { waitUntil: "domcontentloaded" });
   homes.set(page, (home = page.url()));
@@ -720,6 +780,7 @@ async function act(c) {
 let shutting;
 async function shutDown() {
   try {
+    if (record && !app && !cdpContext) await within(page.context().close(), 2000).catch(noVideo);
     await closeApp();
   } finally {
     if (displayServer && displayServer.exitCode === null && displayServer.signalCode === null) {
@@ -747,7 +808,7 @@ const server = http.createServer((req, res) => {
       }
       res.setHeader("Content-Type", "application/json");
       const refused = !OPS.has(c.op) ? "不认的 op" : c.op === "shot" && !(path.dirname(path.resolve(String(c.path ?? ""))) === SHOTS && String(c.path).endsWith(".png")) ? "截图只许存在截图目录里" : "";
-      const row = { t: new Date().toISOString(), op: String(c.op), tok: c.tok ?? null, ...(c.id ? { id: c.id } : {}), ...(refused ? { refused } : {}) };
+      const row = { t: new Date().toISOString(), op: String(c.op), tok: c.tok ?? null, ...timestamp(c), ...(c.id ? { id: c.id } : {}), ...(refused ? { refused } : {}) };
       try { fs.appendFileSync(path.join(DIR, "driver-ops.jsonl"), JSON.stringify(row) + "\n"); } catch {}
       console.log(`${row.t} ${row.op}${row.id ? " " + row.id : ""}${refused ? " ✗ " + refused : ""}`);
       if (refused) return res.end(JSON.stringify({ op_error: `${c.op}：${refused}` }));

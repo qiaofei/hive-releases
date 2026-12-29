@@ -1,10 +1,66 @@
-/* The unattended switch: one line above the tabs, everything else folds under it. */
-.duty { display: grid; gap: 7px; font-size: 12px }
+/* Reuse the panel's surfaces, state colors and type. No independent theme or animation. */
+.duty { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; font-size: 12px; min-width: 0 }
+.duty.available {
+  gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 9px 10px; font-variant-numeric: tabular-nums;
+}
 .duty-line { min-height: 26px; gap: 8px; white-space: nowrap }
-.duty-line > .link { flex: none }
-.duty-more { justify-content: flex-start; overflow: hidden; margin-left: -4px; padding-inline: 4px; font-weight: 500 }
-.duty-body { display: grid; gap: 8px; margin-bottom: 2px; padding: 9px 10px; max-height: 56vh; overflow-y: auto; border-radius: 8px; background: var(--fill) }
+.duty-signal {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: color-mix(in srgb, currentColor 9%, var(--card));
+}
+.duty-signal svg { height: 19px; width: 19px }
+.duty-line > .link { flex: none; padding-inline: 2px }
+.duty-line small { display: block; margin-top: 1px }
+.duty-more { max-width: 100%; min-height: 22px; justify-content: flex-start; margin-left: -3px; padding: 0 3px; gap: 5px }
+.duty-more strong { font-size: 16px; font-weight: 600; line-height: 21px }
+.duty-grade { padding: 0 5px; border-radius: 5px; color: var(--blue); background: var(--track); font-size: 11px; line-height: 17px; font-weight: 600 }
 .duty-more svg { width: 12px; height: 12px; color: var(--muted) }
+.duty-stats { display: grid; grid-template-columns: 1.24fr 1fr 1fr; align-items: center; gap: 4px }
+.duty-stats > * {
+  min-width: 0; height: 34px; display: flex; align-items: center; justify-content: center;
+  gap: 5px; padding: 0 2px; white-space: nowrap; font-size: 12px; color: var(--muted);
+}
+.duty-stats strong { color: var(--ink); font-size: 20px; line-height: 1.15; font-weight: 600 }
+.duty-stats .mine { color: var(--orange); font-weight: 600; background: color-mix(in srgb, var(--orange) 9%, var(--card)) }
+.duty-stats .mine strong { color: inherit }
+.duty-stats .done { position: relative }
+.duty-stats .done::before { content: ''; position: absolute; background: var(--edge); width: 1px; height: 16px; left: -3px }
+.duty-stats .duty-count[aria-pressed=true] { border-color: currentColor }
+.duty-stats .work[aria-pressed=true] { color: var(--blue); background: var(--fill) }
+.duty-stats.calm { border-top: 1px solid var(--line); padding-top: 6px }
+.duty-stats.calm > * { height: 24px }
+.duty-stats.calm strong { font-size: 14px }
+.duty-body { display: grid; gap: 8px; padding: 8px; max-height: min(40vh, 380px); overflow-y: auto; border-radius: 8px; background: var(--fill) }
+.duty-group > h2 { background: color-mix(in srgb, var(--blue) 8%, var(--paper)) }
+.duty-group .group-name, .duty-group .group-name small { color: var(--blue) }
+.duty-group .title { font-size: 13px; font-weight: 500; line-height: 19px }
+.duty-action { flex: none; font-size: 12px; padding: 3px 10px; border: 1px solid var(--edge); border-radius: 6px; color: var(--blue) }
+.duty-action.reply { color: white; background: var(--solid); border-color: var(--solid) }
+.duty-all { display: flex; margin: 10px auto 0 }
+.duty-detail .tools { margin-top: 7px }
+.duty-detail .duty-answer { margin-bottom: 8px }
+.duty-detail .duty-answer textarea { background: var(--card) }
+@container (max-width: 300px) {
+  .duty.available { padding-inline: 8px }
+  .duty-line { gap: 5px }
+  .duty-more strong { font-size: 15px }
+  .duty-stats > * { font-size: 11.5px; gap: 4px }
+  .duty-stats strong { font-size: 18px }
+  .duty-signal { height: 26px; width: 26px }
+}
+@container (max-width: 265px) {
+  .duty-signal { display: none }
+  .duty-stats > * { font-size: 11px; gap: 3px }
+  .duty-stats strong { font-size: 16px }
+  .duty-more { gap: 3px }
+}
+@media (max-height: 630px) {
+  .duty.available { padding-block: 6px; gap: 5px }
+  .duty-stats > * { height: 29px }
+  .duty-stats strong { font-size: 17px }
+  .duty-stats.calm { padding-top: 3px }
+}
 .switch { position: relative; flex: none; width: 30px; height: 18px }
 .switch input { position: absolute; inset: 0; z-index: 1; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer }
 .switch span { display: block; height: 100%; border-radius: 9px; background: color-mix(in srgb, var(--ink) 30%, var(--paper)); transition: background .15s }
@@ -25,8 +81,12 @@
 .duty-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px }
 .duty-pick > .muted { flex: none; min-width: 5em }
 .duty-pick .segments { flex: 1 1 auto; flex-wrap: wrap }
+@container (max-width: 400px) {
+  .duty-pick .segments:has([name=duty-every]) { flex-basis: 100%; font-size: 11px }
+  .duty-pick .segments span { padding-inline: 3px }
+}
 .duty-say { align-items: flex-start; color: var(--muted) }
-.duty-say .link, .duty p .link { min-height: 18px; padding-block: 0; flex: none }
+.duty-say .link, .duty p .link, .duty-mark .link { min-height: 18px; padding-block: 0; flex: none }
 .duty-order { margin: -4px 0 0; padding-left: 18px }
 .duty-levels { display: grid; gap: 6px }
 .duty-levels table { width: 100%; border-collapse: collapse }
@@ -35,9 +95,18 @@
 .duty-levels td:first-child { white-space: nowrap }
 .duty-levels .now td { color: var(--blue); font-weight: 600 }
 .duty-levels strong { font-weight: 600; color: var(--ink) }
+.duty-answer { display: grid; gap: 5px; justify-items: start; margin-top: 4px; white-space: normal }
+.duty-answer .bad { font-size: 12px }
+.duty-answer .bad:empty, .duty-said:empty { display: none }
+.duty-said { display: block; color: var(--muted); overflow-wrap: anywhere }
+.duty-report .hint + .hint { margin-top: -7px }
+.duty-report .hint:empty { display: none }
+.duty-report li { overflow-wrap: anywhere }
+.duty-ask { margin: 2px 0 0; white-space: pre-line }
+.duty-long { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden }
 .duty-report ul { margin: 4px 0 0; padding-left: 16px; font-size: 12px }
 .duty-report li + li { margin-top: 5px }
 .duty-report li small { display: block; margin-top: 2px }
-.duty-report .link { display: inline; min-height: 0; padding: 0 }
+.duty-report .link, .duty-mark .link { display: inline; min-height: 0; padding: 0; white-space: normal; text-align: left }
 .duty-report summary { font-size: 12px; color: var(--muted) }
 @media (prefers-reduced-motion: reduce) { .switch span, .switch span::after { transition: none } }

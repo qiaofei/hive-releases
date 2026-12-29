@@ -144,7 +144,7 @@ window.hiveEnvironment = ({ state, el, button, request, busy, tell, show, dialog
     if (!shared && state.board && p.repo.startsWith('git:')) actions.append(action('预览迁移', migrate))
     return el('div', 'form env-versions',
       el('div', 'setting-list',
-        pair('Hive CLI', state.pluginVersion), pair('安装来源', seen[kind] || '待核对'),
+        pair('Hive 发行版', state.pluginVersion), pair('安装来源', seen[kind] || '待核对'),
         shared && info?.channel && pair('本机渠道', { stable: '正式', trial: '试用', local: '本地' }[info.channel]),
         pair('插件内置引擎', info?.bundled),
         shared && info?.latest && info.latest !== info.bundled && pair('本机已准备', info.latest),
@@ -177,7 +177,8 @@ window.hiveEnvironment = ({ state, el, button, request, busy, tell, show, dialog
     // Unconfigured optional services and normal in-flight work are quiet.
     const relevant = problems.find(row => row.id.startsWith('binding-') ||
       row.affects.some(scope => ['local', 'lark', 'knowledge'].includes(scope)))
-    const message = failure || (data?.reload ? '运行包已就绪，请刷新项目。' : relevant?.reason)
+    // The desk already says so, with a button to read it again.
+    const message = state.stale ? '' : failure || (data?.reload ? '运行包已就绪，请刷新项目。' : relevant?.reason)
     node.replaceChildren()
     if (message) node.append(el('span', 'fill', message), button('环境与更新', 'link', open))
     const summary = reading ? '正在检测…' : failure ? '需处理' : problems.length ? problems.length + ' 项需处理' :

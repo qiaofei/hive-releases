@@ -10,3 +10,49 @@
 .sync-sheet p { white-space: pre-wrap }
 .sync-sheet details p { margin-top: 4px }
 .sync-sheet .finish { justify-content: flex-end }
+.upgrades { gap: 14px }
+.upgrade-intro { gap: 5px; padding: 0 2px }
+.upgrade-intro .flex { flex-wrap: wrap }
+.upgrade-intro strong, .upgrade-version { font-variant-numeric: tabular-nums }
+.upgrades > .good, .upgrade-intro .warn { font-size: 12px }
+.upgrade-row {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px;
+  padding: 11px 12px; font-size: 12px; line-height: 17px;
+}
+.upgrade-row + .upgrade-row { border-top: 1px solid var(--line) }
+.upgrade-row svg, .upgrade-version { color: var(--muted) }
+.upgrade-row strong { font-size: 13px; font-weight: 600 }
+.upgrade-row .flex > :is(button, small) { flex: none }
+.upgrade-actions { display: flex; flex: none; gap: 5px }
+@media (max-width: 365px) {
+  .upgrade-actions { flex-direction: column-reverse }
+}
+.upgrade-row .hint { padding: 0 }
+.upgrade-history summary { cursor: pointer; color: var(--blue) }
+.upgrade-history .field { margin-top: 4px }
+.upgrade-row .link { min-height: 20px; padding-block: 0 }
+.upgrade-path, .upgrade-sheet .field { user-select: text; overflow-wrap: anywhere }
+.upgrade-branch { font-weight: 500 }
+.upgrade-sheet { grid-template-columns: minmax(0, 1fr) }
+.upgrade-sheet :is(p, li, summary, strong), .upgrade-check { overflow-wrap: anywhere; user-select: text }
+.upgrade-check { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px }
+.upgrade-auto { font-weight: 600; cursor: pointer }
+.upgrade-auto input { width: 15px; height: 15px; flex: none; margin: 0; padding: 0; accent-color: var(--solid); cursor: pointer }
+.audit-sheet .upgrade-check { gap: 6px; grid-template-columns: minmax(0, 1fr) }
+.audit-sheet .upgrade-check .field { border-top: 1px solid var(--line); padding-top: 6px }
+.audit-sheet .upgrade-check .field span { flex: none }
+.audit-sheet .hint { font-weight: 400 }
+.audit-sheet .finish .hint { flex-basis: 100% }
+.audit-sheet .finish { border-top: 1px solid var(--line) }
+.audit-sheet summary { color: var(--blue); padding-block: 3px }
+.audit-sheet details .field { margin-top: 5px }
+.upgrade-sheet .warn:empty { display: none }
+.upgrade-log { padding: 0; margin: 0; list-style: none }
+.upgrade-log li { padding: 7px 0; border-top: 1px solid var(--line) }
+.upgrade-log small { margin-left: 8px }
+.upgrade-log p { margin-top: 3px }
+.upgrade-sheet textarea { width: 100%; resize: vertical }
+.upgrade-sheet .finish { flex-wrap: wrap }
+.upgrade-sheet .finish {
+  position: sticky; bottom: -14px; background: var(--card); padding-block: 8px 12px; margin-bottom: -8px;
+}

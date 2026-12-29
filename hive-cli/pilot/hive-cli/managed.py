@@ -24,7 +24,7 @@ except (OSError, TypeError, ValueError, KeyError):
 os.execv(sys.executable, [sys.executable, "-IB", str(resolver), "dispatch", Path(__file__).name, *sys.argv[1:]])
 '''.encode()
 TOOLS = ("approver.py", "needs-lark.py", "pm_delivery.py", "project_plan.py", "qa-inc.py", "qa-hand",
-         "records-file.py", "records-lark.py", "role-log.py", "role_skills.py", "test_runs.py",
+         "records-file.py", "records-lark.py", "role-log.py", "role_skills.py", "team.py", "test_runs.py",
          "test_evidence.py", "test_matrix.py", "case_check.py", "case_coverage.py", "knowledge.py")
 SCRIPTS = {"roundtable.py": "roundtable/roundtable.py", "kb.py": "research-for-me/scripts/kb.py",
            "compare.py": "product-review/scripts/compare.py"}

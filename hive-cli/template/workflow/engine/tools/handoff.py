@@ -56,7 +56,7 @@ def parser():
     ):
         cmd = sub.add_parser(name, help=help_text, allow_abbrev=False)
         if name == "roles":
-            cmd.add_argument("selector", nargs="?", help="product、dev、test、shared，或岗位名、卡名")
+            cmd.add_argument("selector", nargs="?", help="岗位名、卡名，或 product、dev、test、shared、project 分类")
         else:
             cmd.add_argument("request", type=label, help="原委托号")
             if name != "status":
@@ -74,6 +74,8 @@ def parser():
             cmd.add_argument("--stop", type=line, required=True, help="交什么证据、做到哪里停")
             cmd.add_argument("--until", type=deadline, help="原授权截至时间，不延长原授权")
             cmd.add_argument("--task", type=label, help="开发版任务短名，自动核对原委托及提交")
+            cmd.add_argument("--role", choices=("reviewer", "test-runner", "product-review"),
+                             help="分工试点的独立职责，只用于已交出的本机候选")
             cmd.add_argument("--required", action="store_true", help="原约定交付前必查，缺证拦住对应开发任务")
             cmd.add_argument("--planned", type=line, help="原流程或人已明确要求的出处。额外协助不填")
         if name in ("take", "reply"):
@@ -86,6 +88,8 @@ def parser():
             cmd.add_argument("--result", required=True, type=line)
             cmd.add_argument("--evidence", required=True, type=line, help="原件引用，缺证时写缺口")
             cmd.add_argument("--experience", type=line, help="单列体验发现，不改变原通过条件")
+            cmd.add_argument("--test-run", help="关联本项目同一提交的实测轮次 test:T…")
+            cmd.add_argument("--fix-part", type=label, help="已定位实现偏差的单个实例。仅预授权且实测失败时尝试一次修复")
         if name in ("withdraw", "retest", "renew"):
             cmd.add_argument("--reason", type=line, required=True)
         if name == "renew":
@@ -239,7 +243,11 @@ def version(wf, request, task, watch=None, *, preview=False):
     if (wf.git("--no-optional-locks", "status", "--porcelain", "--untracked-files=normal",
                "--ignore-submodules=none", cwd=wt) or wf.git("rev-parse", "HEAD", cwd=wt) != head):
         raise ValueError("受测副本有未提交改动或版本发生变化，先核对干净提交")
-    return dict(head=head, shift=(st.get("night") or {}).get("shift"), into=st["into"])
+    result = dict(head=head, shift=(st.get("night") or {}).get("shift"), into=st["into"])
+    if "stage" in st:
+        import stage_checks
+        result.update(stage_checks.version(wf, task, st, request))
+    return result
 
 
 def check_deadline(row, at=None):
@@ -259,6 +267,14 @@ def result(row):
     return f"第 {row['round']} 轮 · {PHASES[row['phase']]} · {row.get('by', '未接手')} · {row['goal']}"
 
 
+def persist(wf, a, items):
+    if items[a.item]["version"].get("stage"):
+        import stage_checks
+        return stage_checks.record(wf, a.request, items, a.item)
+    else:
+        write(wf, a.request, items)
+
+
 def mutate(wf, a):
     items = read(wf, a.request)
     row = items.get(a.item)
@@ -266,11 +282,19 @@ def mutate(wf, a):
         if a.required and not a.task:
             raise ValueError("交付前必查需要 --task 指定开发任务")
         fields = {k: getattr(a, k) for k in ("sender", "to", "goal", "scope", "stop", "task", "required", "planned", "until", "watch")}
+        if a.role:
+            import stage_checks
+            if not a.task or a.role != stage_checks.ROLES.get(a.to) or a.required:
+                raise ValueError("分工职责须与任务和接手方相符。候选验收独立于原有交付前必查项。")
+            fields["role"] = a.role
         if row:
-            if any(row.get(k) != v for k, v in fields.items()):
+            if row.get("role") != a.role or any(row.get(k) != v for k, v in fields.items()):
                 raise ValueError("同一事项已存在，不能用新内容覆盖原委托")
             return "已有请求，勿重派。" + result(row)
         row = dict(**fields, phase="offered", round=1, history=[], created=now(), version=version(wf, a.request, a.task, a.watch))
+        if a.role and (not row["version"].get("stage") or any(
+                v.get("role") == a.role and v["version"].get("stage") == row["version"]["stage"] for v in items.values())):
+            raise ValueError("未找到匹配的分工或同一职责已有查证，请查原回执或复验。")
         check_scope(wf, a.request, row)
         if a.required:
             if wf.load(a.task).get("phase") in ("queued", "gating", "merged"):
@@ -326,7 +350,7 @@ def mutate(wf, a):
             # 用量可核实且有余额才写待核标记。扣次时若进程中断，不能自动重试。
             def charging():
                 row.update(phase="charging")
-                write(wf, a.request, items)
+                persist(wf, a, items)
 
             used, full = team.use(wf.SHARED, a.request, "add", before_charge=charging)
             if full:
@@ -335,16 +359,21 @@ def mutate(wf, a):
         row.update(phase="taken", by=a.by, taken=now())
     else:
         body = dict(result=a.result, evidence=a.evidence, experience=a.experience, outcome=a.outcome)
+        if row.get("role") or a.test_run or a.fix_part:
+            import stage_checks
+            stage_checks.stamp(wf, row, body, a.test_run, a.fix_part)
         if row.get("by") != a.by:
             raise ValueError("执行者与接手回执不符")
         check_reply(body)
         if row["phase"] in FINISHED and row["reply"] == body:
+            if row["version"].get("stage"):
+                return "仅保留原轮相同回执，未改变当前候选或修订。" + result(row)
             return "已收到相同结果。" + result(row)
         if row["phase"] != "taken":
             raise ValueError("不能提交或覆盖这一轮结果。" + result(row))
         check_scope(wf, a.request, row)
         row.update(phase=a.outcome, reply=body, ended=now())
-    write(wf, a.request, items)
+    a.repair = persist(wf, a, items)
     return result(row)
 
 
@@ -497,7 +526,7 @@ def command(wf, args):
     a = parser().parse_args(args)
     try:
         if a.action == "roles":
-            return team_roles.show(a.selector, a.json)
+            return team_roles.show(wf, a.selector, a.json)
         if os.environ.get("WF_TASK"):
             if a.action != "status" or team.scope(None) != (wf.SHARED, a.request):
                 raise ValueError("任务会话只查本委托。缺口交原接单人协调，成员不另派")
@@ -508,5 +537,12 @@ def command(wf, args):
         with wf.lock("exit") if affects_gate else nullcontext():
             with wf.lock("handoff-" + a.request):
                 print(mutate(wf, a))
+        # Only a newly persisted failure can consume explicit prior authority. Never retry on read or replay.
+        if repair := getattr(a, "repair", None):
+            try:
+                with wf.lock("start"):
+                    wf.start([repair.task], division=repair)
+            except (*RECORD_ERRORS, SystemExit) as exc:
+                print(f"实测回执已保留。请核对原委托和在途结果，不重派。{exc}")
     except RECORD_ERRORS as exc:
         raise SystemExit(f"交接暂停，先核对原件。{exc}") from exc

@@ -1,5 +1,5 @@
 """Local owner checkpoints. A record never grants permission to execute a task."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import fcntl
 import hashlib
@@ -10,12 +10,14 @@ import secrets
 import stat
 import time
 
-if __package__:  # The workbench imports only identity from this package, never the project's tools.
+if __package__:  # The workbench imports the identity helpers here, never the project's tools.
     from . import task_docs
 else:
     import task_docs
 
 SCHEMA = 1
+PROJECT_SCHEMA = 2  # Older plugins must not overwrite or re-dispatch a project record.
+STAGE_SCHEMA = 3  # Only jobs with an explicit, revision-bound development plan.
 MAX_HISTORY = 40
 LOCATOR = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,191}")
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -69,6 +71,11 @@ def identity(base, table, ref, rid):
     return "desk-" + hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()[:20]
 
 
+def row_identity(base, table, rid):
+    """Requirements keep their number across tables and may also be renumbered in place."""
+    return identity(base, "原行/" + table, "", rid) if table in ("版本", "需求池") else ""
+
+
 def regular(path):
     path = task_docs.regular_path(path)
     try:
@@ -93,7 +100,8 @@ def file(state, key):
 
 
 def validate(data, key):
-    if (not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] != SCHEMA
+    if (not isinstance(data, dict) or type(data.get("schema")) is not int
+            or data["schema"] not in (SCHEMA, PROJECT_SCHEMA, STAGE_SCHEMA)
             or data.get("key") != key):
         raise ValueError("记录版本不支持或编号不符")
     text(data["goal"])
@@ -101,6 +109,22 @@ def validate(data, key):
     text(data["branch"], 1024)
     if data["action"] not in (*ACTIONS, "", "chat") or key.startswith("desk-") != bool(data["action"]):
         raise ValueError("工作来源不明")
+    if "row_key" in data and (data["action"] not in ACTIONS or not re.fullmatch(r"desk-[0-9a-f]{20}", data["row_key"])):
+        raise ValueError("工作原行标识异常")
+    if data["schema"] == PROJECT_SCHEMA and "commission" not in data and "project" not in data:
+        raise ValueError("项目交接单缺少原委托。")
+    if "commission" in data or "project" in data:
+        if data["action"] != "develop" or not data.get("row_key"):
+            raise ValueError("项目委托缺少原行。")
+    if "project" in data:
+        if not re.fullmatch("[0-9a-f]{32}", data["project"]) or not re.fullmatch(r"NO\.\d+", data["number"]):
+            raise ValueError("项目委托凭据异常。")
+        text(data["record"])
+    if "commission" in data:
+        link = data["commission"]
+        label(link["task"])
+        if not re.fullmatch("[0-9a-f]{64}", link["hash"]) or not re.fullmatch("[0-9a-f]{40}(?:[0-9a-f]{24})?", link["base"]):
+            raise ValueError("原委托、版本或范围未核实。")
     for field in ("source", "version"):
         if data[field] != "":
             text(data[field])
@@ -139,6 +163,11 @@ def validate(data, key):
         for field in ("evidence", "why"):
             if event.get(field):
                 text(event[field])
+    if (data["schema"] == STAGE_SCHEMA) != ("stage" in data):
+        raise ValueError("阶段分工与记录版本不符。")
+    if "stage" in data:
+        import work_stage
+        work_stage.validate(data)
     return data
 
 
@@ -189,34 +218,95 @@ def active(state, key):
     return data if data and data["events"][-1]["phase"] not in CLOSED else None
 
 
+class Desk:
+    """A short-lived lookup for a single scan or locked launch. Never reuse after a write."""
+    def __init__(self, state):
+        self.state = state
+        self.rows = None
+        self.unknown = ""
+
+    def _occupied(self, key):
+        data = load(self.state, key)
+        # Handing back a candidate or reclaiming a commission is not permission
+        # to replay the original under a new name. The event window is bounded.
+        if data and ("commission" in data or "project" in data or "stage" in data or data["events"][-1]["phase"] not in CLOSED):
+            return data
+        return None
+
+    def claim(self, key, row_key=""):
+        direct = self._occupied(key)
+        if direct or not row_key:
+            return direct
+        if self.rows is None:
+            self.rows = {}
+            try:
+                self._index()
+            except ERRORS:
+                self.unknown = "无法核对工作台原行，请先查原委托，禁止重派。"
+        for other in self.rows.get(row_key, ()):
+            if claim := self._occupied(other):
+                return claim
+        if self.unknown:
+            raise ValueError(self.unknown)
+        return None
+
+    def _index(self):
+        # Only match rows here. Re-open and validate the matching job before using it.
+        folder = task_docs.regular_path(self.state / ".work")
+        if not folder.exists():
+            return
+        for path in sorted(folder.iterdir()):
+            if not re.fullmatch(r"desk-[0-9a-f]{20}\.json", path.name):
+                continue
+            try:
+                data = json.loads(read(path))
+                if "row_key" not in data and data["schema"] in (SCHEMA, STAGE_SCHEMA):
+                    continue  # Older bookings only carry the requirement number.
+                if not re.fullmatch(r"desk-[0-9a-f]{20}", data["row_key"]):
+                    raise ValueError
+                self.rows.setdefault(data["row_key"], []).append(path.stem)
+            except ERRORS:
+                self.unknown = f"工作 {path.stem} 的来源无法核对，请查原委托，禁止重派。"
+
+
 def event(rev, phase, owner, summary, next_step, evidence="", why=""):
     return dict(at=now(), rev=rev, phase=phase, owner=text(owner, 64), summary=text(summary),
                 next=text(next_step), evidence=text(evidence) if evidence else "", why=text(why) if why else "")
 
 
-def begin(wf, key, goal, owner, next_step, *, action="", source="", version="", evidence=""):
+def begin(wf, key, goal, owner, next_step, *, action="", source="", version="", evidence="", row_key="",
+          commission=None, project=None, number=None, record=None):
     """Caller holds the dispatch locks where necessary. Old rounds remain in the local history."""
     if key.startswith("desk-") != bool(action):
         raise ValueError("desk- 是工作台保留的工作编号。")
     with locked(wf.STATE, key):
         existing = load(wf.STATE, key)
-        if existing and (not action or existing["events"][-1]["phase"] not in CLOSED):
+        if existing and (not action or "commission" in existing or "project" in existing or "stage" in existing
+                         or existing["events"][-1]["phase"] not in CLOSED):
             raise ValueError(f"已有工作 job:{key}，请查「进行中」或 wf work show job:{key}，不要重复派工。")
         rev = secrets.token_hex(6) + ".1"
         events = existing["events"] if existing else []
-        phase = "dispatch" if action else "doing"
+        phase = "dispatch" if action and not commission else "doing"
         events.append(event(rev, phase, owner, ("已登记交办 · " if action else "开始 · ") + text(goal, 320),
                             next_step, evidence))
         branch = wf.git("symbolic-ref", "--short", "-q", "HEAD", cwd=wf.ROOT, check=False)
         data = dict(schema=SCHEMA, key=key, goal=goal, action=action, source=source, version=version,
                     home=str(wf.ROOT), branch=branch or "分离检出", events=events[-MAX_HISTORY:], receipt={})
+        if row_key:
+            data["row_key"] = row_key
+        if project or commission:
+            data["schema"] = PROJECT_SCHEMA
+        if project:
+            data.update(project=project, number=number, record=record)
+        if commission:
+            data["commission"] = commission
         if getattr(wf, "RUNTIME_ID", None):
             # Keep the original work schema and revisions readable to other branches.
             # Publish a separate immutable binding before the booking becomes visible.
             binding = regular(wf.STATE / ".runtime/work" / key / (rev.split(".")[0] + ".json"))
             binding.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             task_docs.replace_bytes(binding, json.dumps(dict(runtime_id=wf.RUNTIME_ID)).encode())
-        if not action and (session := holder()):  # The workbench books for a chat that is not open yet.
+        if (not action or commission) and (session := holder()):  # The workbench books for a chat that is not open yet.
             data["session"] = session
         save(wf.STATE, data)
         return dict(key=key, rev=rev)
@@ -232,25 +322,37 @@ def receipt_stamp(data):
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:24]
 
 
-def launching(state, key, rev):
+def launching(state, key, rev, *, project=None):
     # Single-use authorization for the plugin call. A missing receipt never releases the claim.
     with locked(state, key):
         data = active(state, key)
         if (not data or "launching" in data or data["receipt"] or data["events"][-1]["phase"] != "dispatch"
                 or data["events"][-1]["rev"] != rev):
             raise ValueError("委托已变化，已停止启动。请核对交接单。")
+        if data.get("action") == "develop" and data.get("project") != project:
+            raise ValueError("项目授权发生变化，原委托未启动。请回原单核对。")
         data["launching"] = now()
         save(state, data)
     return {}
 
 
-def note(state, key, rev, phase, summary, next_step, *, owner="", evidence="", why="", reconcile=False, seen=None):
+def advance(data, item):
+    data["events"] = [*data["events"], item][-MAX_HISTORY:]
+
+
+def note(state, key, rev, phase, summary, next_step, *, owner="", evidence="", why="", reconcile=False, seen=None,
+         wf=None):
     if phase not in PHASES or phase in ("dispatch", "refused"):
         raise ValueError("不支持该进展状态")
-    with locked(state, key):
+    staged = "stage" in (load(state, key) or {})
+    with lock(state / ("handoff-" + key + ".lock")) if staged else nullcontext(), locked(state, key):
         data = active(state, key)
         if not data or (last := data["events"][-1])["rev"] != rev:
             raise ValueError("工作已变化或本轮已结束，请重读交接单并核对原执行者。")
+        if "project" in data and phase == "delivered":
+            raise ValueError("交回项目候选需要原执行者核验。")
+        if "commission" in data and phase not in ("decision", "blocked", "reclaimed", "uncertain"):
+            raise ValueError("已接入项目交付，只能由原执行者核验证据后交回，不能手填通过或重派。")
         # A live recipient can attest to receiving its own dispatch. For all other unknown
         # outcomes a new piece of evidence must explicitly resolve the uncertainty.
         pending = last["phase"] == "dispatch" and data["receipt"].get("status") != "sent"
@@ -265,7 +367,10 @@ def note(state, key, rev, phase, summary, next_step, *, owner="", evidence="", w
             if data.get("launching") and not data["receipt"] and time.time() - datetime.fromisoformat(data["launching"]).timestamp() < 90:
                 raise ValueError("刚发出启动请求，请等待回执，稍后核实是否已停。")
         item = event(next_rev(rev), phase, owner or last["owner"], summary, next_step, evidence, why)
-        data["events"] = [*data["events"], item][-MAX_HISTORY:]
+        if "stage" in data:
+            import work_stage
+            work_stage.handback(wf, data, item)
+        advance(data, item)
         if phase != "reclaimed" and (session := holder()):  # Whoever keeps the record is the one to go back to.
             data["session"] = session
         save(state, data)
@@ -290,7 +395,7 @@ def receipt(state, key, rev, status, locator=None, *, checked=False):
         raise ValueError("无法识别启动结果")
     with locked(state, key):
         data = active(state, key)
-        if not data or not data["action"]:
+        if not data or "commission" in data or not data["action"]:
             raise ValueError("交办已结束或已接回，请查原会话。")
         last = data["events"][-1]
         if rev != last["rev"].split(".")[0] + ".1" or data["receipt"]:

@@ -43,6 +43,8 @@ def lark(*args, cwd=None, service="base", timeout=None):
     """以 user 身份跑 lark-cli <service>（base 多维表格 · sheets 表格 · drive 云空间），返回解析过的 stdout，失败时带上 CLI 的错误和提示。"""
     if not shutil.which("lark-cli"):
         die("没有 lark-cli：先装（npm i -g @larksuite/cli 之类）并 lark-cli auth login")
+    if os.getenv("WF_COMMISSION"):
+        die("本机候选的检查程序不直接访问飞书")
     if os.getenv("WF_NIGHT"):
         die("值班开发副本不直接访问飞书，材料交回值班会话")
     r = subprocess.run(["lark-cli", service, *args, "--as", "user"], capture_output=True, text=True, cwd=cwd, timeout=timeout)

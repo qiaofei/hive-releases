@@ -116,8 +116,10 @@ def combine(rows, new):
     return True
 
 
-def requires_owner(item):
-    return (item["operation"] not in ("update", "trim")
+def requires_owner(item, doc):
+    # A manually recorded conflict need not have any machine-detected issues.
+    return (doc.get("status") == "有冲突"
+            or item["operation"] not in ("update", "trim")
             or item["topic"] in ("product", "domain", "quality", "prototype")
             or bool(SENSITIVE.search(" ".join([item["change"], *item.get("proof", [item["evidence"]])]))))
 
@@ -219,7 +221,7 @@ def view(lib, history=False):
         doc = next((i for i in lib.standards if i["id"] == row["topic"]), {})
         item = dict(row, title=doc.get("title", row["topic"]), action=ACTIONS[row["operation"]],
                     triggers=[EVENTS[e] for e in row["events"]], owner=doc.get("owner", "文档管理员"),
-                    needsOwner=requires_owner(row), changed=row["before"] != fingerprint(lib, row["topic"]))
+                    needsOwner=requires_owner(row, doc), changed=row["before"] != fingerprint(lib, row["topic"]))
         (pending if row["state"] == "open" else closed).append(item)
     pending.sort(key=lambda r: r["opened"])
     closed.sort(key=lambda r: r.get("closed", ""), reverse=True)
@@ -310,7 +312,7 @@ def revise(lib, kb, args):
     reason = ""
     if not authorized(lib, current):
         reason = "本分支的当前规范范围没有启用日常维护。"
-    elif requires_owner(row) or SENSITIVE.search(line_before + line_after + proof):
+    elif requires_owner(row, doc) or SENSITIVE.search(line_before + line_after + proof):
         reason = "该建议、整行原文或修订涉及需负责人核对的内容。"
     elif proof not in row["proof"]:
         reason = "请核对并使用这条建议已登记的依据。"
@@ -397,6 +399,16 @@ def command(lib, kb, args, impact):
                 branch=lib.branch, readOnly=lib.read_only, coordinator="documents")
 
 
+def location(row):
+    if row.get("candidates"):
+        return f"有 {len(row['candidates'])} 份候选原件，请核对版本"
+    if row["source"] == "prototype":
+        return "wf knowledge show prototype"
+    if not row["source"] and row.get("status") == "无法访问":
+        return "请核对共享范围"
+    return row["source"] or ("建议位置 " + row.get("target", ""))
+
+
 def display(data, action):
     if action == "suggest":
         if data.get("readOnly"):
@@ -416,7 +428,7 @@ def display(data, action):
             if note:
                 print("·", note)
         for row in data["attention"]:
-            print("-", row["title"], row["status"], "·", row["owner"], "·", row["source"] or row["target"])
+            print("-", row["title"], row["status"], "·", row["owner"], "·", location(row))
         for row in data["impact"]:
             print("复核线索", row["title"], "·", "、".join(row["files"] + row["signals"]))
         print("待处理", len(data["pending"]))

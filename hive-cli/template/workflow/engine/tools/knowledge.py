@@ -162,6 +162,8 @@ def text_file(root, path):
         require(len(data) <= DOC_LIMIT, "原件超过 1 MiB，请拆出短索引并引用详细资料。")
         require(b"\0" not in data, "原件不是纯文本文档。")
         return data.decode("utf-8")
+    except FileNotFoundError:
+        raise Problem(f"{path} 找不到了，可能被删或挪走。请重新检查。") from None
     except (OSError, UnicodeError):
         raise Problem("文件缺失或无法读取，请检查路径、权限与 UTF-8 编码。") from None
 
@@ -239,8 +241,9 @@ def classify(path):
 
 
 def discover(root):
-    """Look in conventional project documentation locations, with finite bounds."""
-    result, issues = {}, []
+    """Look in conventional project documentation locations, with finite bounds. The third value says that
+    some folders lie deeper: nothing for a reader to act on, but no reason to start a second copy either."""
+    result, issues, deeper = {}, [], False
     queue = [(root, 0)]
     scanned = 0
     while queue:
@@ -255,7 +258,7 @@ def discover(root):
                 continue
             scanned += 1
             if scanned > 5000:
-                return result, issues + ["已达到盘点上限，请手动关联更深的资料。"]
+                return result, issues + ["已达到盘点上限，请手动关联更深的资料。"], deeper
             if path.is_dir():
                 name = path.name.lower()
                 if not depth and name not in DOC_ROOTS and name not in ALIASES:
@@ -263,8 +266,8 @@ def discover(root):
                 if name not in EXCLUDED:
                     if depth < 5:
                         queue.append((path, depth + 1))
-                    elif "有文档目录超过盘点深度，请手动核实。" not in issues:
-                        issues.append("有文档目录超过盘点深度，请手动核实。")
+                    else:
+                        deeper = True
             if not path.name.lower().endswith(EXT) or not path.is_file():
                 continue
             rel = path.relative_to(root)
@@ -274,7 +277,7 @@ def discover(root):
                     result.setdefault(topic, []).append(validate_source(rel.as_posix()))
                 except Problem:
                     issues.append("有候选资料的路径不符合共享要求，需手动核实。")
-    return result, issues
+    return result, issues, deeper
 
 
 def incomplete(text):
@@ -438,7 +441,10 @@ def directory_name(root, name):
     require(isinstance(name, str) and name == name.strip() and 0 < len(name) <= 300, "请填写项目内的文档目录，例如 docs。")
     name = name.removesuffix("/")
     require(name and not name.lower().endswith(FORMATS) and not re.search(r"[*?]", name), "请填写明确的项目目录，不能选择文档或通配符。")
-    validate_source(name + "/README.md")
+    try:
+        validate_source(name + "/README.md")
+    except Problem:
+        raise Problem("请填项目里面的目录，例如 docs。隐藏目录、引擎和任务目录不行。") from None
     path = root / name
     try:
         require(path.resolve() == path and path.is_relative_to(root), "目录不能包含软链接或离开项目。")
@@ -535,11 +541,18 @@ def map_links(root, entry, text, references):
     return links
 
 
-def map_text(directory, sources):
+def map_text(directory, sources, alternatives=None):
     lines = ["# 项目文档", "", "## 项目概览", "", PLACEHOLDER, "", "## 阅读入口", ""]
-    for source, title in sources.items():
-        target = source if source.startswith("https://") else quote(os.path.relpath(source, directory), safe="/-._~")
-        lines.append(f"- [{title}](<{target}>)")
+
+    def add_links(group):
+        for source, title in group.items():
+            target = source if source.startswith("https://") else quote(os.path.relpath(source, directory), safe="/-._~")
+            lines.append(f"- [{title}](<{target}>)")
+
+    add_links(sources)
+    if alternatives:
+        lines.extend(["", "## 同主题资料", "", "请核对各自的适用版本，由负责人指定正式原件。", ""])
+        add_links(alternatives)
     lines.extend(["", "全员按任务选读。涉及界面时，一起核对交互规范、原型和实际行为。"
                   "已有资料可直接链接原件，说明适用范围和版本。", ""])
     return "\n".join(lines)
@@ -623,11 +636,14 @@ class Library:
         # Only look outside an unconfigured folder to adopt old projects that
         # lack a landing page. Explicit folders and maps define their own scope.
         self.adopting = not self.custom and not self.entry and self.setting is None and not self.index_error
-        self.candidates = {}
+        self.candidates, self.demos, deeper = {}, {}, False
         if self.adopting:
-            self.candidates, notes = discover(self.root)
+            self.candidates, notes, deeper = discover(self.root)
             self.issues.extend(notes)
-            self.ignored.update(ignored_paths(self.root, {p for paths in self.candidates.values() for p in paths}))
+            # Hive keeps a set per folder there, and the folder's name is all that tells them apart.
+            self.demos = {p.relative_to(self.root).as_posix(): p.parent.name
+                          for p in sorted(self.root.glob("workflow/product/prototype*/index.html"))}
+            self.ignored.update(ignored_paths(self.root, {p for paths in [*self.candidates.values(), self.demos] for p in paths}))
         # A reference path, archived draft or a prototype's trial notes cannot
         # implicitly become a governing document, even with a matching basename.
         def eligible(source):
@@ -659,7 +675,7 @@ class Library:
             self.issues.append("Git 中有共享资料未检出或正在删除，请先核对，已暂停新建文件。")
         if any(p in self.ignored for p in self.targets):
             self.issues.append("Git 忽略了部分默认路径，请核对共享范围。")
-        self.partial = bool(self.issues)
+        self.partial = deeper or bool(self.issues)
         self.read_only = self.task_copy or bool({SETTING, INDEX, OPTIONS} & (self.ignored | self.reserved))
         if self.task_copy:
             self.issues.append("任务副本只读本地资料，请在日常开发工作区维护共享目录。")
@@ -823,6 +839,8 @@ class Library:
             for paths in self.candidates.values():
                 for path in paths:
                     sources.setdefault(path, "")
+            for path, name in self.demos.items():
+                sources.setdefault(path, name)
         if self.exists and not self.indexed and not self.custom and not self.index_error:
             sources.setdefault(INDEX, "原有项目说明")
         if extra is not None:
@@ -924,6 +942,10 @@ class Library:
                              status=state, issues=notes, verified=item.get("verified", ""),
                              kind="lark" if source.startswith("https://") else "document",
                              keywords=item.get("title", "") + " " + NAMES.get(topic, "")))
+            if not source and state == "有冲突":
+                rows[-1]["candidates"] = self.candidates[topic]
+            elif source and state != "已确认" and item.get("candidates"):
+                rows[-1]["others"] = item["candidates"]
         return rows
 
     def reference_entries(self):
@@ -972,7 +994,22 @@ class Library:
             links = {item["source"]: item["title"] for item in self.standards
                      if item["source"] and item["source"] != "prototype"
                      and item["status"] not in ("无法访问", "不适用", "未建立")}
-            return {self.home: map_text(self.directory, links)}
+            # Creating a landing page ends legacy discovery. Keep ambiguous
+            # originals visible without silently selecting an in-folder copy.
+            alternatives = {}
+            for item in self.standards:
+                choices = item.get("candidates", [])
+                if (self.adopting and item["id"] in self.private and item["status"] == "无法访问"
+                        and not item["source"]):
+                    self.issues.append("存在仅本机可见的规范。请先指定团队可读的原件，再创建导航。")
+                    return {}
+                for number, path in enumerate(choices, 1):
+                    alternatives[path] = f"{item['title']} · 候选 {number}"
+            text = map_text(self.directory, links, alternatives)
+            if len(links) + len(alternatives) > MAX_DOCUMENTS or len(text.encode()) > DOC_LIMIT:
+                self.issues.append("候选原件过多，请先核对各主题的正式原件，再创建导航。")
+                return {}
+            return {self.home: text}
         if self.ignored & set(self.targets) or self.private:
             return {}
         files, links = {}, {}
@@ -1006,6 +1043,7 @@ class Library:
                     standards=self.standards, prototypes=self.prototypes, reference=self.reference,
                     maintenance=care.view(self, history=True),
                     referenceSetting=self.ref_setting, referenceItems=self.ref_items, referenceIssues=self.ref_issues,
+                    absent=[d for d in dict.fromkeys([self.directory, self.reference]) if not (self.root / d).is_dir()],
                     ui=self.ui, options=OPTIONS, changes=changes,
                     missingFiles=list(self.fill),
                     issues=self.issues, files=list(self.plan))
@@ -1026,7 +1064,7 @@ class Library:
             item = dict(item, id=topic, status=alias["status"])
         if not item:
             item = next((row for row in self.catalog if row["source"] == f"{self.directory}/{topic}"), None)
-        require(item, "请从共享目录中选择一份原件，可用 knowledge check 查看路径。")
+        require(item, f"这份文件找不到了，可能被挪走或改了名：{topic}")
         source = item["source"]
         require(source not in self.ignored and item["status"] != "无法访问", "该原件当前无法访问，请核对共享范围。")
         remote = item["kind"] == "lark"
@@ -1290,15 +1328,15 @@ def handle(root, request):
            if action in ("check", "use") else Library(root))
     if action == "check":
         return {"knowledge": lib.check()}
+    topic = request.get("topic")
+    if action == "show":  # Reading is always of what is there now. Only a write needs the listing it was based on.
+        require(isinstance(topic, str), "请选择主题。")
+        return {"document": lib.show(topic)}
     require(request.get("stamp") == lib.stamp, OUTDATED)
     if action == "routine":
         require(request.get("confirm") is True, "请先确认本分支的日常维护范围。")
         care.routine(lib, api(), request.get("enabled"), request.get("careStamp"))
         return {"knowledge": lib.check(), "files": []}
-    topic = request.get("topic")
-    if action == "show":
-        require(isinstance(topic, str), "请选择主题。")
-        return {"document": lib.show(topic)}
     require(request.get("confirm") is True and action in ("init", "fill", "use", "set", "overview"), "请先核对改动再确认。")
     if action == "init":
         files = lib.plan
@@ -1433,15 +1471,15 @@ def print_report(data):
     for item in data.get("standards", data.get("items", [])):
         if "source" in item:
             status = item.get("status", "")
-            where = item["source"] or ("建议位置 " + item.get("target", ""))
-            if where == "prototype":
-                where = "wf knowledge show prototype"
+            where = care.location(item)
             print("-", item["title"], "·", where, ("· " + status) if status else "")
         else:
             print(item["title"], "· 建议复核 ·", item["owner"], "·", "、".join(item["files"] + item.get("signals", [])))
         if "role" not in data:
             for issue in item.get("issues", []):
                 print("  -", issue)
+            for path in item.get("candidates", [])[:10]:
+                print("  -", path)
     if "maintenance" in data:
         m = data["maintenance"]
         print(f"文档管理员 · {len(m['pending'])} 项待核 · " + ("日常维护已启用" if m["routine"] else "仅建议"))

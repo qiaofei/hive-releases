@@ -28,20 +28,32 @@ def shared_queue(wf):
 
 
 def supervise(wf, name, message):
-    if wf.load(name).get("runtime_id") != wf.RUNTIME_ID:
+    st = wf.load(name)
+    if st.get("runtime_id") != wf.task_runtime(st):
         sys.exit("开工版本已变化，请核对任务记录。")
     if shutil.which("caffeinate"):
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL)
     try:
         wf.supervise(name, message)
     except BaseException as error:
-        wf.end(name, wf.load(name), "stuck", f"脚本出错：{str(error)[-300:] or repr(error)}")
+        if not wf.load(name).get("commission"):
+            wf.end(name, wf.load(name), "stuck", f"脚本出错：{str(error)[-300:] or repr(error)}")
         raise
 
 
 def main(wf, args):
     command, *rest = args or [""]
-    if command == "night":
+    if command == "work" and rest[:1] == ["options"] or command == "start" and "--request" in rest:
+        import commission
+        commission.command(wf, rest[1:] if command == "work" else rest, preview=command == "work")
+    elif command == "work":
+        # Records are readable without project settings, so the lookup began before they were loaded.
+        import work
+        work.command(wf, rest, wf.pending)
+    elif command == "goal":
+        import goal
+        goal.command(wf, rest)
+    elif command == "night":
         wf.night().command(wf, rest)
     elif command == "team":
         import handoff
@@ -62,13 +74,16 @@ def main(wf, args):
     elif command == "_queued" and len(rest) == 1 and wf.RUNTIME_ID:
         with wf.lock("start"):
             if (rest[0], "") in pending(wf):
+                # A batch names no task, so it must not pass for the person naming this one.
+                if not wf.load(rest[0]) and wf.goal_reference(wf.SHARED / rest[0] / "prd.md"):
+                    sys.exit("目标演练只能由本人点名 wf start <短名> 开新任务，不能代接或自动起跑。")
                 wf.start(rest)
     elif command == "start" or command == "stop" and rest:
         with wf.lock("start"):
-            wf.start(rest) if command == "start" else wf.stop(rest[0])
+            wf.start(rest) if command == "start" else wf.work_process.stop(wf, rest[0])
     elif command == "wait" and rest:
         wf.wait(rest[0])
     elif command == "status":
-        wf.status()
+        wf.work_process.status(wf)
     else:
         print(wf.__doc__)

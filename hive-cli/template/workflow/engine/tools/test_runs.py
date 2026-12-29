@@ -294,6 +294,9 @@ def index_round(root, run, *, starting=False, syncing=None):
         data = dict(schema=1, id=root.name, folder=str(root), at=now(), phase=run["状态"], counts=counts,
                     kind=run["类型"], refs=run.get("需求", ""), issues=any(totals_now.get(k) for k in ("有问题", "阻塞")),
                     sync_pending=syncing or (root / ".cases-pending").exists())
+        if re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", run.get("测试版本", "")):
+            data.update(candidate=run["测试版本"], decision=run.get("建议", ""),
+                        proof=hashlib.sha256((root / "run.json").read_bytes()).hexdigest())
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         task_docs.replace_bytes(path, json.dumps(data, ensure_ascii=False).encode())
     except subprocess.CalledProcessError:

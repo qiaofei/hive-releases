@@ -54,7 +54,7 @@ if [ -f "$old_support_card" ] && [ ! -L "$old_support_card" ]; then
   esac
 fi
 rmdir "$dst/templates/spec" 2>/dev/null || true
-cp "$here"/tools/*.py "$here"/tools/*.mjs "$here"/tools/*.md "$here/tools/qa-hand" "$dst/tools/" && chmod +x "$dst"/tools/records-*.py "$dst/tools/needs-lark.py" "$dst/tools/qa-inc.py" "$dst/tools/qa-hand" "$dst/tools/role-log.py"
+cp "$here"/tools/*.py "$here"/tools/*.mjs "$here/tools/qa-review.html" "$here"/tools/*.md "$here/tools/qa-hand" "$dst/tools/" && chmod +x "$dst"/tools/records-*.py "$dst/tools/needs-lark.py" "$dst/tools/qa-inc.py" "$dst/tools/qa-hand" "$dst/tools/role-log.py"
 # 岗位卡只读引擎内的材料。与可单独拷走的快捷入口共用一份源文件，不依赖项目同名 skill。
 review="$here/../../skills/product-review"
 mkdir -p "$dst/product-review/references" "$dst/product-review/scripts"

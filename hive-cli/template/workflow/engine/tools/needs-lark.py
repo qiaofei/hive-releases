@@ -1366,7 +1366,7 @@ def guard(table, old, new, chains, who, by=None):
         for c in ("负责人", "期望交付", "状态", "优先级"):
             if (not old or c in new) and blank(new.get(c)):
                 die(f"待办「{c}」不能为空")
-        if st in ("待确认", *TODO_DONE) and blank(row.get("交付结果")):
+        if {"状态", "交付结果"} & new.keys() and st in ("待确认", *TODO_DONE) and blank(row.get("交付结果")):
             die(f"待办改成「{st}」要填写交付结果或取消原因")
         if "完成日期" in new:
             die("完成日期由工具在改成已完成时填写")

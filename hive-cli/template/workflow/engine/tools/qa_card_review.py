@@ -618,11 +618,6 @@ def spots(items):
     return out
 
 
-def more(items):
-    """展开多出来几格：候选路径分到的新格号，不算原格。"""
-    return len(set(spots(items)) - set(items))
-
-
 def unlisted(name, text, items):
     """该写在这张卡里、却没写或没写全的候选 → {格号: 缺什么}。"""
     body, out = dict(pieces(text)), {}

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 
 # -IB omits the script's directory. Only import the helper beside this reader.
 if __package__:
@@ -28,11 +29,16 @@ class Refused(SystemExit):
     """No usable Skill text or assignment."""
 
 
+class RoleConfigError(Refused):
+    """A project override exists but we cannot tell which roles are disabled."""
+
+
 LIMIT = 4 * 1024 * 1024
 NAME = re.compile(r"[^\W_][\w .·（）()-]{0,63}")
 BUILTIN = re.compile(r"builtin:[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
 CUSTOM = re.compile(r"custom:[0-9a-f]{32}")
 ROLE = re.compile(r"(?:card:)?[a-zA-Z0-9_-]{1,100}")
+RESERVED = {"claude", "codex", "gemini", "other", "default", "tiers", "strong", "top", "qa-inc"}
 INVALID = "无法核实本机 Skill 库，请检查 .git/hive-cli/skills.json，原文件没有改动。"
 # Shipped with the engine, so a teammate has these after a pull. skills.json only keeps what
 # this machine changed: another mode, or "off" for a default taken away. The CLI looks for
@@ -165,7 +171,7 @@ def common_dir(root=None):
         return None
 
 
-def team_directory(directory, development, others=(), labels=None):
+def team_directory(directory, development, others=(), labels=None, reserved=None):
     """Group installed cards by role. The directory itself cannot register cards."""
     try:
         if directory.resolve() != directory or not directory.is_file():
@@ -173,11 +179,13 @@ def team_directory(directory, development, others=(), labels=None):
         tree = ast.parse(directory.read_text())
         data = {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
                 if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-                and node.targets[0].id in {"TEAMS", "LEADS", "ROLES"}}
+                and node.targets[0].id in {"TEAMS", "LEADS", "ROLES", "ALIASES"}}
         if not all(isinstance(data.get(name), dict) for name in ("TEAMS", "LEADS", "ROLES")):
             return []
         available = set(development) | set(others)
         teams = {}
+        if reserved is not None:
+            reserved.update(dict.fromkeys((*data["TEAMS"], *data["TEAMS"].values(), *data.get("ALIASES", {}))))
         # The engine lists roles, not files. A lead can use several cards (planner and setup).
         for team, entries in data["ROLES"].items():
             label, lead = data["TEAMS"][team], data["LEADS"][team]
@@ -187,6 +195,12 @@ def team_directory(directory, development, others=(), labels=None):
             for key, name, title, job, spec in entries:
                 if not all(isinstance(s, str) for s in (key, name, title, job, spec)):
                     return []
+                if reserved is not None:
+                    # A cached launch may still name a card missing from this installation.
+                    # Retain the whole declared set when a project disables its role.
+                    for alias in (name, title, *spec.split()):
+                        reserved.setdefault(alias, None)
+                    reserved[key] = spec.split()
                 cards = [card for card in dict.fromkeys(spec.split()) if card in available]
                 if cards:
                     role = roles.setdefault(key, dict(id=key, title=title, label=name, job=job, cards=[]))
@@ -209,18 +223,147 @@ def team_directory(directory, development, others=(), labels=None):
         return []
 
 
+def card_meta(path):
+    header, end, _ = path.read_text().partition("\n---\n")
+    if not end or not header.startswith("---\n"):
+        return {}
+    return {k.strip(): v.strip() for k, v in (line.split(":", 1) for line in header.splitlines() if ":" in line)}
+
+
+def card_key(key):
+    # Model rows use unquoted TOML keys. No vendor/tier shadowing.
+    return re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", key) and key not in RESERVED and not key.startswith("qa-inc-")
+
+
+def role_text(path):
+    """Only project-local, small regular text files. Never load a project module."""
+    require(path.resolve() == path and path.is_file() and path.stat().st_nlink == 1
+            and path.stat().st_size <= 65536, "岗位文件须为项目内不超过 64 KiB 的普通文件。")
+    return path.read_text()
+
+
+def project_roles(root):
+    source = root / "workflow/roles.toml"
+    if not source.exists() and not source.is_symlink():
+        return {}
+    try:
+        return tomllib.loads(role_text(source))
+    except (OSError, RuntimeError, ValueError, Refused):
+        raise RoleConfigError("无法读取 workflow/roles.toml，请核对文件和岗位配置。") from None
+
+
+def overrides(root, teams, info, reserved):
+    """Local additions are manual roles. They cannot replace installed cards or register a developer."""
+    changes = project_roles(root)
+    if not changes:
+        return
+    roles = {role["id"]: role for group in teams for role in group["roles"]}
+    taken = {name.casefold() for name in reserved.keys() | roles.keys() | RESERVED}
+    custom, disabled, issues = [], set(), []
+    for key, change in changes.items():
+        role = roles.get(key)
+        try:
+            require(isinstance(change, dict), "需要一个岗位配置表")
+            if change.get("enabled") is False:
+                require(role or reserved.get(key) or key.casefold() not in taken,
+                        "请按原岗位 ID 停用，不能单独停用一张卡")
+                disabled.update(reserved.get(key) or (role["cards"] if role else [key]))
+                continue
+            require(change.keys() <= {"enabled", "name", "job"} and change.get("enabled", True) is True,
+                    "只支持 enabled 布尔值、name 和 job")
+            name, job = change.get("name"), change.get("job")
+            if name is not None:
+                require(isinstance(name, str) and NAME.fullmatch(name) and name.strip() == name,
+                        "名称需要 1 至 64 个可读字符")
+                require(name.casefold() not in taken or role and role["label"] == name, "岗位名称已被占用")
+            if job is not None:
+                require(isinstance(job, str) and job.isprintable() and 0 < len(job.strip()) <= 320, "职责须为一行简述")
+            if role:
+                if name:
+                    role["label"] = name
+                if job:
+                    role["job"] = job.strip()
+            else:
+                require(re.fullmatch(r"[a-z][a-z0-9-]{0,63}", key) and card_key(key) and key not in taken,
+                        "请换一个未占用的英文小写岗位 ID")
+                require(name and job, "新岗位需要 name 和 job")
+                body = role_text(root / "workflow/roles" / (key + ".md"))
+                require(body.strip() and "\0" not in body, "请补齐职责卡正文")
+                custom.append(dict(id=key, title=key, label=name, job=job.strip(), cards=[key], project=True))
+                info["manual"].append(dict(key=key, label=name))
+                taken.add(key)
+            if name:
+                taken.add(name.casefold())
+        except (OSError, RuntimeError, ValueError, Refused) as exc:
+            reason = str(exc) if isinstance(exc, Refused) else "无法读取职责卡"
+            issues.append(f"{key[:64]!r} · {reason}")
+    if custom:
+        teams.append(dict(id="project", label="项目岗位", lead="", roles=custom))
+    if disabled:
+        for group in teams:
+            group["roles"] = [r for r in group["roles"] if not disabled.intersection(r["cards"])]
+            if not any(r["id"] == group["lead"] for r in group["roles"]):
+                group["lead"] = ""
+        teams[:] = [team for team in teams if team["roles"]]
+        for kind in ("manual", "other"):
+            info[kind] = [item for item in info[kind] if item["key"] not in disabled]
+        info["disabled"] = sorted(disabled)
+    if issues:
+        info["issue"] = "已跳过 workflow/roles.toml 中的无效配置。" + "。".join(issues[:3])
+
+
+def catalog(folder, root, labels=None, ai=None):
+    """One static view for wf, the workbench, session choices and Skill lookup.
+
+    Only the model editor passes its existing engine adapter. A background lookup
+    reads no executable project code, even when the directory is missing.
+    """
+    labels = labels or {}
+    files = sorted(folder.glob("*.md"))
+    require(files and folder.resolve() == folder and all(p.resolve() == p and p.is_file() for p in files),
+            "无法读取项目岗位卡。")
+    meta = {p.stem: card_meta(p) for p in files}
+    if ai is None:
+        members = meta.get("planner", {}).get("members")
+        agents = {key: card for key, card in meta.items() if card.get("kind") == "subagent"
+                  and (members is None or key in members.split() or card.get("team") == "planner")}
+    else:
+        _, agents = ai.cards(folder, {})
+    dev = ["planner"] if "planner" in meta else []
+    info = dict(manual=[], other=[], teams=[], issue="")
+    for key, card in meta.items():
+        if key == "planner":
+            continue
+        if not card_key(key):
+            info["issue"] = "部分岗位名与配置键冲突或格式不受支持，已跳过。"
+        elif key in agents:
+            dev.append(key)
+        elif card.get("kind") in ("manual", "subagent"):
+            kind = "manual" if card["kind"] == "manual" else "other"
+            info[kind].append(dict(key=key, label=labels.get(key, key)))
+    others = [c["key"] for c in info["manual"] + info["other"]]
+    reserved = dict.fromkeys((*meta, "pr-review", "pr review", "project", "ungrouped"))
+    info["teams"] = team_directory(folder.parent / "tools/team_roles.py", dev, others, labels, reserved)
+    if not info["teams"]:
+        # Legacy engines keep separate model rows but share stable Skill IDs.
+        legacy = team_directory(Path(__file__).with_name("team_roles.py"), dev, others, labels, reserved)
+        if not legacy:
+            # Standalone readers have no directory. Apply overrides to their
+            # per-card IDs before exposing any Skill, never after filtering.
+            roles = [dict(id=k, title=k, label=labels.get(k, k), cards=[k], job="") for k in dev + others]
+            legacy = [dict(id="ungrouped", label="未分组岗位", lead="", roles=roles)] if roles else []
+        info["skillTeams"] = legacy
+    overrides(root, info.get("skillTeams", info["teams"]), info, reserved)
+    return dev, agents, info
+
+
+def card_map(info):
+    return {r["id"]: r["cards"] for team in info.get("skillTeams", info["teams"]) for r in team["roles"]}
+
+
 def cards_by_role(folder):
-    """Use the first matching installed card definition, including multi-card roles."""
-    require(folder.resolve() == folder and folder.is_dir(), "无法读取项目岗位卡。")
-    cards = {p.stem for p in folder.glob("*.md") if p.resolve() == p and p.is_file()
-             and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", p.stem)}
-    directory = folder.parent / "tools/team_roles.py"
-    teams = team_directory(directory, cards)
-    if not teams:
-        teams = team_directory(Path(__file__).with_name("team_roles.py"), cards)
-    if not teams:
-        return {card: [card] for card in cards}
-    return {r["id"]: r["cards"] for team in teams for r in team["roles"]}
+    _, _, info = catalog(folder, project(folder.parents[2]))
+    return card_map(info)
 
 
 def assignments(folder, common, unattended=False):

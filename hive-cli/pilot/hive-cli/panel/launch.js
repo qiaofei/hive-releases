@@ -1,5 +1,5 @@
-// Only match an explicit Hive entry at the beginning. Keep the user's words and Hive's
-// own routing intact. A selection here changes only the launch model.
+// Only match an explicit Hive entry at the beginning. Keep the user's words and Hive's own
+// routing intact, unless the person picks who takes it: that name then goes in front of the words.
 window.hiveLaunch = ({ state, el, select, button, named, sessionFields }) => {
   const commands = [
     // Specific queries and follow-ups take precedence over 开发, 验收 and role names.
@@ -15,16 +15,17 @@ window.hiveLaunch = ({ state, el, select, button, named, sessionFields }) => {
     ['setup', /^配环境/],
     ['pm', /^(?:产品经理|开发(?!环境|版)|做需求|修一下|修\s*bug|验收没过接着修|(?:bug|发现|#)\s*\d+|NO\.\d+)/i],
     ['tester', /^(?:测试负责人|复测|测一下|看界面|深度测试|回归|全量回归|准备测试环境|维护测试用例|整理用例|盘点测试覆盖|用例够不够|只测|验收|性能测试|(?:性能或)?压力测试|安全测试)/],
-    ['manager', /^(?:探索|排版本|收版本|这版收了|需求发布|调研|理需求|分需求|(?:需求|发布|收口)(?=\s|$)|DY-\d+|S\d+(?![\w-]))/i]
+    ['manager', /^(?:探索|排版本|收版本|这版收了|需求发布|理需求|分需求|(?:调研|需求|发布|收口)(?=\s|$)|DY-\d+|S\d+(?![\w-]))/i]
   ]
   function entry(text) {
     const words = text.trimStart().replace(/^[/$]hive\s+/i, '')
-    return commands.find(([, pattern]) => pattern.test(words))?.[0]
+    const id = words.match(/^岗位\s+([a-z][a-z0-9-]*)(?=[，,\s]|$)/)?.[1]
+    return id || commands.find(([, pattern]) => pattern.test(words))?.[0]
   }
 
   return (form, action, preset) => {
     const { config, sessionCards } = state.board
-    const available = (config?.items || []).filter(item => item.kind === 'session' && !item.delegated && item.now)
+    const available = (config?.items || []).filter(item => item.kind === 'session' && !item.delegated && !item.readonly)
     const roles = (config?.cards?.teams || []).flatMap(team => team.roles)
     const title = item => {
       const role = roles.find(r => r.cards.includes(item.key))
@@ -33,14 +34,14 @@ window.hiveLaunch = ({ state, el, select, button, named, sessionFields }) => {
     const words = action === 'chat' && !preset && form.querySelector('textarea[name=text]')
     const container = el('div', 'form')
     let session, chosen = ''
-    const taskCard = () => preset || (words ? entry(words.value) : sessionCards?.[action])
+    const taskCard = () => preset || chosen || (words ? entry(words.value) : sessionCards?.[action])
     const find = () => {
-      const key = chosen || taskCard()
+      const key = taskCard()
       return available.find(item => item.cards.includes(key))
     }
     const preview = () => {
       const item = find()
-      session = { ...(item?.now || state.session), pinned: !!item }
+      session = { ...(item?.now || state.session), pinned: !!item?.now }
       if (item && action === 'chat') session.card = item.key
       const swap = button('更换', 'link', () => {
         session.once = true
@@ -56,21 +57,27 @@ window.hiveLaunch = ({ state, el, select, button, named, sessionFields }) => {
           button('恢复', 'link', preview)))
       })
       const line = el('div', 'flex', el('span', 'fill', '用 ' + named(session)), swap)
-      const note = item && !chosen && el('p', 'hint', title(item) + ' 的模型设置')
+      const note = item?.now && !chosen && el('p', 'hint', title(item) + ' 的模型设置')
       container.replaceChildren(...[note, line].filter(Boolean))
     }
     if (words && available.length) {
-      const menu = select('role-model', [['', '按 Hive 指令匹配'], ...available.map(item => [item.key, title(item)])],
+      const menu = select('role-model', [['', '让 Hive 看着分'], ...available.map(item => [item.key, title(item)])],
         '', value => { chosen = value; preview() })
-      menu.setAttribute('aria-label', '岗位模型')
-      form.append(el('label', '', '岗位模型', menu))
+      menu.setAttribute('aria-label', '交给谁')
+      form.append(el('label', '', '交给谁', menu))
       words.addEventListener('input', () => {
         if (!chosen && !session.once && find()?.key !== session.card) preview()
       })
     }
     preview()
     form.append(container)
-    // A borrowed model stays put while typing. Delegation follows the final command.
-    return () => action === 'chat' ? { ...session, taskCard: taskCard() || '' } : session
+    return body => {
+      if (chosen) {
+        const picked = available.find(i => i.key === chosen)
+        const name = picked.project ? '岗位 ' + chosen : chosen === 'setup' ? '配环境' : picked.entry || picked.label
+        body.text = name + '，' + body.text
+      }
+      return action === 'chat' ? { ...session, taskCard: taskCard() || '' } : session
+    }
   }
 }

@@ -1,0 +1,77 @@
+/* The library and the role controls share the same data, not the model editor's save action. */
+.skill-library, .skill-groups { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr) }
+.skill-library { container-type: inline-size }
+.skill-library .skill-actions { gap: 7px }
+.skill-library .skill-actions h2 { flex: 1 1 52px }
+.skill-error, .skill-notices { font-size: 12px }
+.skill-error:empty, .skill-notices:empty { display: none }
+.skill-doc > summary { gap: 7px }
+.skill-doc strong, .role-skills strong, .skill-choice strong { font-weight: 550 }
+.skill-doc .skill-description { display: block; margin: 2px 0 0; font-size: 12px; line-height: 17px }
+.skill-doc:not([open]) .skill-description {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.skill-doc[open] strong { color: var(--blue) }
+.skill-doc .pref-note { margin-bottom: 6px }
+.skill-doc .skill-error { margin: 0 12px 8px }
+.skill-doc .counter { flex: none }
+.skill-doc .skill-delete { margin-left: auto; color: var(--red) }
+button.primary.skill-delete { background: #b83232 }
+.skill-sheet pre {
+  white-space: pre-wrap; overflow-wrap: anywhere; margin: 0;
+  font: 12px/1.6 ui-monospace, monospace; user-select: text;
+}
+.skill-sheet .setting-list, .skill-sheet pre { max-height: 58vh; overflow-y: auto }
+.skill-sheet .setting-list { background: transparent }
+.skill-choice { padding: 10px 12px; font-size: 12px }
+.skill-choice + .skill-choice { border-top: 1px solid var(--line) }
+.skill-choice p { margin-block: 3px 6px }
+.skill-choice select { width: auto; padding: 3px 5px }
+.skill-choice .secondary { flex: none; color: var(--blue) }
+.skill-count { color: var(--blue); font-weight: 500; margin-top: 2px }
+.pref-fold > summary .pref-label .skill-count { margin-left: 0 }
+.role-skills { display: grid; gap: 3px; font-size: 12px; min-width: 0 }
+.role-skills small { flex: none }
+.role-skills button { padding-block: 1px; min-height: 22px }
+.pref-fold > .role-skills { margin: 7px 12px 12px }
+.pref > .role-skills { padding: 6px 0 2px; border-top: 1px solid var(--line) }
+.pref > .pref-toggle[aria-expanded=false] ~ .role-skills { display: none }
+.pref:has(> .role-skills) > .pref-edit { order: 1; border-top: 1px solid var(--line) }
+.role-names li:has(.role-skills) { grid-column: 1 / -1 }
+@container (max-width: 222px) {
+  .settings-panes { display: grid; grid-template-columns: 1fr 1fr }
+}
+
+.skill-categories {
+  display: grid; grid-template-columns: 1fr 1fr 1fr 1.35fr;
+  border-bottom: 1px solid var(--line);
+}
+.skill-categories button { gap: 4px; padding: 3px 0 7px; white-space: nowrap; color: var(--muted); border-radius: 0 }
+.skill-categories button[aria-pressed=true] { font-weight: 600; box-shadow: inset 0 -2px var(--blue); color: var(--blue) }
+.skill-categories small { color: inherit; font-size: 11px; font-variant-numeric: tabular-nums }
+.skill-bulk { font-size: 12px; color: var(--muted) }
+.skill-bulk button { flex: none }
+.skill-doc .skill-recommendation { display: block; margin: 2px 0 0 }
+.skill-doc .skill-recommendation, .skill-advice { color: var(--blue) }
+.skill-doc:not([open]) .skill-recommendation { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.skill-doc .skill-source { margin: 0 12px 6px }
+.skill-source { color: var(--muted); font-size: 12px; user-select: text }
+.skill-source span { white-space: nowrap }
+.skill-doc .secondary { background: var(--card); color: var(--blue) }
+.skill-preview { gap: 9px }
+.skill-preview pre { max-height: 34vh; background: var(--fill); padding: 10px; border-radius: 6px }
+.skill-preview:has(.skill-roles[open]) pre { max-height: 17vh }
+.skill-preview .finish { position: sticky; bottom: -14px; padding-block: 6px 10px; margin-bottom: -8px; background: var(--card) }
+.skill-roles { border: 1px solid var(--line); border-radius: 8px }
+.skill-roles summary { padding: 7px 10px; font-size: 12px }
+.skill-roles .link { margin-inline: 7px }
+.skill-checks { max-height: 25vh; overflow-y: auto; padding: 3px 10px 6px }
+.skill-checks label { font-size: 12px; min-height: 25px; cursor: pointer }
+.skill-checks input { width: auto; margin: 0; accent-color: var(--blue) }
+@container (max-width: 265px) {
+  .skill-categories button { font-size: 11px; gap: 3px }
+  .skill-categories small { font-size: 10px }
+}
+@container (max-width: 218px) {
+  .skill-categories { grid-template-columns: 1fr 1fr }
+}

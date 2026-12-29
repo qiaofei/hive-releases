@@ -1,0 +1,28 @@
+.environment-alert:empty { display: none }
+.environment-alert {
+  display: flex; align-items: center; gap: 8px; padding: 6px 9px;
+  font-size: 12px; line-height: 17px; color: var(--orange);
+  background: color-mix(in srgb, var(--orange) 7%, var(--paper));
+  border-radius: 8px;
+}
+.environment-alert button { white-space: nowrap }
+.environment .env-toggle {
+  width: 100%; text-align: left; border-radius: 10px; background: var(--fill);
+  border: 1px solid var(--line); color: var(--ink); font-size: 13px;
+}
+.env-toggle[aria-expanded="true"] { background: var(--card); border-color: var(--edge) }
+.env-detail { min-width: 0 }
+.env-detail .tools { flex-wrap: wrap; justify-content: flex-start }
+.env-check { display: grid; gap: 3px; padding: 10px 12px; font-size: 12px; line-height: 18px }
+.env-check + .env-check { border-top: 1px solid var(--line) }
+.env-check strong { font-weight: 600; font-size: 13px }
+.env-check .hint { padding-inline: 0 }
+.env-badge { font-weight: 500; color: var(--muted) }
+.env-check.ok .env-badge { color: var(--green) }
+.env-check.blocked .env-badge, .env-check.limited .env-badge { color: var(--orange) }
+.env-versions .setting-row { flex-wrap: wrap; gap: 4px }
+.env-versions .setting-row strong { text-align: right; overflow-wrap: anywhere }
+.env-versions .tools:empty { display: none }
+.env-versions > .setting-list { margin-top: 4px }
+.env-detail .identity summary, .environment summary { cursor: pointer }
+.env-transfer .tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start }

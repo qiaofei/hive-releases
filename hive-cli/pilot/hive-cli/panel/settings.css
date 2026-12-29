@@ -1,0 +1,56 @@
+/* Keep one column and the same row alignment even in a narrow Orca sidebar. */
+.settings-page, .settings-page .prefs, .add-results {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px;
+}
+.settings-page { padding-block: 7px 14px }
+.settings-page section.form { gap: 7px; grid-template-columns: minmax(0, 1fr) }
+.settings-page h2 { padding-inline: 2px }
+.settings-page h2 small { margin-left: 7px }
+.settings-page .hint { font-size: 12px; line-height: 17px; padding-inline: 2px }
+.setting-list { background: var(--fill); border: 1px solid var(--line); border-radius: 10px; overflow: clip }
+.setting-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; min-height: 38px }
+.setting-list > :is(.setting-row, .development) + :is(.setting-row, .development) { border-top: 1px solid var(--line) }
+.setting-row strong { font-weight: 600 }
+.setting-row > svg { color: var(--muted) }
+.setting-row .path { max-width: 72%; text-align: right }
+.setting-row select, .pref-field select {
+  width: auto; max-width: 68%; padding: 3px 5px; background: var(--card); border-color: var(--line);
+  box-shadow: 0 1px 2px #0001; border-radius: 6px; text-overflow: ellipsis;
+}
+.identity summary { color: var(--muted); font-size: 12px; padding: 3px }
+.identity[open] summary { margin-bottom: 7px }
+.finish { justify-content: flex-end }
+#top { container-type: inline-size }
+.project .branch { flex: none; max-width: 31%; font-size: 12px }
+@container (max-width: 345px) {
+  .project { gap: 5px }
+  .project .counter { display: none }
+  .project strong { font-size: 14px }
+}
+@container (max-width: 295px) {
+  .project > svg:first-child { display: none }
+  .project .branch { font-size: 11px }
+}
+.project-menu {
+  position: fixed; inset: auto; z-index: 2; margin: 0; padding: 5px; width: min(315px, 100vw - 28px);
+  max-height: calc(100vh - 55px); overflow-y: auto; border-radius: 11px; border: 1px solid var(--edge);
+  background: var(--card); color: var(--ink); box-shadow: 0 6px 23px #0002;
+}
+.project-item { width: 100%; justify-content: flex-start; text-align: left; padding: 6px; gap: 8px; font-size: 13px }
+.project-item small { max-width: 40%; font-size: 12px }
+.project-item .tick { flex: none; width: 16px; color: var(--blue) }
+.project-item[aria-checked=true] .fill { font-weight: 600 }
+.project-item:focus-visible { background: var(--track); outline: 0 }
+.project-item[role=menuitem] { color: var(--blue) }
+.project-item + .add-project { margin-top: 7px; position: relative }
+.project-item + .add-project::before { content: ''; position: absolute; inset: -4px 5px auto; border-top: 1px solid var(--line) }
+.add-results { gap: 12px }
+.project-card .hint { font-size: 11px; padding: 0 }
+.project-card .secondary { flex: none; background: var(--card); color: var(--blue) }
+.project-card .link { padding-block: 0; min-height: 21px }
+.project-card .remove-project { color: var(--red) }
+.project-card .warn { display: block; margin-top: 5px }
+@media (max-width: 320px) {
+  .setting-row { gap: 6px; padding-inline: 9px }
+  .project .branch { max-width: 26% }
+}

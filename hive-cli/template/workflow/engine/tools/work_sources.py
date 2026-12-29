@@ -1,0 +1,367 @@
+"""Read-only views of native Hive records. Do not create lock files, call Lark or launch work."""
+import argparse
+from datetime import datetime, timezone
+import fcntl
+import json
+import re
+import time
+
+import task_docs
+import work_process
+import work_records as records
+from wf_files import section
+
+STALE = 60 * 60
+RECENT = 7 * 24 * 60 * 60
+PHASES = {
+    "planned": ("未启动", "核对前置和原授权后，按计划开工"),
+    "starting": ("准备启动", "等监督进程接手"), "setup": ("准备环境", "等待环境就绪"),
+    "running": ("执行中", "查进度和原会话，无需重复派工"),
+    "gating": ("交付检查中", "核完检查结果再交付"), "queued": ("等待交付检查", "前一项结束后继续"),
+    "slot": ("排队中", "等空闲名额"), "after": ("等前置", "前置交出后由引擎接续"),
+    "quota": ("等额度", "到时由引擎再试，勿重复启动"),
+    "need_human": ("等本人决定", "核对报告中的待决项，再由本人决定"),
+    "stopped": ("已暂停", "先查暂停原因和在途工作，保持暂停"),
+    "stuck": ("卡住了", "先核对失败原件和在途工作"),
+    "merged": ("已交出", "对照原件核实合入、装入和验收，不能据此签收"),
+}
+TYPES = {"dev": "开发", "job": "委托", "team": "跨队", "night": "值班", "qa": "增量质检",
+         "test": "测试", "pr": "审批"}
+
+
+def stamp(value):
+    if isinstance(value, str):
+        date = datetime.fromisoformat(value)
+        if date.tzinfo is None:
+            raise ValueError("时间缺时区")
+    else:
+        date = datetime.fromtimestamp(value, timezone.utc)
+    return date.astimezone().isoformat(timespec="seconds")
+
+
+def clean(value, size=320):
+    plain = " ".join(str(value).split())
+    return plain if len(plain) <= size else plain[:size - 1] + "…"
+
+
+def row(kind, key, title, owner, status, summary, next_step, at, *, attention=False, closed=False, details=(), **fields):
+    return dict(id=kind + ":" + key, kind=TYPES[kind], title=clean(title, 160), owner=clean(owner, 64),
+                status=clean(status, 72), summary=clean(summary), next=clean(next_step), updated=stamp(at),
+                attention=attention, closed=closed, details=[clean(s, 1500) for s in details if s], **fields)
+
+
+def job(data):
+    events, receipt = data["events"], data["receipt"]
+    current = events[-1]
+    phase = current["phase"]
+    status, tip = records.PHASES[phase], current["next"]
+    past = time.time() - datetime.fromisoformat(current["at"]).timestamp()
+    attention = phase in ("decision", "blocked", "uncertain")
+    if phase == "dispatch":
+        if receipt.get("status") == "sent":
+            status = "会话已开，等接手"
+            tip = "查原会话是否已接手，勿重复交办"
+            attention = past >= 600
+            if attention:
+                status = "接手待核"
+        else:
+            attention = True
+            tip = "核实会话和在途工作。结果不明，勿重复交办"
+    if phase == "doing" and past >= STALE:
+        status, attention = "一小时无新进展", True
+        tip = "先查原执行者，勿按超时重派。" + tip
+    if phase == "uncertain":
+        tip = "先查原件和回执，勿重复操作。" + tip
+    details = [f"发起工作区 · {data['home']} · {data['branch']}", f"当前修订 · {current['rev']}"]
+    if data.get("source"):
+        details.append("来源 · " + data["source"] + (" · 当时版本 " + data["version"] if data.get("version") else ""))
+    if receipt:
+        result = {"sent": "启动已回执", "unknown": "启动未能确认", "refused": "确认未启动"}
+        details.append(result[receipt["status"]] + " · " + stamp(receipt["at"]))
+    session = data.get("session", {})
+    where = {k: receipt[k] for k in ("chat", "terminal") if receipt.get(k)}
+    if session.get("chat") or session.get("terminal"):  # Later than the launch receipt.
+        where = {k: session[k] for k in ("chat", "terminal") if session.get(k)}
+    for field, label in (("chat", "会话"), ("terminal", "终端"), ("operation", "启动操作")):
+        if receipt.get(field):
+            details.append(f"{label} · {receipt[field]}")
+    for field, label in (("chat", "最近会话"), ("terminal", "续开的终端")):
+        if session.get(field) and session[field] != receipt.get(field):
+            details.append(f"{label} · {session[field]}")
+    for event in reversed(events):
+        parts = [stamp(event["at"]), event["rev"], event["owner"], records.PHASES[event["phase"]], event["summary"]]
+        parts.extend(label + event[k] for k, label in (("why", "原因 · "), ("evidence", "依据 · "), ("next", "接着 · "))
+                     if event.get(k))
+        details.append(" · ".join(parts))
+    return row("job", data["key"], data["goal"], current["owner"], status, current["summary"], tip, current["at"],
+               attention=attention, closed=phase in records.CLOSED, details=details, rev=current["rev"],
+               chat=where.get("chat", ""), terminal=where.get("terminal", ""), home=data["home"],
+               agent=session.get("agent", ""), resume=session.get("resume", ""), reopened=bool(session.get("terminal")),
+               reach=bool(where or session.get("resume")), stamp=records.receipt_stamp(data), phase=phase, version=data["version"])
+
+
+def development(wf, name, st, queued, modified):
+    if not records.NAME.fullmatch(name) or not isinstance(st, dict) or not st and not queued:
+        raise ValueError("无效任务记录")
+    phase = st["phase"] if st else "planned"
+    state, tip = PHASES[phase]
+    folder = wf.SHARED / name / "work"
+    progress = records.regular(folder / "progress.md")
+    report = records.regular(folder / "report.md")
+    lines = [s.lstrip("-* ") for s in section(records.read(progress), "做到哪").splitlines() if s.strip()] if progress.exists() else []
+    questions = section(records.read(report), "要你定什么") if report.exists() else ""
+    target, prior, source = queued or ("", None, "")
+    into, prior = st.get("into", target), st.get("after", prior)
+    home = st.get("home") or (str(wf.MAIN) if st else "")
+    latest = lines[-1] if lines else ""
+    attention = phase in ("need_human", "stuck")
+    at = progress.stat().st_mtime if lines else st.get("t0") or modified
+    if phase not in ("running", "gating"):
+        at = modified
+    summary = latest or "尚无进度节点"
+    if phase == "merged":
+        summary = st.get("said") or summary
+    if phase in ("stuck", "stopped", "need_human"):
+        summary = questions or (st.get("said") or summary).splitlines()[0]
+    if phase == "after":
+        summary = f"等待 {prior or '前置任务'} 交出"
+    if phase == "quota" and st.get("wait_until"):
+        summary = "预计 " + stamp(st["wait_until"]) + " 再试"
+    if phase == "planned":
+        summary = (f"起于 {source} " if source else "") + f"并回 {into or '待定'}" + (f" · 在 {prior} 之后" if prior else "")
+    if st and phase not in wf.ENDED:
+        live = work_process.supervisor(name, dict(st, home=home))
+        if live is not True:
+            attention = True
+            state = "监督进程已断" if live is False else "进程身份待核"
+            tip = "先核对遗留进程、提交和交付回执，勿重复执行" if live is False else work_process.UNKNOWN
+        elif phase in ("running", "gating") and at and time.time() - at >= STALE:
+            state, attention = "一小时无新进展", True
+            tip = "监督进程仍在，先核对原会话和检查日志"
+    details = [f"发起工作区 · {home}" if home else "", f"目标 · {into}" if into else "",
+               f"前置 · {prior}" if prior else "", f"任务目录 · {folder.parent}"]
+    for field, label in (("branch", "任务分支"), ("base", "起点"), ("pushed", "已推提交"), ("pr", "PR"), ("night_pr", "值班 PR")):
+        if st.get(field):
+            details.append(f"{label} · {st[field]}")
+    if st.get("said") and st["said"] != summary:
+        details.append("任务回报 · " + st["said"])
+    if questions:
+        details.append("报告待决 · " + questions)
+    if report.exists():
+        details.append("报告 · " + str(report))
+    if st.get("night"):
+        details.append("值班任务须先查 wf night status，核当班权限和在途执行者。")
+    elif st and (state == "监督进程已断" or phase in ("stopped", "stuck", "need_human")):
+        details.append(f"仅经授权、确认原执行者已停且核对签字后，在发起工作区用 wf start {name} 续这一条。")
+    if lines:
+        details.append("进度 · " + str(progress))
+        details.extend(reversed(lines[-32:]))
+    return row("dev", name, name, "开发团队", state, summary, tip, at, attention=attention,
+               closed=phase == "merged", details=details, phase=phase)
+
+
+def handoff_row(request, key, item):
+    import handoff
+    handoff.check_history(key, item)
+    handoff.check_round(item)
+    phase, reply = item["phase"], item.get("reply") or {}
+    status = handoff.PHASES[phase]
+    tip = handoff.NEXT[phase]
+    attention = phase in ("failed", "missing", "charging")
+    if phase in ("taken", "offered") and item.get("until") and datetime.fromisoformat(item["until"]).timestamp() <= time.time():
+        status, attention, tip = "委托已到期", True, "只查原进度，重新核权"
+    if phase == "verified":
+        # Report a historical reply only. Checking its applicability requires the original team command.
+        status = "已交回，适用性待核"
+        tip = "查当前版本和原回执，不据此放行"
+    if phase in ("withdrawn", "taken"):
+        tip += "。核对在途执行者"
+    details = [f"第 {item['round']} 轮 · {request}/{key}", "范围 · " + item["scope"],
+               "停止条件 · " + item["stop"], f"核原件 · wf team status {request}"]
+    if item["task"]:
+        details.append("开发任务 · " + item["task"] + " · " + item["version"]["head"])
+    if reply:
+        details.append("依据 · " + reply["evidence"])
+    return row("team", f"{request}/{key}", item["goal"], item.get("by") or handoff.TEAMS[item["to"]],
+               status, reply.get("result") or f"第 {item['round']} 轮 · {request}/{key}", tip,
+               item.get("ended") or item.get("taken") or item["created"], details=details,
+               attention=attention, closed=phase in ("verified", "withdrawn"))
+
+
+def shift_row(wf, data, at):
+    shift = records.label(data["shift"])
+    details = ["核原件 · wf night status --brief"]
+    pending, uncertain = data.get("pending", {}), data.get("uncertain", {})
+    for key, item in pending.items():
+        details.append(f"{key} · 待本人决定 · {item['question']}")
+    details.extend(f"{key} · 代接结果不明，不重复写表" for key in uncertain)
+    details.extend(f"{key} · 本人已接回，核在途工作" for key in data.get("taken", {}))
+    active_jobs = 0
+    for key, ticket in data.get("assistance", {}).items():
+        if data.get("queue", {}).get(key, {}).get("record") != ticket["record"]:
+            continue
+        result = "已交回，核实原件" if ticket.get("result") else "查在办委托，勿重派"
+        active_jobs += int(not ticket.get("result") and key not in data.get("taken", {}))
+        details.append(f"{key} · 助理 · {result}")
+    on = wf.night().active(data)
+    alert = bool(pending or uncertain or data.get("failed") or not on and (not data.get("ended") or active_jobs))
+    status = "值班期内" if on else "已交班" if data.get("ended") else "值班已断或到期"
+    if data.get("failed"):
+        status = "最近查表失败"
+    details.append("上次成功查表 · " + (stamp(data["last_ok"]) if data.get("last_ok") else "未知"))
+    return row("night", shift, "值班交接", "值守员", status,
+               f"待答 {len(pending)} · 结果待核 {len(uncertain)} · 助理在办 {active_jobs}",
+               "核对原班次、会话和在途结果。有效期内仍需确认会话在线", at,
+               attention=alert, closed=not on and not alert, details=details)
+
+
+def inspection(directory):
+    lock = records.regular(directory / "run.lock")
+    busy = False
+    if lock.exists():
+        with lock.open("rb") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                busy = True
+            # Migration takes this lock even in projects that have never run QA.
+            if not busy and lock.stat().st_size == 0 and paths(directory) == [lock]:
+                return
+    runs = [p for p in paths(directory / "runs") if "-check" not in p.name and p.is_dir()]
+    # The native names only contain month and day. A December run can precede a January run.
+    last = max(map(task_docs.regular_path, runs), key=lambda p: p.stat().st_mtime, default=None)
+    health = records.regular(directory / "health.json")
+    issues = [key for key, value in json.loads(records.read(health)).items() if value] if health.exists() else []
+    details = ["核原件 · python3 workflow/engine/tools/qa-inc.py status"]
+    for folder in runs:
+        if (folder / "cleanup.failed").exists():
+            issues.append(f"{folder.name} 清理失败")
+        if (folder / "pool-pending.json").exists():
+            issues.append(f"{folder.name} 待核对写入")
+    if last and not busy and not (last / "closed").exists():
+        issues.append("最近一轮未见收尾记录")
+    if issues:
+        details.append("待核项目 · " + "、".join(issues))
+    report = last and records.regular(last / "report.md")
+    if last:
+        details.append("最近轮目录 · " + str(last))
+    has_report = bool(report and report.exists())
+    status = "轮次锁占用中" if busy else "有异常" if issues else "已有报告" if has_report else "轮次待核"
+    return row("qa", "latest", "增量质检", "测试团队", status, "最近轮次 · " + (last.name if last else "未发现"),
+               "核对定时任务、游标和分项报告，勿重复开测", (report if has_report else last or directory).stat().st_mtime,
+               attention=bool(issues or not busy and not has_report), details=details)
+
+
+def test_round(path):
+    data = json.loads(records.read(path))
+    if (type(data.get("schema")) is not int or data["schema"] != 1 or data["id"] != path.stem
+            or not re.fullmatch(r"T\d{8}-[0-9a-f]{12}", data["id"])):
+        raise ValueError("轮次索引异常")
+    if (data["phase"] not in ("已收尾", "执行中") or type(data["issues"]) is not bool
+            or type(data.get("sync_pending", False)) is not bool
+            or not isinstance(data["counts"], str) or not data["at"] or not data["folder"]):
+        raise ValueError("轮次索引异常")
+    closed = data["phase"] == "已收尾"
+    phase = "回写待核实" if data.get("sync_pending") else data["phase"]
+    title = " · ".join(filter(None, (data.get("kind"), data.get("refs"), data["id"])))
+    tip = "按原目录和构建核对报告与回执，收尾不代表验收通过" if closed else "查原轮未测项，核对版本后在同一轮接续"
+    if data.get("sync_pending"):
+        tip = "先查原表、原轮报告和回执。结果不明，勿重复写表"
+    return row("test", data["id"], title, "测试负责人", phase, data["counts"], tip,
+               data["at"], closed=closed, attention=bool(data["issues"] or data.get("sync_pending")),
+               details=["上次登记目录 · " + data["folder"], "用 test_runs.py show 和 pending 查原件，不凭索引签收。"])
+
+
+def approval(path):
+    rows = json.loads(records.read(path, 8_000_000))
+    if not isinstance(rows, list):
+        raise ValueError("审批历史异常")
+    if not rows or not rows[-1].get("sending"):
+        return
+    current = rows[-1]
+    number = current["item"]["number"]
+    if str(number) != path.stem or not path.stem.isdecimal():
+        raise ValueError("审批编号不符")
+    if not current["sending"]["at"]:
+        raise ValueError("审批时间缺失")
+    return row("pr", f"{path.parent.name}/{path.stem}", f"PR #{number}", "审批人", "提交结果待核",
+               "未收到审批回执", "先核对原仓、账号与提交，然后查回执，勿重复审批", current["sending"]["at"],
+               attention=True, details=["原提交 · " + current["item"]["head"], f"核对后用 approver.py reconcile {number}"])
+
+
+def paths(directory):
+    folder = task_docs.regular_path(directory)
+    return sorted(folder.iterdir()) if folder.exists() else []
+
+
+def collect(wf):
+    rows, warnings = [], []
+    def add(label, fn, *args):
+        try:
+            if result := fn(*args):
+                rows.append(result)
+        except (*records.ERRORS, argparse.ArgumentTypeError, IndexError):
+            warnings.append(f"{clean(label, 96)} · 原件异常或版本不支持，请先核实，勿重复执行。")
+
+    def jobs():
+        for path in paths(wf.STATE / ".work"):
+            if path.suffix == ".json":
+                add(path.stem, lambda: job(records.load(wf.STATE, path.stem)))
+
+    def queue():
+        path = records.regular(wf.SHARED / "queue.md")
+        if path.exists():
+            for line in records.read(path).splitlines():
+                if match := task_docs.ROW.fullmatch(line):
+                    if match[1] in scheduled:
+                        warnings.append(f"任务 {clean(match[1])} 在队列中重复，请核对。")
+                    scheduled[match[1]] = task_docs.queue_item(match)
+            for name in scheduled:
+                if not (wf.STATE / name / "state.json").exists():
+                    add(name, development, wf, name, {}, scheduled[name], path.stat().st_mtime)
+
+    def tasks():
+        for directory in paths(wf.STATE):
+            path = directory / "state.json"
+            if path.exists() or path.is_symlink():
+                add(directory.name, lambda: development(wf, directory.name, json.loads(records.read(path)),
+                                                        scheduled.get(directory.name), path.stat().st_mtime))
+
+    def teams():
+        for path in paths(wf.SHARED / ".handoffs"):
+            if path.suffix == ".json":
+                add(path.stem, items, path)
+
+    def items(path):
+        import handoff
+        records.regular(path)
+        for key, item in handoff.read_items(wf, path.stem).items():
+            add(f"{path.stem}/{key}", handoff_row, path.stem, key, item)
+
+    def others():
+        for path in paths(wf.STATE / ".work-tests"):
+            if path.suffix == ".json":
+                add(path.stem, test_round, path)
+
+    def approvals():
+        for directory in paths(wf.STATE / ".approver"):
+            if directory.is_dir():
+                for path in paths(directory):
+                    if path.suffix == ".json":
+                        add(f"审批 {path.stem}", approval, path)
+
+    scheduled = {}
+    add("开发队列", queue)
+    add("开发任务", tasks)
+    add("本机委托", jobs)
+    add("跨队交接", teams)
+    shift = wf.STATE / ".nightwatch" / "shift.json"
+    if shift.exists():
+        add("值班", lambda: shift_row(wf, json.loads(records.read(shift, 16_000_000)), shift.stat().st_mtime))
+    qa = wf.STATE / "qa-inc"
+    if qa.is_dir():
+        add("增量质检", lambda: inspection(qa))
+    add("测试轮次", others)
+    add("审批", approvals)
+    rows.sort(key=lambda r: (not r["attention"], r["closed"], -datetime.fromisoformat(r["updated"]).timestamp(), r["id"]))
+    return rows, warnings

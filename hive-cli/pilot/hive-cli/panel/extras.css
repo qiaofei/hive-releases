@@ -1,0 +1,30 @@
+/* Preserve unsaved fields and open disclosures when switching panes. */
+.settings-page[data-current]:not([data-current="general"]) > :not(.prefs),
+.settings-page[data-current]:not([data-current="general"]) > .prefs > section:not([data-pane]),
+.settings-page:not([data-current="skills"]) [data-pane="skills"],
+.settings-page:not([data-current="models"]) [data-pane="models"],
+.settings-page:not([data-current="tools"]) [data-pane="tools"] { display: none }
+.settings-page .prefs { display: contents }
+.settings-panes button { flex: 1 1 auto }
+.setting-list button.manage-projects {
+  padding: 8px 12px; border-radius: 0; justify-content: space-between; width: 100%; font-size: inherit;
+}
+.manage-projects::after {
+  content: ''; width: 6px; height: 6px; transform: rotate(45deg); border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0; margin-right: 3px;
+}
+.extra-pane { display: grid; gap: 20px; min-width: 0 }
+.extra-pane .pref-fold:first-child { border-top: none }
+.extra-pane .pref-fold > .hint { margin: 0 10px 9px }
+.extra-pane .pref-value { max-width: 57% }
+.extra-pane .pref-toggle { width: 100%; text-align: left }
+.extra-pane .pref-toggle .fill { text-align: left }
+.extra-pane .pref-toggle::after { margin-left: 0 }
+.extra-pane .pref-toggle[aria-expanded=true] { color: var(--blue) }
+.extra-pane .extra-input { background: var(--card) }
+.extra-pane .extra-input[type=number] { width: 112px; text-align: right }
+.extra-pane .extra-options { max-height: 180px; overflow: auto; padding: 3px }
+.extra-pane .extra-options label { min-height: 26px }
+.extra-options input { width: auto; accent-color: var(--blue) }
+.extra-pane .finish { flex-wrap: wrap }
+.extra-pane .finish .link { margin-right: auto }

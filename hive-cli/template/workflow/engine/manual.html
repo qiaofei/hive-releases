@@ -1,0 +1,1890 @@
+<!doctype html>
+<!-- 前两节 .brief 分别按 A4 一页排版。概览只讲作用、分工和质量保障。
+修改时核对手机、目录、旧锚点、检索、打印及仓内与安装版 README。
+岗位按 wf team roles --json 核，详见 team.md 与 cards/。
+跨队、开发起点、签收和值班见 tools/team-handoff.md、wf_baseline.py、pm-delivery.md 和 tools/nightwatch.md。
+· 上手、探索、开发：skills/hive/SKILL.md · cards/{manager,pm,product-review}.md · 模板仓 template/skills/product-review/
+· 开发内 QA：cards/{planner,qa}.md。测试与验收：cards/{tester,business-analyst,test-preparer,test-runner,quality-reviewer}.md · test-checklist.md · skills/qa-inc/ · tools/README.md
+· 协作、版本、飞书：cards/{manager,pm,nightwatch,documents,optimizer}.md · tools/{needs_schema,needs-lark,records_common}.py
+· 任务与配置：team.md · cards/{planner,setup,reviewer}.md · templates/ · install.sh · config.toml · wf 和 wf_*.py
+· 团队 skill：模板仓 template/skills/README.md 和各 SKILL.md。历史升级步骤留在 MIGRATIONS.md。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hive · AI Team 工作手册</title>
+<style>
+:root {
+  --bg: #f8f9fc; --panel: #ffffff; --ink: #13223a; --text: #35435a; --muted: #566782;
+  --line: #dce3ee; --soft: #edf1f7; --accent: #2856c5; --accent-ink: #204bad; --accent-soft: #eaf0fd;
+  --amber: #935500; --amber-soft: #fff4e0; --red: #b23b24; --red-soft: #fff1eb; --green: #096653; --green-soft: #e1f3ee;
+  --code: #f1f2f5; --shadow: 0 1px 2px rgba(16,24,40,.04);
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121316; --panel: #1b1d21; --ink: #eef0f3; --text: #c9ccd2; --muted: #adb3bf;
+    --line: #2b2e34; --soft: #23262b; --accent: #8b95ff; --accent-ink: #aab2ff; --accent-soft: #252848;
+    --amber: #f0b45a; --amber-soft: #362a17; --red: #f08a84; --red-soft: #3a2120; --green: #6cc89a; --green-soft: #1b3026;
+    --code: #262930; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121316; --panel: #1b1d21; --ink: #eef0f3; --text: #c9ccd2; --muted: #adb3bf;
+  --line: #2b2e34; --soft: #23262b; --accent: #8b95ff; --accent-ink: #aab2ff; --accent-soft: #252848;
+  --amber: #f0b45a; --amber-soft: #362a17; --red: #f08a84; --red-soft: #3a2120; --green: #6cc89a; --green-soft: #1b3026;
+  --code: #262930; --shadow: none;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 24px; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+b, strong { color: var(--ink); font-weight: 600; }
+code {
+  font: 0.86em/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--code); color: var(--ink); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere;
+}
+pre { margin: 10px 0; }
+pre code { display: block; white-space: pre; overflow-x: auto; padding: 12px 14px; border-radius: 8px; }
+/* 版面 */
+.layout { max-width: 1180px; margin: 0 auto; padding: 0 16px; display: grid; grid-template-columns: 1fr; gap: 40px; }
+@media (min-width: 980px) { .layout { grid-template-columns: 210px minmax(0, 1fr); padding: 0 32px; } }
+nav.toc { align-self: start; }
+@media (min-width: 980px) {
+  nav.toc { position: sticky; top: 0; padding: 40px 0 24px; max-height: 100vh; overflow-y: auto; }
+}
+nav.toc .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; color: var(--ink); margin-bottom: 20px; }
+nav.toc .brand i { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: inline-block; position: relative; }
+nav.toc .brand i::after { content: "H"; position: absolute; inset: 0; color: #fff; font: 700 10px/22px ui-monospace, Menlo, monospace; text-align: center; }
+nav.toc a { display: block; color: var(--muted); font-size: 14px; padding: 5px 10px; border-radius: 6px; margin-bottom: 1px; }
+nav.toc a:hover { color: var(--ink); background: var(--soft); text-decoration: none; }
+nav.toc a[aria-current] { color: var(--accent-ink); background: var(--accent-soft); font-weight: 600; }
+nav.toc .grp { font-size: 12px; letter-spacing: .06em; color: var(--muted); margin: 18px 0 6px 10px; }
+main { min-width: 0; padding: 40px 0 96px; }
+/* 区块 */
+section { margin-top: 56px; }
+.sec-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.sec-head .no { flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); font: 700 13px/34px ui-monospace, Menlo, monospace; text-align: center; }
+h2 { font-size: 21px; margin: 0; font-weight: 680; color: var(--ink); line-height: 1.3; }
+.sub { color: var(--muted); margin: 8px 0 20px 46px; }
+@media (max-width: 600px) { .sub { margin-left: 0; } }
+h3 { font-size: 15.5px; margin: 32px 0 12px; font-weight: 650; color: var(--ink); }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 20px; }
+li { margin: 4px 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+/* 卡片 */
+.grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 680px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; box-shadow: var(--shadow); }
+.card h4 { margin: 0 0 6px; font-size: 15px; font-weight: 650; color: var(--ink); }
+.card p, .card ul { margin-bottom: 0; }
+.after { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+/* 走 / 不走 */
+.yesno { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 680px) { .yesno { grid-template-columns: 1fr 1fr; } }
+.yesno .card { padding: 0; overflow: hidden; }
+.yesno .card h4 { margin: 0; padding: 12px 20px; font-size: 14.5px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.yesno .yes h4 { background: var(--accent-soft); color: var(--accent-ink); }
+.yesno .no h4 { background: var(--soft); color: var(--muted); }
+.yesno ul { padding: 12px 20px 14px 38px; }
+/* 表格 */
+.table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 11px 16px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); font-size: 12px; background: var(--soft); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td:first-child { white-space: nowrap; color: var(--ink); font-weight: 500; }
+@media (max-width: 600px) { td:first-child { white-space: normal; min-width: 88px; } }
+td.wrap, th.wrap { white-space: normal; }
+/* 步骤 */
+.steps { counter-reset: n; list-style: none; padding: 20px 22px 4px; margin: 0; }
+.steps > li { counter-increment: n; position: relative; padding: 0 0 18px 42px; margin: 0; }
+.steps > li::before { content: counter(n); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font: 700 12.5px/26px ui-monospace, Menlo, monospace; text-align: center; }
+.steps > li::after { content: ""; position: absolute; left: 12.5px; top: 32px; bottom: 6px; width: 1px; background: var(--line); }
+.steps > li:last-child::after { display: none; }
+.say { margin: 10px 0 2px; display: flex; flex-wrap: wrap; gap: 8px; }
+.say code { background: var(--panel); border: 1px solid var(--line); padding: 4px 10px; border-radius: 8px; }
+.say.big { margin-bottom: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.say.big code { background: var(--soft); border-color: transparent; }
+.note { display: flex; gap: 10px; border-radius: 12px; padding: 12px 16px; margin: 14px 0; font-size: 14px; background: var(--accent-soft); color: var(--text); }
+.note::before { content: "i"; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 12px/20px Georgia, serif; text-align: center; margin-top: 2px; }
+.note.warn { background: var(--amber-soft); }
+.note.warn::before { content: "!"; background: var(--amber); font-family: inherit; }
+.limits { padding: 4px 0; }
+details { border-bottom: 1px solid var(--line); }
+details:last-child { border-bottom: 0; }
+details summary { cursor: pointer; padding: 13px 20px; font-weight: 500; color: var(--ink); list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+details summary::-webkit-details-marker { display: none; }
+details summary::after { content: "+"; color: var(--muted); font-weight: 400; }
+details[open] summary::after { content: "−"; }
+details > div { padding: 0 20px 14px; font-size: 14px; color: var(--text); }
+footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+
+/* 前两节可以分别打印，屏幕和纸面共用一份内容。 */
+.brief { margin-top: 64px; padding-top: 32px; border-top: 2px solid var(--ink); }
+#start { margin-top: 0; padding-top: 0; border: 0; }
+.brief-line { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.brief-line button { font: inherit; font-size: 13px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.brief-line button:hover { color: var(--accent-ink); border-color: currentColor; }
+.eyebrow { display: inline-flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 650; color: var(--accent-ink); }
+.eyebrow::before { content: ""; width: 5px; height: 16px; background: currentColor; border-radius: 1px; }
+.eyebrow span { padding-left: 12px; border-left: 1px solid var(--line); color: var(--muted); font-weight: 450; line-height: 1.2; }
+h1, .brief-line + h2 { font-size: 34px; line-height: 1.32; margin: 18px 0 10px; font-weight: 700; color: var(--ink); letter-spacing: -.025em; text-wrap: balance; }
+.brief-line + h2 { font-size: 29px; }
+.lead { font-size: 16px; margin: 0; line-height: 1.8; text-wrap: balance; }
+.brief h3 { font-size: 18px; line-height: 1.45; margin: 26px 0 12px; }
+.brief-link { color: var(--muted); font-size: 14px; margin: 12px 0 0; }
+.brief-link { display: flex; gap: 6px 20px; flex-wrap: wrap; margin-top: 16px; }
+.folio { display: none; }
+/* 概览和岗位目录共用颜色，岗位同时用文字标出。 */
+.product { --unit: var(--green); }
+.dev { --unit: var(--accent-ink); }
+.test { --unit: var(--amber); }
+.shared { --unit: var(--muted); }
+.mission { margin: 27px 0; }
+.mission h2, .minor, .boundary h2 { font-size: 18px; margin-bottom: 12px; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.trio a {
+  display: flex; flex-direction: column; color: var(--text); font-size: 14px; background: var(--panel);
+  border: 1px solid var(--line); border-top: 3px solid var(--unit); border-radius: 12px; padding: 16px;
+}
+.trio a:hover { text-decoration: none; border-color: var(--unit); }
+.trio span, .unit { color: var(--unit); font-weight: 650; font-size: 16px; }
+.trio strong { margin: 10px 0 4px; font-size: 15px; }
+.trio small { margin-top: auto; padding-top: 11px; border-top: 1px solid var(--line); color: var(--unit); font-size: 13px; font-weight: 550; }
+.shared-line { margin: 10px 0 0; background: var(--soft); padding: 12px 16px; border-radius: 8px; display: flex; gap: 14px; font-size: 14px; }
+.shared-line b, .journey b { flex: none; }
+.journey { list-style: none; padding: 0; margin: 0 0 20px; font-size: 14px; }
+.journey li { display: flex; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); margin: 0; }
+.journey b { color: var(--accent-ink); min-width: 5em; }
+.boundary, .example { background: var(--accent-soft); border-radius: 10px; padding: 16px 20px; font-size: 14px; }
+.boundary h2, .example h4, .brief .example h3 { color: var(--accent-ink); margin: 0 0 5px; font-size: 15px; }
+.boundary p, .example > :last-child { margin: 0; }
+.example { margin: 16px 0; }
+.example + .actions { margin-top: 0; }
+.actions { display: grid; grid-template-columns: 8em 1fr; margin: 22px 0 16px; }
+.actions dt, .actions dd { border-top: 1px solid var(--line); padding: 10px 0; margin: 0; }
+.actions dt { font-weight: 600; }
+.actions dd { font-size: 14px; }
+.actions dd code { font-size: 13px; }
+.actions dd span { display: block; margin-top: 3px; }
+@media screen and (max-width: 679px) {
+  h1, .brief-line + h2 { font-size: 25px; margin-top: 15px; }
+  .lead { font-size: 15px; }
+  .eyebrow { gap: 8px; font-size: 13px; }
+  .eyebrow span { padding-left: 8px; }
+  .brief-line button { font-size: 12px; padding: 4px 7px; }
+  .brief { margin-top: 40px; padding-top: 20px; }
+  .trio { grid-template-columns: 1fr; gap: 10px; }
+  .trio a { display: block; padding: 12px 15px; }
+  .trio strong { display: inline-block; margin: 0 0 0 12px; }
+  .trio p { margin: 6px 0; }
+  .trio small { border: none; padding-top: 0; }
+  .shared-line, .journey li { display: grid; gap: 4px; }
+  .actions { display: block; }
+  .actions dt { padding-bottom: 0; }
+  .actions dd { border: 0; padding-top: 4px; }
+}
+.unit { display: flex; gap: 14px; align-items: center; font-size: 18px; margin-bottom: 5px; }
+.unit small { font-weight: 400; font-size: 13px; color: var(--muted); }
+.roster summary { align-items: baseline; }
+.roster summary b { flex: 0 0 10em; }
+.roster summary span { font-size: 14px; color: var(--text); flex: 1; font-weight: 400; }
+.roster .trace { color: var(--muted); font-size: 13px; margin: 0; }
+.trace a:last-child { margin-left: 10px; display: inline-block; }
+.roster details[open], .guide[open] { background: var(--soft); border-radius: 10px; }
+.guide { margin: 14px 0; }
+.guide > div > :last-child { margin-bottom: 0; }
+.keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.keys div { border-left: 3px solid var(--accent); background: var(--soft); padding: 10px 14px; }
+.keys dt { color: var(--muted); font-size: 13px; }
+.keys dd { margin: 3px 0 0; font-size: 14px; }
+.quote { margin: 12px 0 0; padding: 8px 14px; background: var(--soft); color: var(--ink); border-radius: 8px; font-size: 14px; }
+.note > *, .grid > *, .say > *, .steps > *, details > div { min-width: 0; }
+main, .guide, .roster { overflow-wrap: anywhere; }
+@media screen and (max-width: 679px) {
+  .keys { grid-template-columns: 1fr; }
+  .roster summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 12px 14px; }
+  .roster summary span { grid-column: 1/-1; font-size: 13px; }
+  .roster summary::after { grid-row: 1; grid-column: 2; }
+  .roster details > div, .guide > div { padding: 0 14px 14px; }
+}
+/* 交接示例的标题始终显示需求状态，展开可看操作和证据。 */
+.handoffs { margin-bottom: 14px; }
+.handoffs summary { align-items: baseline; }
+.handoffs summary span { flex: 1; }
+.handoffs summary b { color: var(--accent-ink); font-size: 13px; }
+.handoffs .returned b { color: var(--red); }
+.handoffs .accepted b { color: var(--green); }
+.handoffs details[open] { background: var(--soft); border-radius: 10px; }
+.handoffs p { margin: 0; }
+.handoffs p + p { margin-top: 6px; }
+@media (max-width: 600px) {
+  .handoffs summary { padding: 12px; gap: 6px; }
+  .handoffs summary b { width: 5em; text-align: right; }
+  .handoffs details > div { padding: 0 12px 12px; }
+}
+/* 第一次用 */
+.jump { margin: 0 0 20px; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; }
+.routes { display: grid; gap: 10px 24px; margin-top: 16px; }
+@media (min-width: 680px) { .routes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.routes a { border-top: 1px solid var(--line); padding-top: 10px; }
+.routes span { display: block; color: var(--muted); font-size: 13px; }
+nav.toc button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; color: var(--accent-ink); font: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 979px) {
+  .layout { gap: 0; grid-template-columns: minmax(0, 1fr); }
+  html { scroll-padding-top: 70px; }
+  nav.toc { z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav.toc:has(button:not([hidden])) { position: sticky; top: 0; }
+  nav.toc .brand:has(button:not([hidden])) + #chapters {
+    position: absolute; inset: 100% 0 auto; background: var(--bg); max-height: 65vh; overflow-y: auto;
+    border-bottom: 1px solid var(--line); box-shadow: 0 10px 14px -12px rgba(16,24,40,.3);
+  }
+  nav.toc .brand { margin: 0; padding: 10px 0; }
+  nav.toc button { margin-left: auto; }
+  nav.toc .grp { display: none; }
+  #chapters:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; padding-bottom: 10px; }
+  main { padding-top: 18px; }
+}
+@media (max-width: 600px) {
+  h2 { font-size: 19px; }
+  .steps { padding: 16px 14px 0; }
+  .steps > li { padding-left: 36px; }
+  .steps > li::after { left: 13px; }
+  .jump { gap: 10px 18px; }
+  td, th { padding: 9px 10px; }
+  td { min-width: 7em; }
+  .examples tr { display: grid; gap: 5px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .examples tr:first-child { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .examples tr:last-child { border-bottom: 0; }
+  .examples td { border: 0; padding: 0; min-width: 0; }
+  .examples td:last-child { font-size: 13px; color: var(--muted); }
+  td.wrap { min-width: 10em; }
+  nav.toc a { padding: 7px 4px; font-size: 13px; }
+}
+#chapters a span { font: 12px ui-monospace, Menlo, monospace; margin-right: 4px; }
+/* 离线检索。没有脚本时仍可用目录和浏览器查找。 */
+nav.toc .brand { margin-bottom: 8px; flex-wrap: wrap; }
+nav.toc .brand i::after { color: var(--panel); }
+main [tabindex="-1"]:focus-visible { outline: none; }
+main details[tabindex="-1"]:focus-visible summary, main h3[tabindex="-1"]:focus-visible { box-shadow: inset 3px 0 var(--accent); padding-left: 12px; }
+nav.toc .brand button { cursor: pointer; font-size: 13px; }
+nav.toc .find { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.find[hidden], #lookup:not([open]) { display: none !important; }
+.find svg { height: 16px; width: 16px; }
+.find kbd { font-size: 12px; }
+@media (min-width: 980px) {
+  nav.toc .find { width: 100%; margin: 6px 0 2px; }
+  nav.toc .find kbd { margin-left: auto; }
+  nav.toc .brand { padding: 2px 1px; }
+  nav.toc .grp { margin: 12px 0 4px 9px; }
+  nav.toc a { padding: 4px 9px; line-height: 1.55; }
+  nav.toc { scrollbar-width: thin; padding-top: 26px; }
+  main { padding-top: 28px; }
+}
+@media (max-width: 979px) {
+  nav.toc .brand { margin-bottom: 0; }
+  nav.toc .find { margin-left: auto; }
+  nav.toc .find kbd { display: none; }
+  nav.toc .find + button { margin-left: 0; }
+  nav.toc .brand button { padding: 4px 9px; }
+}
+#lookup { width: min(580px, 94vw); margin: 10vh auto auto; max-height: 80vh; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px #09162e40; }
+#lookup[open] { display: flex; flex-direction: column; }
+#lookup::backdrop { background: rgba(10,22,42,.43); }
+#lookup form { display: flex; align-items: center; padding: 14px; gap: 8px; border-bottom: 1px solid var(--line); }
+#lookup input { min-width: 0; flex: 1; border: none; padding: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 16px; }
+#lookup button { border-radius: 6px; border: 0; padding: 6px 10px; color: var(--text); background: var(--soft); font: inherit; cursor: pointer; }
+#lookup p { margin: 10px 20px 2px; color: var(--muted); font-size: 13px; }
+#matches { overflow-y: auto; padding: 6px 10px 14px; overscroll-behavior: contain; }
+#matches a { display: block; padding: 9px 10px; border-radius: 6px; }
+#matches a:hover, #matches a:focus-visible { text-decoration: none; background: var(--soft); }
+#matches span { display: block; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+#matches a b { color: var(--accent-ink); }
+@media print {
+  @page { size: A4; margin: 14mm 16mm; }
+  nav.toc, .print-page, #lookup[open] { display: none; }
+  .layout { display: block; max-width: none; padding: 0; }
+  main { padding: 0; }
+  body { background: white; font-size: 13px; line-height: 1.6; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  section { margin: 0; }
+  .brief + section { break-before: page; }
+  .sec-head { margin-top: 22px; }
+  .brief + section .sec-head { margin-top: 0; }
+  .jump, main > section:not(.brief) .routes { display: none; }
+  #routes { display: none; }
+  .sub { break-after: avoid; }
+  footer { margin-top: 12px; padding-top: 8px; }
+  h2, h3, h4, summary, .sec-head { break-after: avoid; }
+  h3 { margin: 22px 0 8px; }
+  tr, .card, .note, .example, .roster details, .handoffs details, .keys, .steps > li { break-inside: avoid; }
+  .card, .panel, .table-wrap { box-shadow: none; }
+  .table-wrap { overflow: visible; }
+  table { font-size: 12px; }
+  th, td, td:first-child { white-space: normal; min-width: 0; padding: 6px 8px; }
+  pre code { white-space: pre-wrap; overflow: visible; }
+  details summary::after { display: none; }
+  details > div, details summary { font-size: 13px; }
+  details summary { padding: 9px 12px; }
+  .roster details > div { padding: 0 12px 10px; }
+  .roster summary span { font-size: 13px; }
+  .brief { display: flex; flex-direction: column; min-height: 265mm; margin: 0; padding: 0; border: 0; font-size: 15px; }
+  .brief-line { padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
+  .brief-link { display: none; }
+  .brief p { orphans: 2; widows: 2; }
+  .mission { margin: 22px 0; }
+  .trio a { padding: 13px; }
+  .trio p, .journey span, .boundary p { text-wrap: balance; }
+  .journey li { padding: 14px 0; }
+  .folio { display: flex; justify-content: space-between; padding-top: 10px; margin-top: auto; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  main:has(> .for-print) > :not(.for-print) { display: none; }
+  main > .for-print { break-before: auto; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="brand">
+    <i aria-hidden="true"></i>Hive
+    <button type="button" class="find" hidden aria-haspopup="dialog" aria-controls="lookup" aria-keyshortcuts="/ Control+k Meta+k">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索<kbd>/</kbd>
+    </button>
+    <button hidden type="button" aria-controls="chapters" aria-expanded="false">目录</button>
+  </div>
+  <div id="chapters">
+    <div class="grp">快速上手</div>
+    <a href="#start">概览</a>
+    <a href="#member">队员指南</a>
+    <a href="#first-task"><span>01</span> 第一个需求</a>
+    <div class="grp">组织协作</div>
+    <a href="#team"><span>02</span> 团队分工与岗位</a>
+    <a href="#handoff"><span>03</span> 交接与换会话</a>
+    <div class="grp">按工作查</div>
+    <a href="#ideas"><span>04</span> 探索与产品评审</a>
+    <a href="#owner"><span>05</span> 开发与自测</a>
+    <a href="#dev"><span>06</span> 分支基线与交付检查</a>
+    <a href="#test"><span>07</span> 测试与验收</a>
+    <a href="#delivery"><span>08</span> 交付进度与签收</a>
+    <a href="#lead"><span>09</span> 飞书协作与复盘</a>
+    <a href="#night"><span>10</span> 值班与交班</a>
+    <div class="grp">配置与检查</div>
+    <a href="#setup"><span>11</span> 安装与配置</a>
+    <a href="#ai"><span>12</span> 选择 AI</a>
+    <a href="#skills"><span>13</span> 团队 skill</a>
+    <div class="grp">速查</div>
+    <a href="#ref"><span>14</span> 说法、命令与文件</a>
+    <a href="#table"><span>15</span> 飞书记录与编号</a>
+    <a href="#limits"><span>16</span> 已知限制</a>
+  </div>
+</nav>
+<main>
+
+<section id="start" class="brief">
+  <div class="brief-line">
+    <div class="eyebrow">Hive<span>概览</span></div>
+    <button type="button" class="print-page" hidden>打印概览</button>
+  </div>
+  <h1>一条需求，四个团队如何配合</h1>
+  <p class="lead">你定目标、边界和这次做到哪一步。产品明确需求，开发实现功能，测试核验结果。没点名找谁的事先到助理，代班、整理文档和复盘也找助理团队。只需要其中一段，也可以单独委托。</p>
+  <div class="mission">
+    <h2 id="architecture">谁来定，交回什么</h2>
+    <div class="trio">
+      <a class="product" href="#product-team">
+        <span>产品团队</span><strong>要解决什么问题？</strong>
+        <p>产品经理从讨论开始跟进，把用户原话、例外和取舍写成可以验证的场景。</p>
+        <small>交出范围与验收场景</small>
+      </a>
+      <a class="dev" href="#dev-team">
+        <span>开发团队</span><strong>怎样可靠地实现？</strong>
+        <p>技术负责人核对代码起点，组织实现、自测和独立审查，确认改动能一起工作。</p>
+        <small>交出改动与验证报告</small>
+      </a>
+      <a class="test" href="#test-team">
+        <span>测试团队</span><strong>用户真的办成了吗？</strong>
+        <p>测试负责人按风险选测法，检查功能、界面和业务结果，列清能证明什么、还缺什么。</p>
+        <small>交出实测证据与质量判断</small>
+      </a>
+    </div>
+    <p class="shared-line"><b><a href="#shared-team">助理团队</a></b><span><a href="#role-assistant">助理</a>接住没点名的事，<a href="#role-project-manager">项目经理</a>陪 Leader 排项目计划，<a href="#role-watcher">值守员</a>跟进需求、缺陷和 PR，<a href="#role-patrol">巡视员</a>替你催到期和卡住的活，<a href="#role-documents">文档管理员</a>把定稿发到飞书，<a href="#role-retro">复盘分析员</a>追查漏检与返工。</span></p>
+  </div>
+  <h2 class="minor">例如，用户想让列表记住筛选条件</h2>
+  <ol class="journey">
+    <li><b>讨论时</b><span>产品确认一键清空的约定。测试提前设计切换账号的反例，开发核对数据存在哪里。</span></li>
+    <li><b>能试用时</b><span>清空要点两次，测试交开发修正。另有一个标签容易误解，交产品判断是否要改。</span></li>
+    <li><b>装好后</b><span>测试在同一版本切换账号，核实互不影响。证据经独立复核，产品经理再对照原需求收，每版抽 30 条给你看。</span></li>
+  </ol>
+  <div class="boundary">
+    <h2>谁都可以叫停</h2>
+    <p>越权、缺必要证据或有数据风险，发现的人先停相关动作，保留现场。业务规则、底线变更由人决定。测过的需求由产品经理收，你随时能推翻。值班期间，合并也留给人。</p>
+  </div>
+  <div class="brief-link"><a href="#member">按手上的事找入口 →</a><a href="#team">查全部岗位</a><a href="#handoff">看跨队交接</a></div>
+  <div class="folio"><span>Hive</span><span>概览</span></div>
+</section>
+
+<section id="member" class="brief">
+  <div class="brief-line">
+    <div class="eyebrow">Hive<span>队员指南</span></div>
+    <button type="button" class="print-page" hidden>打印队员指南</button>
+  </div>
+  <h2>今天轮到我做什么？</h2>
+  <p class="lead">在项目会话里说目标和停止条件。Claude Code、agy 用 <code>/hive</code>，Codex 用 <code>$hive</code>。</p>
+  <aside class="example" id="table-link">
+    <h3>飞书表和 /hive 是一套</h3>
+    <p>表里的需求、待办、bug、想法、调研和沟通都和 <code>/hive</code> 联动，在表里直接改的也认。只打 <a href="#today"><code>/hive</code></a> 看该你办的事，<code>/hive 记一下 …</code> 分好类记进表，<a href="#ids"><code>/hive &lt;编号&gt;</code></a> 接着办。</p>
+  </aside>
+  <dl class="actions">
+    <dt><a href="#ideas">想法还没定</a></dt>
+    <dd><code>/hive 探索 档案查找</code><span>说清谁遇到什么困难。只想聊就说「先给方案，不开发」。</span></dd>
+    <dt><a href="#talk">有人在等我</a></dt>
+    <dd><code>/hive R-014</code> 或 <code>/hive DB-002</code><span>前者查提问，后者看待办。回复决定或交样本链接，等提出人确认。</span></dd>
+    <dt><a href="#delivery">只查到哪了</a></dt>
+    <dd><code>/hive 进度 NO.038</code><span>看已交几项、缺什么、谁接手。只发需求编号会进入开发。</span></dd>
+    <dt><a href="#resume">换了会话</a></dt>
+    <dd>终端用 <code>workflow/engine/wf team status remember-filter</code><span>在项目根目录执行，换成自己的委托号。先核原件和授权，已在办的别重复派。</span></dd>
+    <dt><a href="#dev-start">我负责开发</a></dt>
+    <dd><code>/hive 开发 NO.038</code><span>确认范围、原型和怎么验，再说「开跑」。交接时带上报告和待验版本。</span></dd>
+    <dt><a href="#test">我负责测试</a></dt>
+    <dd><code>/hive 测一下 档案</code> 或 <code>/hive 验收 NO.038</code><span>先说用例够不够、补什么，再测核心。验收先核实际安装版本，再逐条验原场景。</span></dd>
+    <dt><a href="#test-bug">我来复测</a></dt>
+    <dd><code>/hive 复测 档案</code><span>用新包走出错的原路径，过了就关掉这条 bug，没过退回去修。</span></dd>
+    <dt><a href="#night">我暂时离开</a></dt>
+    <dd><code>/hive 帮我值班</code><span>选协同或自动，开了一直值。保持会话与电脑运行，回来用 <code>/hive 接班</code>。</span></dd>
+  </dl>
+  <aside class="example">
+    <h3>把一件事交清楚</h3>
+    <p>「NO.038 的修复已装进测试版 1.0.1。请复测 bug 41，再验日期筛选。查 1 到 7 日，应包含 7 日晚的档案，排除 8 日的。请交回截图和结果，缺样本就停，不修改代码。」</p>
+  </aside>
+  <div class="brief-link"><a href="#quickstart">试做第一个需求 →</a><a href="#team-case">看一次退回与签收</a><a href="#ref-say">更多说法</a></div>
+  <div class="folio"><span>Hive</span><span>队员指南</span></div>
+</section>
+
+<section id="first-task"><div class="sec-head"><span class="no">01</span><h2 id="quickstart">第一次用，做个日期筛选</h2></div>
+  <p>没有飞书也能直接开发、测试和验收。没装过或刚加入项目，先看<a href="#setup">安装与配置</a>。Claude Code 和 agy 用 <code>/hive</code>，Codex 用 <code>$hive</code>。没有编号就直接说目标，有飞书需求编号可用 <code>/hive 开发 NO.038</code>。</p>
+  <div class="say big"><code>/hive 开发 档案列表加日期筛选，让我能找出上周新建的档案</code></div>
+  <div class="panel"><ol class="steps">
+    <li><b>先和 AI 约定筛选规则。</b>比如档案有创建日期和修改日期。你可以说「按创建日期，包含起止两天。清空筛选后要能看到全部档案」。AI 把约定写进需求说明，改界面时先让你看<a href="#dev-start">原型</a>。</li>
+    <li><b>看过方案再说「开跑」。</b>技术负责人先核分支和前置。任务里由开发团队自测、实测和独立审，测试团队和产品评审员在交出后测装好的那版。留在原会话里可以看到进度。回来想看做到哪了，在项目根目录的终端运行 <code>workflow/engine/wf status</code>。遇到「要你回一句」，<a href="#stops">看问题再回复</a>。</li>
+    <li><b>收到合并请求（PR），先看<a href="#report">交付报告</a>。</b>确认开发时测到了哪些操作，还有哪些需要在安装版上验。按项目配置<a href="#pr">确认 PR 已合入</a>，再把含这次改动的版本装到测试机上。</li>
+    <li><b>拿刚才的约定验一次。</b>用下面这句验收，核对<a href="#acceptance">实测结果</a>。结束日晚上新建的档案也该出现，清空后旧档案应该回来。遗漏就<a href="#delivery">接着修</a>，重新测过再收。有编号时，可以跟着看<a href="#team-case">这件事在飞书里怎么交接</a>。
+      <div class="say"><code>/hive 验收 档案按创建日期筛选，检查起止两天、范围外的档案和清空筛选</code></div></li>
+  </ol></div>
+  <h3 id="routes">按手上的事找入口</h3>
+  <div class="routes">
+    <a href="#ideas">还没想好怎么做<span>探索需求、体验现有产品、比较方案</span></a>
+    <a href="#dev-start">已经知道要改什么<span>一句话开发，或接手已有需求</span></a>
+    <a href="#progress">任务已经在跑<span>查进度、处理暂停、断线后继续</span></a>
+    <a href="#test">想知道这版能不能用<span>验收需求、深度测试、检查刚合入的 PR</span></a>
+    <a href="#test-bug">遇到一个 bug<span>只记下来、马上修，或装上新版复测</span></a>
+    <a href="#lead">看全队做到哪了<span>跟进分工、阻塞和验收，收版后复盘</span></a>
+    <a href="#resume">换了会话，想接着做<span>查委托号、在途事项、原件和权限</span></a>
+    <a href="#night">要离开一段时间<span>先只读试班，按需安排值守员</span></a>
+  </div>
+  <p class="after">只想查一句怎么说，翻<a href="#ref-say">命令速查</a>。只想聊聊或查代码，直接用普通会话。已经进了流程，随时可以说「不走流程了」回到普通会话。暂停后台任务另用 <a href="#ref-cmd"><code>wf stop</code></a>。</p>
+</section>
+
+<section id="team"><div class="sec-head"><span class="no">02</span><h2>团队分工与岗位</h2></div>
+  <p class="sub">四个团队共 26 个岗位，各有负责人。没点名找谁的事先到助理，助理团队的其他岗位也可以直接找。小事由接单人直接办。独立审查、首次体验和正式验收复核要保留独立判断。</p>
+  <div class="jump"><a href="#product-team">产品团队</a><a href="#dev-team">开发团队</a><a href="#test-team">测试团队</a><a href="#shared-team">助理团队</a><a href="#decisions">有分歧找谁</a></div>
+  <p>日常在会话里说目标即可。展开岗位可看它在什么情况下介入、交回什么，以及对应的岗位卡。终端里用 <code>workflow/engine/wf team roles</code> 查询，也可以在末尾加 <code>test</code> 查一队，或加 <code>planner</code> 查卡片归属。<code>--json</code> 的 <code>lead</code> 是组织负责人的岗位 ID。具体委托和审批仍按授权处理。<a href="#ai">怎么选模型？</a></p>
+  <p>随手记录直接回编号。进了 <code>/hive</code> 做其他工作，回话第一行写现在是谁在说，如【pm · 产品经理】【tester · 测试负责人】。探索、排版本也是产品经理在做，同样标【pm · 产品经理】。只打 <code>/hive</code>、查进度、看或改待办和沟通这类不用专业判断的事由助理直接办，标【assistant · 助理】。助理把事分给别的岗位时有一行「【assistant】→【pm · 产品经理】…」，之后由接手的岗位负责到底。说了「开发」「测一下」这类入口词或给了编号的，第一行直接是对应岗位。换岗位、派人时有一行「【pm】→【requirements · 需求分析师】…」，交回时有一行「【requirements】→【pm】交回：…」。说「不走流程了」后第一行写【退出 /hive】，之后回到普通对话。</p>
+    <h3 class="unit product" id="product-team">产品团队<small>5 个岗位</small></h3>
+  <p>产品经理 PM 对整条需求负责。探索、排版本走 manager，方案与交付走 pm。两张卡由同一岗位接续。</p>
+  <div class="panel roster">
+    <details id="role-pm">
+      <summary><b>产品经理</b><span>统一需求探索、产品定案与交付跟进</span></summary>
+      <div><p>有人说「每次打开都得重选」。先问清哪些筛选应保留、切账号该怎样。定下范围后按原场景看交了几项，超出授权的决定交人。</p>
+        <p class="trace">Product Manager · 岗位卡 <a href="cards/pm.md"><code>pm</code></a> <a href="cards/manager.md"><code>manager</code></a><a href="#ideas">查看做法 →</a></p></div>
+    </details>
+    <details id="role-researcher">
+      <summary><b>产品研究员</b><span>用户目标、反馈和相反样本</span></summary>
+      <div><p>反馈只来自旧版时，回查原话和当前入口，找一组相反样本。把看见的事实、推断和缺口分开交给 PM。</p>
+        <p class="trace">Product Researcher · 岗位卡 <a href="cards/researcher.md"><code>researcher</code></a><a href="#explore">查看做法 →</a></p></div>
+    </details>
+    <details id="role-requirements">
+      <summary><b>需求分析师</b><span>业务约束、例外和验收场景</span></summary>
+      <div><p>把规则写成能查证的场景。例如甲重开应恢复，乙登录不能看到甲的筛选。列出例外和依据，规则冲突交 PM。</p>
+        <p class="trace">Requirements Analyst · 岗位卡 <a href="cards/requirements.md"><code>requirements</code></a><a href="#handoff">查看做法 →</a></p></div>
+    </details>
+    <details id="role-designer">
+      <summary><b>交互设计师</b><span>操作路径、界面状态与恢复</span></summary>
+      <div><p>比较常用入口、窄窗和空结果的走法。给出推荐、恢复办法和复验点，获准才做原型。</p>
+        <p class="trace">Interaction Designer · 岗位卡 <a href="cards/designer.md"><code>designer</code></a><a href="#dev-start">查看做法 →</a></p></div>
+    </details>
+    <details id="role-product-review">
+      <summary><b>产品评审员</b><span>独立体验，核对方案效果</span></summary>
+      <div><p>第一次只拿任务目标和入口，亲自走到结果。检查误操作和恢复成本，再对照原决定把体验发现交给 PM。</p>
+        <p class="trace">Product Reviewer · 岗位卡 <a href="cards/product-review.md"><code>product-review</code></a><a href="#product-review">查看做法 →</a></p></div>
+    </details>
+  </div>
+  <h3 class="unit dev" id="dev-team">开发团队<small>8 个岗位</small></h3>
+  <p>每条任务只有一个技术负责人主导开发。需要合在一起验的改动，指定一位技术负责人交联合版本。</p>
+  <div class="panel roster">
+    <details id="role-tech-lead">
+      <summary><b>技术负责人</b><span>定基线和技术方案，统筹集成与交付</span></summary>
+      <div><p>配项目时用 setup，启动开发后用 planner 核对起点和依赖，安排实现、独立审查和必要的实测。遇到业务空白请 PM 定，交付前核最终差异。</p>
+        <p class="trace">Tech Lead · 岗位卡 <a href="cards/planner.md"><code>planner</code></a> <a href="cards/setup.md"><code>setup</code></a><a href="#baseline">查看做法 →</a></p></div>
+    </details>
+    <details id="role-spec-writer">
+      <summary><b>技术分析师</b><span>代码事实、接口和约束</span></summary>
+      <div><p>只有现有材料答不了实现问题时，查明数据位置、接口与状态约束。把事实及不确定处交给技术负责人，按需写 spec.md。</p>
+        <p class="trace">Technical Analyst · 岗位卡 <a href="cards/spec-writer.md"><code>spec-writer</code></a><a href="#dev-files">查看做法 →</a></p></div>
+    </details>
+    <details id="role-developer">
+      <summary><b>开发工程师</b><span>实现、修复、自测与回归</span></summary>
+      <div><p>用 runner 在任务副本实现并自测。返修时复现原问题，交回提交、相关回归结果、还没测到的范围，以及改过的测试、测试配置和新加的依赖。不为过关削弱测试或改测试配置。</p>
+        <p class="trace">Developer · 岗位卡 <a href="cards/runner.md"><code>runner</code></a><a href="#qa">查看做法 →</a></p></div>
+    </details>
+    <details id="role-qa">
+      <summary><b>开发实测员</b><span>在开发提交补交互实证</span></summary>
+      <div><p>按技术负责人指定的提交走用户路径。交回操作、预期、所见和证据。跨账号照 PRD 的反例走，缺账号或环境时回技术负责人；正式验收在交出后由测试团队做。</p>
+        <p class="trace">Development QA · 岗位卡 <a href="cards/qa.md"><code>qa</code></a><a href="#qa">查看做法 →</a></p></div>
+    </details>
+    <details id="role-reviewer">
+      <summary><b>代码审查员</b><span>独立审查代码与返修</span></summary>
+      <div><p>改了业务代码要独立读改动。给出能触发问题的条件、影响和位置，修复后复核。测试的输入比真实的窄要列出来；主路径本环境能验却只用窄的验过，算重大问题，PRD 写明本环境验不了、要人验的只列进未覆盖处。spec 里关于现有代码的说法也回代码核。审查意见不授予合并权。</p>
+        <p class="trace">Code Reviewer · 岗位卡 <a href="cards/reviewer.md"><code>reviewer</code></a><a href="#pr">查看做法 →</a></p></div>
+    </details>
+    <details id="role-approver">
+      <summary><b>PR 审批人</b><span>独立审核最终 main PR，按授权提交审批</span></summary>
+      <div><p>只接本人或值守员的委托。独立判断最终改动进 main 会影响谁，验证最可能出错的场景。重大缺陷和有证据的重大架构问题建议退回，一般技术债只提醒。开发授权不包含审批权。</p>
+        <p class="trace">PR Approver · 岗位卡 <a href="cards/approver.md"><code>approver</code></a><a href="#approve-pr">查看做法 →</a></p></div>
+    </details>
+    <details id="role-integrator">
+      <summary><b>集成工程师</b><span>版本差异、分支同步和冲突</span></summary>
+      <div><p>目标分支移动或起点有差异时，对比提交，按授权处理冲突。列明受影响的文件和需要重新审、测的场景。</p>
+        <p class="trace">Integration Engineer · 岗位卡 <a href="cards/integrator.md"><code>integrator</code></a><a href="#baseline">查看做法 →</a></p></div>
+    </details>
+    <details id="role-reporter">
+      <summary><b>交付报告员</b><span>核提交和证据，维护工程报告</span></summary>
+      <div><p>在独立上下文按提交、原始日志和执行结果写 report.md。缺证就写缺口，任务完成和需求签收分开报告。</p>
+        <p class="trace">Reporter · 岗位卡 <a href="cards/reporter.md"><code>reporter</code></a><a href="#report">查看做法 →</a></p></div>
+    </details>
+  </div>
+  <h3 class="unit test" id="test-team">测试团队<small>5 个核心岗位 · 2 个按需岗位</small></h3>
+  <p>测试负责人先判断该测什么，按风险安排人手和环境。开发期间只在缺账号、环境或别队原件时帮忙补证，验收要在核实装入的版本上进行。</p>
+  <div class="panel roster">
+    <details id="role-test-lead">
+      <summary><b>测试负责人</b><span>评估覆盖，安排实测和加测，统一维护记录并给出质量结论</span></summary>
+      <div><p>用 tester 选择自测证据、开发版补证或实装测试。明确哪些场景已证实、哪些不符、哪些还不能判，正式签收建议需独立复核。</p>
+        <p class="trace">Test Lead · 岗位卡 <a href="cards/tester.md"><code>tester</code></a><a href="#depth">查看做法 →</a></p></div>
+    </details>
+    <details id="role-test-analyst">
+      <summary><b>测试分析师</b><span>设计判据与反例，提出用例修订</span></summary>
+      <div><p>从承诺出发设计正例、反例和对照。先写预期，对切换账号、权限和不可逆操作尤其要早介入。</p>
+        <p class="trace">Test Analyst · 岗位卡 <a href="cards/business-analyst.md"><code>business-analyst</code></a><a href="#depth">查看做法 →</a></p></div>
+    </details>
+    <details id="role-test-preparer">
+      <summary><b>测试环境与数据工程师</b><span>准备服务、测试账号、隔离样本并复位</span></summary>
+      <div><p>开测前核版本、实例、账号与样本，准备重置办法。收尾只回收本轮资源，列出残留与不可复用的环境。</p>
+        <p class="trace">Test Environment &amp; Data Engineer · 岗位卡 <a href="cards/test-preparer.md"><code>test-preparer</code></a><a href="#test-data">查看做法 →</a></p></div>
+    </details>
+    <details id="role-test-runner">
+      <summary><b>测试工程师</b><span>功能、业务、界面、交互和体验实测</span></summary>
+      <div><p>在指定版本上按用户路径走到结果。交回操作、实际业务后果、界面证据与未执行原因。体验发现单列。</p>
+        <p class="trace">Test Engineer · 岗位卡 <a href="cards/test-runner.md"><code>test-runner</code></a><a href="#experience">查看做法 →</a></p></div>
+    </details>
+    <details id="role-test-reviewer">
+      <summary><b>测试复核员</b><span>独立核验原件和结论</span></summary>
+      <div><p>由未执行这轮测试的人核对包、场景、对照与原件。证据对不上时指出具体缺口，拒绝把重试写成首次通过。</p>
+        <p class="trace">Test Reviewer · 岗位卡 <a href="cards/quality-reviewer.md"><code>quality-reviewer</code></a><a href="#acceptance">查看做法 →</a></p></div>
+    </details>
+    <details id="role-security-tester">
+      <summary><b>安全测试专家</b><span>按需在授权的隔离环境核实身份与数据边界</span></summary>
+      <div><p>分享、身份或敏感数据范围变动时，核正常角色和受限角色的实际可见范围与操作后果。只用获准的测试身份和合成样本。</p>
+        <p class="trace">Security Tester · 岗位卡 <a href="cards/security-tester.md"><code>security-tester</code></a><a href="#test-special">查看做法 →</a></p></div>
+    </details>
+    <details id="role-performance-tester">
+      <summary><b>性能与可靠性专家</b><span>按需评估性能、容量、稳定性和恢复</span></summary>
+      <div><p>先按相同条件比基线。需要负载、压力或长时间测试时，先落实隔离、费用上限、监控、停止条件和恢复办法。</p>
+        <p class="trace">Performance &amp; Reliability Tester · 岗位卡 <a href="cards/performance-tester.md"><code>performance-tester</code></a><a href="#test-special">查看做法 →</a></p></div>
+    </details>
+  </div>
+  <h3 class="unit shared" id="shared-team">助理团队<small>6 个岗位</small></h3>
+  <p>助理牵头。在 <code>/hive</code> 里没点名找谁的事先到助理，查、记、改待办和沟通它自己办，要专业判断的分给对应团队。单项工作可以直接找下方岗位。几件事前后相连时，助理安排顺序，逐项核对授权，最后汇总结果。<a href="#assistant-case">看一次交班、复盘和发布的例子</a>。</p>
+  <div class="panel roster">
+    <details id="role-assistant">
+      <summary><b>助理</b><span>默认入口，查、记、改表自己办，其余分出去</span></summary>
+      <div><p>你说「看下我名下的待办，DB-101 到 DB-105 都开始了」。助理列出这几条，改成进行中再读回核对。你接着说想给档案列表加筛选，它交给产品经理，之后由产品经理跟到底，结果不经助理转。助理不写需求说明、不起开发任务、不代签收。</p>
+        <p class="trace">Assistant · 岗位卡 <a href="cards/assistant.md"><code>assistant</code></a><a href="#today">查看做法 →</a></p></div>
+    </details>
+    <details id="role-project-manager">
+      <summary><b>项目经理</b><span>和 Leader 排未来一两个月的计划，推演插单和延期</span></summary>
+      <div><p>说 <code>/hive 我们来讨论下项目规划</code>，或直接问 <code>/hive 客户临时想加一个功能，原定试用还赶得上吗？</code>，助理会转给项目经理。也可用 <code>/hive 项目</code> 直达。项目经理先核 Leader，查上次决定、链路、版本、需求池和验收依据，比较改期、缩范围和暂缓的代价。排版本仍找产品经理。</p>
+        <p>要启用，在 <code>workflow/config.toml</code> 的 <code>[project]</code> 下填 <code>leaders = ["felix", "alex"]</code>，换成本项目 <code>[people]</code> 里的一位或多位成员。名单限制调用这个岗位，团队查看规划沿用本人的飞书权限。</p>
+        <p>首次说「初始化项目规划」才在团队文件夹建《项目规划》，在现有多维表格建「项目计划」。阶段、计划事项、里程碑放一张表，跨阶段的工作只记一行。甘特图显示确认过的日期，预测单独看。多位 Leader 共用一份决定和进展，明确说「按刚才的方案更新计划」才写入。</p>
+        <p class="trace">Project Manager · 岗位卡 <a href="cards/project-manager.md"><code>project-manager</code></a><a href="tools/README.md#项目计划">查看配置与操作 →</a></p></div>
+    </details>
+    <details id="role-watcher">
+      <summary><b>值守员</b><span>替你盯进展，按授权处理，一直值到你叫停</span></summary>
+      <div><p>值守员跟进需求、缺陷和 PR。协同值班主动报重点，小修直接做，有取舍先问。自动值班按授权组织团队修到 PR，需你决定的先记着等你来定。能自己做多少看你<a href="#watch-level">放手到哪一级</a>。不合并，自己不签收。</p>
+        <p class="trace">Watcher · 岗位卡 <a href="cards/nightwatch.md"><code>nightwatch</code></a><a href="#night">查看做法 →</a></p></div>
+    </details>
+    <details id="role-patrol">
+      <summary><b>巡视员</b><span>你叫了才看派出去的活卡在谁手上，替你发催办</span></summary>
+      <div><p>你叫了才看派出去的活卡在谁手上。到期、提问没回、派了没认、做完没测的，你说「催一下」才发催办，同一件同一个卡点只催一次。不改状态、负责人和日期。值班时值守员开班、交班和每天各看一次。</p>
+        <p class="trace">Patrol · 岗位卡 <a href="cards/patrol.md"><code>patrol</code></a><a href="#patrol">查看做法 →</a></p></div>
+    </details>
+    <details id="role-documents">
+      <summary><b>文档管理员</b><span>体检项目知识库、维护目录与引用，获准后发布飞书文档</span></summary>
+      <div><p>原接单人按需兼任。体检<a href="#knowledge">项目知识库</a>，找出断链、重号和版本差异。获准后发布定稿并交回核实过的链接。表行由原负责人维护。</p>
+        <p class="trace">Documentation Coordinator · 岗位卡 <a href="cards/documents.md"><code>documents</code></a><a href="#records">查看做法 →</a></p></div>
+    </details>
+    <details id="role-retro">
+      <summary><b>复盘分析员</b><span>分析返工和漏检，跟进改进效果</span></summary>
+      <div><p>把返工、漏检和重复劳动对回同一委托。给出负责人、验证方法和回看时间，下一次查收益和代价。</p>
+        <p class="trace">Retrospective Analyst · 岗位卡 <a href="cards/optimizer.md"><code>optimizer</code></a><a href="#retro">查看做法 →</a></p></div>
+    </details>
+  </div>
+  <h3 id="decisions">遇到分歧，谁能定案？</h3>
+  <ul>
+    <li><b>约定不清</b>，PM 查原话和旧决定。涉及新规则或改变范围，列清影响和推荐，交有权的人决定。</li>
+    <li><b>实现分歧</b>，技术负责人在原范围内决定路线。不同版本的结果冲突，先对齐提交、环境和样本，再用一个能分出差异的场景核实。</li>
+    <li><b>质量分歧</b>，测试负责人保留失败原件和未测范围。产品可以提出改法，无法替测试改判。测不过的，产品经理也收不了。</li>
+  </ul>
+  <p class="note warn"><span>任何人发现越权、缺必要证据或有数据风险，都先停受影响的动作，保留现场，说清谁补什么才能继续。其他独立且获准的工作照常。</span></p>
+  <p class="after"><a href="#qa">qa</a> 是开发中在真窗口实测的能力，改了界面样子或走法的任务交出前至少用一次（纯文案、恢复原样的除外），<a href="#setup">setup</a> 用来配置项目。两项均归技术负责人统筹。测试实例由<a href="#test-data">测试团队维护</a>。专门的团队工具见<a href="#skills">手动入口</a>。</p>
+</section>
+
+<section id="handoff"><div class="sec-head"><span class="no">03</span><h2>跨队交接与换会话</h2></div>
+  <p class="sub">AI 会话常要请别的队帮忙，比如开发写完请测试核一下，PM 请研究员查原话。中途会话断了、换了新会话或换了人，新会话不知道之前请过谁、查什么、结果回来没有，就容易重复派一份，或把没验过的当成验过了。<code>wf team</code> 是一本回执本，把每次请人帮忙记下来。它只记账，不开会话、不发消息。</p>
+  <div class="jump"><a href="#handoff-case">一件事走两轮</a><a href="#resume">换会话后怎么接</a><a href="#extra">多请人的上限</a><a href="#delivery">核整条需求</a></div>
+  <p>登记、接手、交回这些命令由 AI 自己跑，<a href="cards/pm.md"><code>pm</code></a>、<a href="cards/planner.md"><code>planner</code></a> 等岗位卡里写了。你只要知道换会话后能查。跨队请人查证、或者可能中途断开的才记。短问题当场问清就行，不用记。产品、开发、测试可以互相请，值守员在当班授权内也能请。</p>
+  <dl class="keys">
+    <div><dt>原接单人</dt><dd>你当初把活交给的那个会话。请谁、收回结果都由它来，被请的成员只交原件，不再往下派人。</dd></div>
+    <div><dt>原件</dt><dd>能复查的实物：操作记录、截图、录像第几秒、日志文件或链接。只写结论不算。</dd></div>
+    <div><dt>回执</dt><dd>交接记录里的一条：谁接了、第几轮、结论是什么、原件在哪。</dd></div>
+    <div><dt>结论</dt><dd>只有三种：<code>failed</code> 没过 · <code>missing</code> 缺证据 · <code>verified</code> 过了。</dd></div>
+  </dl>
+  <h3 id="handoff-case">一件事走两轮 · 记住筛选</h3>
+  <p>产品已确认三件事：重新打开仍记住筛选，甲乙账号各记各的，能一键清空。下面这件活会用到四个名字，从大到小一个包一个：</p>
+  <pre><code>NO.037 · 需求编号：飞书里那一行，整条承诺
+└─ remember-filter · 委托号：这件活的总编号，换会话、换人都不变；加派名额也按它算
+   ├─ filter-account · 任务短名：一条开发任务，找开发副本和报告
+   └─ account-switch · 交接事项：请测试核的这件事，下面分第 1 轮、第 2 轮回执</code></pre>
+  <ol class="panel steps">
+    <li><b>讨论时先约定怎么算过。</b>产品列出预期，测试备好账号甲、乙和能分清的样本，开发说清切账号时读写哪份数据，技术负责人把它列为交付前必查。</li>
+    <li><b>开发有了干净提交，原接单人登记请测试核。</b>先查有没有在办的同一件事，没有再登记，写清核什么、能碰什么、交回什么、什么情况停。<code>wf team ask</code>
+      <p class="quote">「只测这个提交的隔离实例。甲选日期后重开，切乙再切回甲，试一键清空。请交回版本、身份别名、操作与结果。缺账号就停，不写表、不改代码。」</p></li>
+    <li><b>测试接下。</b><code>wf team take</code></li>
+    <li><b>第 1 轮没过。</b>账号隔离没问题，但清空多弹了一次确认，照约定判没过，交回开发。<code>wf team reply --outcome failed</code>。另外发现「标签里的日期像今天」，单独交 PM 判断，不影响没过的结论。</li>
+    <li><b>修完由同一个测试按同样场景再验。</b>有修复授权才改。开发交了新提交后开第 2 轮，<code>wf team retest</code>；过了交回第 2 轮，<code>wf team reply --round 2 --outcome verified</code>，附清空后列表恢复的原件。第 1 轮没过的记录照留。</li>
+  </ol>
+  <p>登记时加了 <code>--required</code> 的是交付前必查：没过、缺证据、被收回，或测过之后又有实质改动没再验，开发任务都交不出去。开发版上过了不等于验收，交付前还要看最终差异，装好后的验收另做，见<a href="#delivery">核整条需求</a>。每条命令的完整参数见<a href="tools/team-handoff.md">命令示例</a>。</p>
+  <h3 id="resume">换会话后怎么接</h3>
+  <p>同一台机器的同一仓库里，在项目根目录跑。下文的 <code>wf</code> 是 <code>workflow/engine/wf</code> 的简写。</p>
+  <pre><code>workflow/engine/wf team status remember-filter
+workflow/engine/wf status</code></pre>
+  <p>第一条看这件活下面所有交接走到哪一步、原件在哪、加派用了几次。第二条看本机还有哪些开发任务没交出。值班时另查 <code>wf night status</code>。只想看整条需求，在会话说 <a href="#delivery"><code>/hive 进度 NO.037</code></a>。查到后按状态接：</p>
+  <div class="table-wrap"><table class="examples"><tr><th>查到什么</th><th>怎么接</th></tr>
+    <tr><td>还没人接，或者正在做</td><td>别再派一份。没人接的找发起的会话，在做的找原执行者，先核授权原话、有效期、分支和正在做的动作。</td></tr>
+    <tr><td>已经交回，或者不知道交没交</td><td>交回的看回执里的原件，直接用。断线后说不清的先查结果，查不到就标出缺口。</td></tr>
+    <tr><td>要换人、换班或改范围</td><td>先确认旧的已经停了。<code>wf team withdraw</code> 只在账上收回，不会停掉那边还在跑的会话。再核新权限、期限和目标，用 <code>wf team renew</code> 重新交，旧轮次留着。</td></tr>
+    <tr><td>换了机器、撤了权，或认不出是谁在做</td><td>只读核实。回执里的名字证明不了身份，也不能凭它恢复写权限。以前没记的旧任务不用补记。</td></tr>
+  </table></div>
+  <h3 id="extra">多请人的上限</h3>
+  <p>每次委托由一个 AI 负责人跟到底，默认不多派人，也不开讨论会。只有三种情况值得多请一位：缺关键证据，需要独立判断，或者分工能明显省等待。几种意见对不上，先对原件。</p>
+  <p>一件普通委托，按需多请人最多 <b>2 次</b>，对有分歧的结论质疑最多 <b>1 轮</b>。比如查旧数据、补一次真实窗口各用掉一次，后面三条开发任务就都不再加人。流程本来就要做的不扣名额：改业务代码的独立审、改了界面样子或走法的任务交出前那一次 qa（纯文案和恢复原样除外）、复验、正式签收前的独立复核。拆任务、换人、重试和续跑都不会把次数清零。你点名的专门流程按它自己的分工走。你的时间和用量上限管全部工作，合并和发布由你定。</p>
+  <details class="panel guide"><summary>AI 怎么记加派次数</summary><div>
+    <p>这些是岗位卡的派工规则，详见<a href="team.md">组队原则</a>。<code>tools/team.py</code> 只记由它扣过的次数，本机同一仓库的各个检出共用，换机器不会带过去。它不拦 AI 自己开的会话，也不算费用。<code>parallel</code> 管的是同时跑几条开发任务，和这里无关。</p>
+    <p>原计划明确要求的工作用 <code>--planned</code> 标出处，不扣次数。额外加派不带这个参数，由 <code>take</code> 扣一次，别再用 <code>add</code> 重扣。确有相反证据，先做能分清两种说法的最小验证，仍有分歧才由原参与者核一轮。核不到原来的用量就沿用现有分工，标出没核实的。</p>
+  </div></details>
+</section>
+
+<section id="ideas"><div class="sec-head"><span class="no">04</span><h2>探索与产品评审</h2></div>
+  <p class="sub">产品经理 PM 从最早的需求讨论就介入。探索和排版本沿用 <code>manager</code> 卡，方案与交付用 <code>pm</code> 卡。定下来的范围和样本直接带到下一步。</p>
+  <div class="jump"><a href="#explore">探索想法</a><a href="#product-review">评审产品</a><a href="#idea">只记一句</a></div>
+  <h3 id="explore">从一个模糊的想法开始</h3>
+  <div class="say big"><code>/hive 探索 我没想好下一步做什么，想让第一批客户愿意继续用。先聊聊。</code></div>
+  <p>只说目标也可以。PM 会先选一件值得试的事，说明先放下什么，再找最可能改变建议的证据。能复用实测就复用，缺环境时协调测试团队。涉及 AI 效果，会先核对允许发送的样本、调用次数和费用上限（<a href="#setup">配环境</a>时约定），用产品真模型核对答复、实际保存和重开后的结果。条件不齐会说明缺口。回你时说清哪次观察让它保留、缩小或改选，最多留一个取舍给你。内部体验只能说明走得通，证明不了客户会持续用。只查进度或盘点待办不加这一步。</p>
+  <div class="say big"><code>/hive 探索 同事找上周新建的档案总要翻很多页，怎么改？</code></div>
+  <p>产品经理先查现状。有条件就拿合成样本走一遍，跑不起来会说明哪些判断来自代码或原型。你会看到推荐、理由和代价，以及最多三个需要你决定的问题。比如只加「上周」快捷项比较省事，但查任意一周还得翻页。</p>
+  <p>按证据缺口找<a href="#product-team">产品团队</a>。研究员查原话和反例，需求分析师分出正常与例外场景，交互设计师比较路径和恢复成本。PM 汇总推荐，原规则不明时带着影响和选项交人。需要首次体验时另请产品评审员。</p>
+  <ul>
+    <li><b>决定做。</b>接着说「开发，做日期范围筛选」。已经定好的范围会带到<a href="#dev-start">开发</a>，等你说「开跑」才启动任务。</li>
+    <li><b>暂时不做。</b>说「先记着」。接了飞书需求表会保留提案和这轮的结论，之后用 <code>/hive 探索 DY-016</code> 接着聊。没配表就把这轮结论留在对话里。</li>
+    <li><b>有访谈记录。</b>用 <code>/hive 探索 &lt;文字稿或链接&gt;</code>。只有录音时先给文字稿。AI 会找出哪些是已有问题的证据、哪些值得单独讨论。</li>
+  </ul>
+  <p class="after">多人一起做时，把定下来的目标拆成能单独验收的需求，保留调研来源。<a href="#plan">排进版本</a>后由负责人认领。后面开发、测试和返工都沿用这个需求编号。</p>
+  <h3 id="product-review">产品评审，看看用户能不能办完事</h3>
+  <div class="say big"><code>/hive 产品评审 第一次用档案列表，能顺利找到上周新建的档案吗？</code></div>
+  <p>Codex 用 <code>$hive 产品评审 档案查找</code>。原来的 <code>/product-review</code> 和 <code>$product-review</code> 也能用。AI 从日常入口走到实际结果，再对照业务规则、原场景和旧决定。日常用两三句话说清测了什么、关键影响和现在值得做什么。只看到原型或材料时，结论限于实际看过的部分。</p>
+  <ul>
+    <li><b>抽查交付。</b><code>/hive 产品评审 看看这周 matt 的交付</code> 也可以给版本或业务链路。AI 按实际装入的改动找出用户要完成的任务，优先体验出错代价大、缺少独立证据的路径。会说明抽查范围，只评产品，不给人打分。</li>
+    <li><b>体验一条需求。</b><code>/hive 产品评审 NO.038</code> 即使办成了，也会看走错一步留下什么影响、能否恢复。提出改法时，会试一种可能让它失效的情况。遇到高风险或证据冲突再深入。</li>
+    <li><b>比较方案。</b><code>/hive 产品评审 深度评审 档案查找，下一版先改什么</code> 比较维持现状、小改和换种做法的代价。必要时查外部做法或做可操作的原型。</li>
+    <li><b>改后复验。</b><code>/hive 产品评审 拿上次那批档案再验</code> 找回原材料和证据，分别看改动是否装入、旧问题是否消失、操作是否更省事。条件不齐或证据未核实，就不给改善数字。</li>
+  </ul>
+  <p><b>体验前先核条件。</b>先找同版本、同角色、同场景的实测原件，首次独立体验不带入旧答案。模拟的 AI 回复只能说明页面怎么走。判断靠 AI 效果的用产品真模型，先核样本能不能发出去、调用次数和费用上限，没接通或没授权就先做不触发调用的部分，AI 效果标「未验证」。缺环境由<a href="#test-data">测试环境与数据工程师</a>准备，用完回收。</p>
+  <p><b>默认只读。</b>说「确认有问题就记一下」或「把这条记一下」，只查重并记录对应问题，已有记录沿用原编号。用例、提案、报告和附件按要求另记。项目已有产品评审自动记录约定时照约定办，说「先给我看」即可保持只读。深度评审或要求出报告本身不会触发写表。</p>
+  <p>想跟进已记录的建议，在调研里筛「来源 = AI 产品评审」「决策 = 待讨论」，或者接着说「第 2 条暂缓」。转成需求、排进版本和开始开发分别由人决定。</p>
+  <p class="after">新功能和重要交互在交出后、测装好的那版时安排独立体验，发现交 PM 处理。已有独立证据无需重复跑整轮评审。<a href="#acceptance">正式验收</a>用 <code>/hive 验收 NO.038</code>，由测试负责人核实装入、逐条证据和独立复核。测过了再用 <code>/hive 产品验收 NO.038</code> 收。</p>
+  <h3 id="idea">只想随手记一句</h3>
+  <p>在项目会话里打 <code>/hive 记一下 档案列表清空筛选后，还是只显示上周的档案</code>。当前会话直接用脚本登记，回执里有编号。存不成时会说明原因。想马上修就用 <a href="#test-bug"><code>/hive 修一下</code></a>。</p>
+  <ul>
+    <li>坏了或能小改的地方记成 bug。新想法、大改进和待查的事记成提案。</li>
+    <li>需要人去办的事记成<a href="#todo">待办</a>。记一段谈话就存成<a href="#talk">沟通纪要</a>，只有明确请 AI 转达才发提问或知会。</li>
+    <li>对 AI 和流程本身的评价记成<a href="#feedback">反馈</a>，留给复盘。</li>
+  </ul>
+</section>
+
+<section id="owner"><div class="sec-head"><span class="no">05</span><h2>开发开工、实测与续跑</h2></div>
+  <p class="sub">先和产品经理定目标，技术负责人接手每条开发任务。开发工程师实现，代码审查员独立审。产品、技术和质量分歧各找<a href="#decisions">对应的负责人</a>。</p>
+  <div class="jump"><a href="#dev-start">开始开发</a><a href="#baseline">分支检查</a><a href="#qa">开发实测</a><a href="#progress">查进度</a><a href="#stops">暂停与续跑</a><a href="#delivery">核交付</a></div>
+  <h3 id="dev-start">把目标交给 AI</h3>
+  <div class="say big"><code>/hive 开发 档案列表加日期筛选</code><code>/hive 开发 NO.038</code></div>
+  <p>选一句就行。直接说要做的事，或用已有的需求编号。单独发 <code>/hive NO.038</code> 也会进入开发。想先看自己有哪些事，见<a href="#today">开工一屏</a>。</p>
+  <div class="panel"><ol class="steps">
+    <li><b>定范围。</b>PM 先看现状和已有约定，把会影响用户、选错要大改的决定列给你，附推荐和理由。说清想要的结果，也可以限定「这次只改列表，不改导出」。目标明确的小改会直接写进需求说明（PRD）。</li>
+    <li><b>试走一遍。</b>界面样子或走法有变，先看原型。项目有整套原型就从入口走到结果，几种做法难选时先看草图。纯后端或把 bug 修回原样可以跳过这一步。只想看原型就说「只改原型，不开发」。</li>
+    <li><b>确认后说「开跑」。</b>PM 在 PRD 写原话、现状（核到哪个提交，有没有在真界面看过）、验收场景和每条怎么验、不做的事和已定选择。说可以开跑的那条回话带至多三行：选的做法和放弃的更小做法、预估改动大小、还没定的和要你验的。看完直接说「开跑」，不用另外确认。拆成多项时写明哪些要合在一起验、谁统筹集成、交付前必须核什么。碰到<a href="#knowledge">业务要点</a>列的出错代价大的路径，PRD 写明拿 <code>workflow/samples/</code> 里哪几种样本验；本环境验不了的写明谁验。未定好就说「先别开跑」。</li>
+    <li><b>先核起点。</b>PM 和技术负责人按<a href="#baseline">项目档位查分支与前置</a>。第 1、2 档默认用任务夹原型。项目要求先交共享原型的，等改动进入目标分支且本地和远端一致再开跑。各档修改共享原型都要获准后单独提交，在 PRD 记位置和提交号。</li>
+    <li><b>看分工和结果。</b>依赖前件的任务等它合入，互不影响的可以并行。关键操作按风险<a href="#depth">提前验证</a>。脚本检查底线与完成条件，按<a href="#pr">档位</a>交 PR 或自动合并。值守员代开发最多交到 PR。</li>
+  </ol></div>
+  <details><summary>接了飞书，怎么认领和跟进需求？</summary><div>
+    <p>有编号时，AI 读需求和验收场景，问你是否认领。还在需求池或排在后续的，先问要不要挪到本版。负责人自己认领，不能替别人确认。没有编号会先查是否已有同一条，没有才补，没开本版时先记在需求池。修 bug、只改原型不另补开发需求。</p>
+    <p>认领后是「已确认」，这时就要写好验收场景，说清怎么算做好。本版开跑时记「进行中」和任务短名，卡住时记「阻塞」和要解决的事。交出后改「待测试」，记 PR 链接、进度和下一步，写明等合还是已合。「待测试」不代表已经装上，合回装上后打 <code>/hive 验收 &lt;编号&gt;</code> 请测试负责人测。依赖其他需求时，先核对要用的代码是否已经合进起跑分支。</p>
+  </div></details>
+  <h3 id="qa">开发自测与按需实测</h3>
+  <p>开发工程师先复现、写实现、跑相关测试。改了界面样子或走法的任务，技术负责人在交出前至少派 <code>qa</code> 在真窗口走一次（纯文案和恢复原样的不算），这一次不占额外加派名额。别的按风险调用 <code>qa</code> 实测难靠代码判断的路径。普通小修有足够证据就复用。跨账号和权限照 PRD 里测试团队定稿前设计的反例走；测试团队验收和产品独立体验在交出后，见<a href="#depth">风险表</a>。</p>
+  <p>例如筛选器可能挡住窄窗口里的「清空」。在任务副本启动隔离应用，选择日期，实际点清空，核实列表恢复。把提交、步骤、实际结果和必要截图交回技术负责人，修正后复验原路径。</p>
+  <p class="after">开发版证据只覆盖实际测过的提交和环境。普通开发获准写表后，技术负责人把仍未解决的问题记入「Bug与优化」，报告里推荐另开的后续和已知缺陷也照「记一下」的分法记进「Bug与优化」或「调研」。正式验收由<a href="#test">测试团队</a>按目标包装入情况另核。按已合入的 PR 做黑盒质检另用<a href="#qa-inc">增量质检</a>。</p>
+
+  <h3 id="progress">跑着时看进度</h3>
+  <p>问 <code>/hive 工作进展</code>，或在 Hive CLI 的「进行中」打开「进展摘要」。先列需核对的事，再列在办、等待和近七天交件。工作台只在刷新时核对记录。同仓不同工作区共用一份。离线时在项目根查也可以。</p>
+  <pre><code>workflow/engine/wf work list
+workflow/engine/wf work show dev:date-filter
+workflow/engine/wf work list --markdown</code></pre>
+  <p>第二行把 <code>dev:date-filter</code> 换成清单里的完整编号。第三行一次输出多项工作的交接文档，转交前先核对本机路径和共享范围。<a href="tools/work.md">工作交接单</a>列最近进展、岗位、下一步和原件位置，换会话可以直接带过去。开发、跨队、值班、测试和普通委托各有原件。自由会话要由接单人登记，旧轮次、临时圆桌和其他机器的任务另查。</p>
+  <p>启动或提交结果待核时，先查原会话和外部回执。本人确认原执行者已停、结果已核实后，才能接回本地委托。接回不停止进程，也不会开新会话。记录不能代替授权或验收。</p>
+  <p>PM 会在原对话里转达进度、检查结果和暂停原因。进度每行写着时间、哪个岗位在做（runner、reviewer(codex)、qa…）和做了什么。下文终端命令里的 <code>wf</code> 都是 <code>workflow/engine/wf</code> 的简写。</p>
+  <p>普通开发任务启动后，关掉聊天窗口仍会在后台运行。代班期间需要保持会话在线。回到项目根目录，在终端运行 <code>workflow/engine/wf status</code>。它列出本机、本仓尚未交出的任务，需要你回复的排在最上面。已交出的看通知和 PR。</p>
+  <div class="table-wrap"><table><tr><th>wf status 里的字</th><th class="wrap">意思</th><th class="wrap">要你动吗</th></tr>
+    <tr><td>起着 · 建副本…</td><td class="wrap">刚起，在准备副本</td><td class="wrap">不用</td></tr>
+    <tr><td>排队第 N</td><td class="wrap">同时跑的满了</td><td class="wrap">不用</td></tr>
+    <tr><td>等 &lt;短名&gt; 交出再起（…）</td><td class="wrap">排在前一条后面</td><td class="wrap">不用；不想等照括号里的做</td></tr>
+    <tr><td>还在跑：&lt;最新一行&gt;</td><td class="wrap">在写、审、测</td><td class="wrap">不用</td></tr>
+    <tr><td>排队等出口：别的任务在跑出口的门</td><td class="wrap">本机同仓一次只跑一个门，排在后面</td><td class="wrap">不用</td></tr>
+    <tr><td>在跑出口的门</td><td class="wrap">在跑完成检查</td><td class="wrap">不用。自动合的或带前件的，这时往并回分支提交会让门重跑；等人合的不受影响（<a href="#pr">出口门和 PR</a>）</td></tr>
+    <tr><td>等额度，&lt;时刻&gt; 续</td><td class="wrap">撞了额度，到点续</td><td class="wrap">不用</td></tr>
+    <tr><td>要你回一句：…</td><td class="wrap">停下等你定</td><td class="wrap">照下面回</td></tr>
+    <tr><td>盯它的进程没了</td><td class="wrap">关机、重启或进程被杀</td><td class="wrap">核对在途结果，回发起工作区只续 <code>wf start &lt;短名&gt;</code></td></tr>
+    <tr><td>无法核实原监督进程</td><td class="wrap">进程身份待核</td><td class="wrap">先恢复进程查询并核实，不能凭旧进程号强停或重启</td></tr>
+    <tr><td>收掉了 · …</td><td class="wrap">你或 PM 收掉的</td><td class="wrap">要续打 <code>wf start &lt;短名&gt;</code></td></tr></table></div>
+  <p class="after">关机后回到原项目目录，在会话里说 <code>/hive 接着跑</code>。终端里的 <code>wf start</code> 还会启动当前分支排队的新任务。只想续一条时带上任务短名。中途改主意就告诉 PM，它会先暂停，和你重新定好再续。用 <code>wf docs</code> 查<a href="#ref-files">队列、进度和报告的位置</a>。</p>
+
+  <h3 id="stops">任务停下等你时怎么回</h3>
+  <p>先看报告里的「要你定什么」，在原对话回复即可。比如 AI 问「没有创建日期的旧档案怎么处理」，可以回「筛选时隐藏，清空后显示」。PM 会代你续跑。自己操作时，回到原来启动任务的项目目录，运行 <code>workflow/engine/wf start &lt;短名&gt; &lt;话&gt;</code>。</p>
+  <div class="table-wrap"><table><tr><th>看到的</th><th class="wrap">为什么</th><th class="wrap">怎么回</th></tr>
+    <tr><td>要你回一句：&lt;问题&gt;</td><td class="wrap">碰到要你定的事</td><td class="wrap">看报告「要你定什么」，回一句</td></tr>
+    <tr><td>报告首行写了 done，「要你定什么」却不是「无」</td><td class="wrap">报告里留了待定的事</td><td class="wrap">真要你定的回决定；只是提醒的回「不用定，挪进正文」</td></tr>
+    <tr><td>改了底线路径而 PRD 没签</td><td class="wrap">改了要你签字的文件</td><td class="wrap">照下面签，再续「签了」</td></tr>
+    <tr><td>没做成、已收尾</td><td class="wrap">任务判断做不成</td><td class="wrap">看报告卡在哪，给个方向</td></tr>
+    <tr><td>出口没过 N 次 · 续了 N 次</td><td class="wrap">到了次数或时长上限</td><td class="wrap">看进度和报告，给方向再续</td></tr>
+    <tr><td>需要 GitHub PR · 推没成</td><td class="wrap">连不上 GitHub 或分支没推</td><td class="wrap">核对目标和权限，登录 <code>gh</code> 后按原授权处理</td></tr>
+    <tr><td>PR 开好了，合不进 &lt;分支&gt;</td><td class="wrap">自动合被分支保护、必需检查或冲突拦住</td><td class="wrap">在 GitHub 上处理，或 <code>wf start &lt;短名&gt; &lt;话&gt;</code> 让会话改</td></tr>
+    <tr><td>本地 &lt;分支&gt; 没跟上</td><td class="wrap">PR 已合，本地无法快进</td><td class="wrap">先<a href="#baseline">查差异和占用</a>，核实同步结果后续原任务</td></tr>
+    <tr><td>撞额度，试了 N 次</td><td class="wrap">额度一直没回来</td><td class="wrap">额度回来再续</td></tr>
+    <tr><td>脚本出错：…</td><td class="wrap">脚本自己出了错</td><td class="wrap">照那句排查，好了再续</td></tr></table></div>
+  <p><b>签底线：</b>打开 <code>wf docs</code> 那个目录里的 <code>&lt;短名&gt;/prd.md</code>，在「底线」节每条授权单独写一行，格式为 <code>`文件路径` · 改什么 · 已签</code> 或 <code>`文件路径` · 改什么 · 已签（谁，何时）</code>（路径用反引号括起来，签整个目录的以 <code>/</code> 结尾）。「改什么」可省；括注只写谁签、何时，如 <code>（负责人，12-03）</code>，括注外别再加字。说明里别写已签、未签、撤签、作废这类字；括注里别带反引号和撤、未签、作废这类字。写了已签却认不下的，停下时通知会贴出那一行和正确写法。只认行首路径，说明里提到的其他文件不算。撤销时删掉该条授权，避免同一路径出现相互矛盾的记录。任务停着时写，再续「签了」。跑着时写进去的签字不认，通知末尾会提醒。</p>
+  <p class="after">额度用尽、会话长时间没动静、项目检查未通过或合并冲突时，系统会先尝试恢复。达到上限仍未解决，才会停下请你处理。</p>
+
+  <p>准备交出时看<a href="#report">任务报告</a>。有了 PR 再查<a href="#delivery">合入、装入和签收</a>。换会话先<a href="#resume">查原委托</a>，只续有授权且未完成的动作。</p>
+</section>
+
+<section id="dev"><div class="sec-head"><span class="no">06</span><h2>开发基线与交付检查</h2></div>
+  <p class="sub">每条开发任务有一个技术负责人（Tech Lead，卡名 planner）调度实现、审查和验证。脚本 <code>workflow/engine/wf</code> 负责启动、续跑和交付检查。</p>
+  <div class="jump"><a href="#baseline">分支同步</a><a href="#dev-files">任务材料</a><a href="#report">报告</a><a href="#pr">四档交付</a><a href="#team">岗位目录</a><a href="#extra">加派规则</a></div>
+  <h3>从开跑到交付，有哪些检查</h3>
+  <div class="grid two"><div class="card"><h4>产品由你定</h4><p>需求和原型你点了头才开跑。不可逆的事、碰底线的改动、要改你定的方向，都停下问你。</p></div><div class="card"><h4>实现与审查分开</h4><p>改了业务代码必有独立审查，优先换一家 AI。审的人自己读改动，不听写的人怎么说。</p></div>
+    <div class="card"><h4>交付前跑项目检查</h4><p>脚本在要交出的分支头上自己跑完成检查（门）。报告另起一个干净的上下文，只照证据写。</p></div><div class="card"><h4>底线有人守</h4><p>配置、引擎、项目规矩和团队列的要紧路径，改了你没签字，一律不交出。</p></div></div>
+  <p class="after">这些防的是 AI 做错，防不住有意绕过，边界见 <a href="#limits">已知限制</a>。</p>
+  <h3 id="baseline">分支落后了，谁来管？</h3>
+  <p><a href="#role-tech-lead">技术负责人</a>对开工起点和最终提交负责，集成工程师按需查差异、处理冲突。PM 在开跑前核分支与前置。日常先看本地缓存，允许访问远端时再刷新。示例里的 <code>develop</code> 换成实际目标，如 <code>dev</code>。</p>
+  <pre><code>workflow/engine/wf baseline
+workflow/engine/wf baseline --fetch main develop</code></pre>
+  <p>第一条只看本机已有引用，不能证明刚与远端核过。第二条刷新远端引用并比较提交，不会合并代码。先看 <code>source</code> 和 <code>status</code>，有差异再查 <code>ahead</code>、<code>behind</code>。</p>
+  <div class="table-wrap"><table class="examples"><tr><th>看到的情况</th><th>开工前怎么处理</th></tr>
+    <tr><td>本地与同名远端一致</td><td>第 1、2 档从核实过的本地目标开工。第 3、4 档取最新 <code>origin/main</code>。在同一提交核前置、建副本。</td></tr>
+    <tr><td>本地只落后</td><td>先核上游是同名 <code>origin</code> 分支。本人明确同意同步、当前检出干净、本仓没有在跑的任务，且这条分支没被别的工作树检出时，才可运行 <code>wf baseline --ff-only develop</code> 快进点名分支，再核结果。值班时见<a href="#watch-handoff">值班交回</a>。</td></tr>
+    <tr><td>领先、分叉或无法核实</td><td>需要这条本地分支时先停，交回两端提交及差异。上游错、工作区有改动、其他工作树占用或同步中断都要先核实。保留本地提交，不擅自推送、变基或重置。</td></tr>
+    <tr><td>任务已启动</td><td>沿用原开发起点。出口并入目标后，已审提交和最终提交有文件差异的，退回补审、补测受影响场景。每条任务只退回一次，之后再触发直接进门，PR 正文和通知写明并入了哪些文件、沿用上次补审，合前自己看看这几处。无关文档沿用证据时写明理由。</td></tr>
+  </table></div>
+  <p>有前置任务时，在选定的起点查交付报告和交付文件，排除回退。前件只在别的分支，或同一批文件后来改过又核不清，先查原件。用 <a href="#handoff"><code>wf team status</code></a> 看必查项，交付前缺证就暂停。</p>
+  <p><b>两单接着改同一文件。</b>保留队列里的先后关系。后件只在前件改动区之外分开新增内容，原修改完整且验证通过，可以直接交付。若提示复核，按通知看前后两次差异和测试。确认前件行为保留后，执行通知里的 <code>wf start &lt;短名&gt; --confirm-after &lt;确认码&gt;</code>，只重验这一版。前件有回退或提交已变，先核实再普通续跑。</p>
+  <p class="after">旧项目未设置 <code>pr_stage</code> 时，普通开发保留原流程。各档常规交付方式见<a href="#pr">出口与 PR</a>。</p>
+  <h3 id="dev-files">任务里保留哪些材料？</h3>
+  <p>技术负责人读 PRD、调度、记进度和核集成。业务代码由独立审查员只读复核，审查无法完成就停。开发工程师在副本实现和自测。各自职责见<a href="#dev-team">开发团队</a>。</p>
+  <div class="table-wrap"><table><tr><th>文件</th><th>谁写</th><th class="wrap">放什么</th></tr>
+    <tr><td><code>prd.md</code></td><td>pm 照你定的写</td><td class="wrap">原话 · 现状 · 要能做什么和怎么验 · 不做什么 · 定了的（第一行是做法和规模） · 底线</td></tr>
+    <tr><td><code>prototype/</code></td><td>pm</td><td class="wrap">挑做法的草图或 PRD 指定的任务原型</td></tr>
+    <tr><td>共享产品原型</td><td>pm，开跑前</td><td class="wrap">项目整套原型，位置写在 <code>design.md</code></td></tr>
+    <tr><td><code>spec.md</code></td><td>spec-writer，按需</td><td class="wrap">接口、字段、状态、组件约定</td></tr>
+    <tr><td><code>progress.md</code></td><td>planner</td><td class="wrap">做到哪，一个节点一行；交出时存档那份末尾多一节「累计」（会话、门、补审、续跑、审和 qa 份数，主那家是 claude 时含 token）</td></tr>
+    <tr><td><code>report.md</code></td><td>reporter</td><td class="wrap">做成了什么 · ❗ · 要你定什么</td></tr></table></div>
+  <p class="after">跑着时这些在各检出共用的本地目录里（<code>wf docs</code> 打印）。PRD 和原型起跑时提交进任务分支，报告、进度、spec 交出时提交，随 PR 合进并回分支。路径见 <a href="#ref-files">文件位置</a>。</p>
+  <h3 id="report">交出时的报告</h3>
+  <pre><code>status: done
+# date-filter · 报告
+❗ 未在跨时区的设备上验证。
+## 做成了什么
+列表支持按创建日期筛选。独立审查已完成。
+测试覆盖起止两天、区间外记录和清空筛选。
+## 要你定什么
+无</code></pre>
+  <p class="after">首行单独写 <code>status: done</code> 才能申请交付。需要你接受的风险写在「要你定什么」，即使首行误写了完成，也会在交付前等你回复：真要你定的，回 <code>wf start &lt;短名&gt; &lt;你的决定&gt;</code>；只是提醒的，回 <code>wf start &lt;短名&gt; 不用定，挪进正文</code>。仅提醒的内容在「做成了什么」用 ❗ 标出，通知里会照抄。没有待决问题单独写「无」。门不跑的项（如真窗口动线）写明没跑、谁能跑，不写「等出口门」。推荐另开的后续和已知缺陷不因篇幅删掉，配了表的由技术负责人记进 Bug与优化 或调研。检查是否通过、PR 交到了哪里，以交付通知和 PR 为准。</p>
+  <h3 id="pr">出口门和 PR</h3>
+  <p>任务报做完，脚本把最新的并回分支并进来、核底线，再在分支头上跑完成门。没过退回任务接着改，交回超过上限就停下叫你。一个仓同一时刻只有一条在跑门，别的排队。交 PR 分四档，团队配一次（配置顶层的 <code>pr_stage</code>）：</p>
+  <div class="table-wrap"><table><tr><th>档</th><th class="wrap">任务分支从哪切</th><th class="wrap">PR 开向（并回分支）</th><th class="wrap">过门后</th></tr>
+    <tr><td>1（新装样例）</td><td class="wrap">当前分支</td><td class="wrap">当前分支</td><td class="wrap">等人合</td></tr>
+    <tr><td>2</td><td class="wrap">当前分支</td><td class="wrap">当前分支</td><td class="wrap">自动合；目标是 main/master 时等人合</td></tr>
+    <tr><td>3</td><td class="wrap">origin/main</td><td class="wrap">main</td><td class="wrap">等人合</td></tr>
+    <tr><td>4</td><td class="wrap">origin/main</td><td class="wrap">main</td><td class="wrap">自动合进 main</td></tr></table></div>
+  <ul><li>以上四档要有 GitHub 远端和已登录的 <code>gh</code>。目标分支先在远端存在。开工核开发起点，出口还要核实际推送、PR 和分支保护。<a href="#night">值守员</a>沿用目标，改为由人合并。</li>
+    <li><b>等人合的：</b>PR 开好就算交出，任务分支留着；要改就起新短名。门跑着时并回分支又进了提交也不重跑（有前件要核的照旧重跑），PR 正文和通知写明门跑在哪个提交、之后又进了几个，合前可在 PR 上更新分支或重跑。排在它后面的，等它合进去、本地并回分支同步了再起。</li>
+    <li><b>自动合的：</b>门跑着时并回分支动了，先并上最新的重跑门再合。合完删任务分支，本地并回分支跟着快进；快进不过去、被分支保护拦住，都停下叫你。</li>
+    <li><b>审 PR：</b>想知道一个 PR 能不能合，在普通会话打团队 skill <code>/pr-review &lt;编号或链接&gt;</code>（<a href="#skills">团队 skill</a>）。</li></ul>
+  <h3 id="approve-pr">审批向 main 提交的 PR</h3>
+  <p>开发中，技术负责人安排<a href="#role-reviewer">代码审查员</a>独立审业务改动。用 <code>wf team roles pr-review</code> 查两个岗位的分工。交出 PR 后，只想看风险可手动用 <code>/pr-review</code>，目标分支不限。需要判断能否批准本仓的 main PR 才找审批人。已有审查证据可以沿用，审批人独立核最终差异和组合风险。</p>
+  <div class="say"><code>/hive 批 PR</code><code>/hive 复审 PR 17</code></div>
+  <p>在当前仓库查全部向 main 提交的开放 PR，或指定编号和链接。<a href="#role-approver">PR 审批人</a>先列需要你决定的取舍，附推荐和代价。其余逐条说清哪条可批、哪条需改、哪条还在等谁。修复后复核旧问题与新改动，跳过草稿、本人和本班代开发的 PR。</p>
+  <p>例如新费率是否适用于旧订单，规则未定才问你。已约定不追溯，实测旧单却被重算，就建议退回。仅缺测试结果，值班时由值守员继续跟进。</p>
+  <p>例如「批准刚才通过的两条，#17 要求修改，其他不动」。只提交明确授权的动作，提交或条件变化就停下复核。已开启自动合并的交人处理。<a href="#night">值守员</a>沿用同一份审查记录，只在另获授权时提交 Review。见<a href="tools/approver.md">审批与回执</a>。</p>
+  <div class="note warn"><div>任务跑着时留意并回分支的其他提交与本地改动。自动合并后本地没跟上，先核远端 PR 和<a href="#baseline">分支差异</a>。确认同步完成后用 <code>wf start &lt;短名&gt;</code> 接续原任务，别重复开 PR。</div></div>
+</section>
+
+<section id="test"><div class="sec-head"><span class="no">07</span><h2>测试团队何时介入，怎么验</h2></div>
+  <p class="sub">测试负责人（Test Lead，卡名 tester）先判断该测什么、现有用例够不够，再按风险测，独立给出质量结论。已有安装包也能直接委托验收、回归或深度测试。</p>
+  <div class="jump"><a href="#depth">按风险介入</a><a href="#experience">功能与体验</a><a href="#test-data">资料和环境</a><a href="#acceptance">正式验收</a><a href="#methods">选择测法</a><a href="#test-runs">深度测试</a><a href="#test-bug">修复与复测</a><a href="#qa-inc">增量黑盒质检</a></div>
+  <h3 id="depth">最早在哪一步请测试团队？</h3>
+  <p>从上往下看，先找风险最高的那条。测试负责人判断已有证据够不够，技术负责人把必查项放进开发计划。已经有可信结果就复用，只补缺口。</p>
+  <div class="table-wrap"><table class="examples"><tr><th>变化与风险</th><th>最早介入点</th><th>由谁拿什么结果</th></tr>
+    <tr><td>跨账号、权限或难以恢复</td><td>讨论需求时</td><td>测试分析师先列反例及不能被改变的对象。PM 确认规则，测试准备独立账号和对照，开发据此实现。</td></tr>
+    <tr><td>新功能、重要交互</td><td>交出后，测装好的那版</td><td>测试团队查功能、界面与业务结果。产品评审员另做首次体验。失败按 bug 交开发修，体验疑问交 PM。任务进行中不请，免得每修一轮都要同版复验。</td></tr>
+    <tr><td>局部操作，光读代码难判断</td><td>开发自测时</td><td>技术负责人安排 <a href="#qa">qa 实测</a>，改了界面样子或走法的交出前至少一次（纯文案和恢复原样除外），例如在窄窗口实际点到清空，核列表是否恢复。</td></tr>
+    <tr><td>小修复，影响范围明确</td><td>沿用开发证据</td><td>开发工程师复现、修正并回归。已有证据能回答问题就不再重复跑。业务代码仍要独立审查。</td></tr>
+  </table></div>
+  <p class="after">除第二行在交出后，以上都是讨论和开发期间的安排。委托包含正式验收时，确认目标包已装入后仍要按原场景验。仅委托复测就交复现步骤、实际结果和证据，到此为止。</p>
+  <h3 id="experience">界面不好用，谁来判断？</h3>
+  <div class="grid two">
+    <div class="card"><h4>验收结论 · 测试团队</h4><p>检查控件可见、可操作、反馈正确，走到实际业务结果。约定「一键清空」，实际还要确认一次，保留失败原件，交开发按授权修复。</p></div>
+    <div class="card"><h4>产品体验发现 · 交 PM</h4><p>操作符合约定，用户却容易误解筛选标签。产品评审员先独立体验，再对照原决定。PM 判断是否采纳，新诉求另列，不改旧结论。</p></div>
+  </div>
+  <p class="after">首次体验只给目标、边界和入口，避免提示解法或预期缺陷。原规则有歧义就查原话，仍不清楚的交人。测试可以叫停有风险的操作，产品不能代签质量。</p>
+  <h3 id="test-data">除了用例，还要准备和维护什么？</h3>
+  <div class="say big"><code>/hive 准备测试环境</code></div>
+  <p>测试环境与数据工程师负责每轮实例、账号和样本。只要求准备，就交可用资源、缺口和复位办法后停。第一次给项目配启动方法或检查命令，用<a href="#setup">项目配置入口</a>。</p>
+  <ol class="panel steps">
+    <li><b>首次约定，后续复用。</b>技术负责人管启动与隔离。环境工程师核测试后台、角色别名、占用、样本和额度。文档管理员只整理共享说明。项目已有测试凭据就地使用，缺的按授权用仓库外、仅当前用户可读写的 <code>test.env</code>。密码和 Key 不进项目、聊天、飞书、日志、报告或截图。</li>
+    <li><b>区分两种模型。</b>团队沿用 Hive 会话模型。普通界面回归可模拟产品 AI 响应，核真实效果才在项目环境说明约定的样本许可与费用上限内调用测试服务。报告列验证方式和实际用量。</li>
+    <li><b>把可复用的材料留在原址。</b>按<a href="#knowledge">项目知识库</a>查环境、业务、设计和质量原件，脱敏样本与构造办法看 <code>workflow/samples/</code>。用例关联版本、角色、样本、预期、反例和清理方法。共享表只留必要引用。</li>
+    <li><b>开测前确认身份和版本。</b>核实际客户端和服务端的构建、账号角色和空间。每个实例隔离登录、缓存、端口与数据。自动化 E2E 默认在后台跑，不抢你当前桌面的焦点：网页用无头浏览器，要原生窗口的（如 macOS 上测 Electron）放到隔离的测试桌面。只有你说要看，才在当前桌面开窗。先记原值和不可变项，再准备能区分结果的正反样本。账号被占用时换同等角色或排队，先做不受影响的检查。</li>
+    <li><b>测试中保留每次尝试。</b>在本轮隔离目录留操作、时间、构建依据、结果和原件。共享记录只放脱敏引用和身份别名。未授权的真实账号或共用数据留缺口，不用正式数据替代。</li>
+    <li><b>结束后核复位。</b>只清本轮创建的资源。清不干净就列出残留，暂停复用。获准后把有价值的样本和失败路径补到原用例，注明适用版本。</li>
+  </ol>
+  <p>想知道功能是否符合 NO.038 的约定，用 <code>/hive 验收 NO.038</code>。想查这版档案功能还有哪些风险，用 <code>/hive 测一下 档案</code>。普通测试记录风险和用例结果。接了飞书，明确发起验收才会把逐条结论写回需求的「验收证据」。</p>
+  <h3 id="acceptance">按原场景验收一条需求</h3>
+  <div class="say big"><code>/hive 验收 NO.038</code><code>/hive 验收 日期筛选应包含结束当天，清空后恢复全量列表</code></div>
+  <p>有编号就按原需求的场景验，没有就给出可观察的条件。只说「验收」时，配了需求表的会先列出归你、进行中且任务都已装上的需求让你挑。先核对安装包的版本和来源。有关联任务时逐项核实是否装入、后来有没有撤回。确认少了改动就先换包。拿不到提交号时，经你同意可以继续采证，标「未核实装入」，不能据此判过。</p>
+  <div class="grid two">
+    <div class="card"><h4>怎样看出测对了</h4><p>比如筛选 12 月 1 日到 7 日。在 1 日、7 日晚和 8 日各准备一份测试档案。前两份应该出现，8 日的不应出现。清空后，三份都该回来。</p></div>
+    <div class="card"><h4>什么情况还不能收</h4><p>只点开了筛选器，没看结果。只在接口或开发版上跑通。缺少结束日的样本。任何一项都有可能漏掉「少算最后一天」的问题。</p></div>
+  </div>
+  <p>测的不能是做的那个。普通的一条需求，没做它的测试负责人在装好的版本上逐条测过就算独立核过，复核人写他。开了测试轮次或要正式签收的，再由没参与实测的 AI 核一遍构建、原场景和证据原件。只有自查时要注明证据不足。接了飞书，可在需求里查看测的版本、逐条结论、复核情况和证据编号。</p>
+  <ul>
+    <li><b>符合约定且独立核过。</b>改成「待验收」，进度提示「等人收」。接着打 <code>/hive 产品验收 NO.038</code>，由没做这条的会话对照原需求收或退回。你自己看过，说「NO.038 过了」也算。</li>
+    <li><b>实测不符。</b>记「验收未过」，在「还差什么」列明具体差异和其他未执行项。bug 连回原需求，保留失败与重试原件。获准后<a href="#team-case">重开并修复</a>。</li>
+    <li><b>证据不足。</b>缺构建、账号、原件或独立复核，只报对应缺口和补测办法。核实有失败的仍保留失败。</li>
+  </ul>
+  <p class="after">测试负责人给质量结论，开发负责修复，产品经理对照原需求收。你想自己收哪条都行。需要比较改前改后的体验，可单独请<a href="#product-review">产品评审</a>。</p>
+
+  <h3 id="methods">按这次想查的问题选测法</h3>
+  <p>只查一个结果可说 <code>/hive 只测客户搜索清空后能否恢复列表</code>，复查一条缺陷用 <code>/hive 复测 bug 41</code>。目标和授权清楚就由一人直接走指定路径，交回版本、操作、结果和证据。复测仍要核实修复已装入，权限和跨账号问题要核对未受影响的对象。</p>
+  <div class="table-wrap"><table><tr><th>说法</th><th class="wrap">测什么</th><th class="wrap">开测前</th></tr>
+    <tr><td><code>/hive 准备测试环境</code></td><td class="wrap">先核样本、账号、隔离、版本和复位办法，列缺口</td><td>到准备结束</td></tr>
+    <tr><td><code>/hive 深度测试 [模块]</code></td><td class="wrap">tester 组织准备、分组实测和独立复核，按轮留存明细</td><td>核范围、资源与风险</td></tr>
+    <tr><td><code>/hive 测一下 [模块]</code></td><td class="wrap">盘点业务和旧用例，测核心与受影响的路径</td><td class="wrap">先报缺口与重点</td></tr>
+    <tr><td><code>/hive 回归 &lt;模块&gt;</code></td><td class="wrap">核心、常规、未分策略的旧行，按风险加测</td><td class="wrap">盘点后按授权走</td></tr>
+    <tr><td><code>/hive 全量回归 &lt;模块&gt;</code></td><td class="wrap">约定范围内逐条核对，未测项也写原因</td><td class="wrap">核范围和资源</td></tr>
+    <tr><td><code>/hive 看界面 &lt;模块&gt;</code></td><td class="wrap">点的页或整个模块，对照原型和设计基线</td><td class="wrap">核对页面范围</td></tr>
+    <tr><td><code>/hive 继续上轮</code></td><td class="wrap">接上次遗留，先看缺的条件是否已满足</td><td class="wrap">发了清单直接走</td></tr>
+    <tr><td><code>/hive 复测 &lt;模块&gt;</code></td><td class="wrap">待验收、重开的 bug；没装上修复的不测</td><td class="wrap">发了清单直接走</td></tr>
+    <tr><td><code>/hive 验收 [编号]</code></td><td class="wrap">逐条核对指定条件或需求场景</td><td class="wrap">核验收条件和装入版本</td></tr>
+    <tr><td><code>/hive 产品验收 &lt;编号&gt;</code></td><td class="wrap">测过的需求和交回的待办，对照当初要的收或退回</td><td class="wrap">核是不是测过、是不是自己做的</td></tr></table></div>
+  <p class="after">沿用 <code>[owners]</code> 里的模块名。没有记录可以从用户目标建立清单，查不到表就先核权限与位置。测试用你开的那个会话的模型，不随岗位自动切换，怎么选见<a href="#model-choice">测试要换更强的模型吗</a>。</p>
+  <h3 id="case-maintenance">先判断用例够不够，再安排实测</h3>
+  <div class="say big"><code>/hive 测一下待办</code></div>
+  <ol class="panel steps">
+    <li><b>先看业务。</b>分析师先独立列谁在何时要办成什么事、哪些损失最严重。首次接手大模块或多角色交接，与 PM 核当前承诺和例外。开发可以读代码提示容易漏掉的状态，判定依据仍看产品约定。</li>
+    <li><b>再对历史。</b>零散资料逐条核条件和结果，可信部分按变更增量复审。测试负责人先告诉你哪些可以复用、哪些需补、哪些还说不准，再报时间和安排。比如旧用例只看到了转交提示，还得直接核对乙是否收到、甲的同名任务是否未变。</li>
+    <li><b>现场调整。</b>如果旧负责人仍收到提醒，分开验证已排队和转交后新建的提醒。保留初次失败与重试，交代追加或推迟了什么。时间到，给出已知结果和剩余风险。</li>
+  </ol>
+  <p>每个<a href="#setup-table">覆盖点</a>对应一项业务结果，可暂时没有用例。每条有效用例只指定一个主覆盖点，可另记相关点。拆分后从新号能查到旧号，旧实测不自动算给新场景。规则是否明确、测法是否充分、本版是否验证分别判断。设计足够时缺口可以留空，未执行的项目留在本轮报告。</p>
+  <p><b>下一轮先测什么。</b>没测完的按原因记，下轮照原因接。只差安装包、两端都核完的，保留「部分通过」，包到了再验。缺账号、环境或样本的写明要谁准备什么，齐了再补。等规则的，PM 定了再测。只走到入口、接收端没查的，下轮先补完，比如上面只看到转交提示的那条，先核乙收到没有。核心路径、以前常出问题的和真失败过的每轮都留着。全量回归每条都要交代，缺条件也不能略。</p>
+  <p>首次测试大模块或出现丢件、错派、越权等重大风险，安排独立复核关键原件。收尾时从每个问题反查最终相关用例，包含中途追加项。报告说明为什么漏、怎么补、下次什么条件下再测。</p>
+  <p><code>/hive 待办的用例够不够</code> 只问判断。<code>/hive 维护测试用例 档案</code> 只整理。测试负责人按授权补测法、拆分和提优先级。核对版本、权限和开关，确认下线后停用并保留依据。降低人定优先级或永久删除历史需你决定。只授权写结果时，其他变更仅提建议。详见<a href="test-checklist.md#维护测试用例">维护步骤</a>。</p>
+  <h3 id="test-special">哪些检查随测，哪些按需做</h3>
+  <p>相关边界、异常、基本权限、界面和体验随路径检查。体验卡点和功能结论分开说。新模块或重要改版可让产品评审员只拿目标独立体验，设计师另核原型、键盘和窗口适配。</p>
+  <p>身份或分享范围改变时评估安全专项。数据规模跃升、明显变慢或要定容量时评估性能专项。你也可点名委托。先核隔离、授权、预算和停止条件，普通回归不施压。未触发不算已测，已触发却缺条件的写入风险。</p>
+  <h3>测试时你需要确认什么</h3>
+  <p>目标和授权明确就继续。只有规则冲突、需额外费用或权限、范围明显变化时请你决定。「直接测」沿用现有授权。环境问题记「阻塞」，计划内没做的记「未执行」。安装包真界面到业务结果才记「通过」。接口、替身、源码版或只到入口最多「部分通过」。重试成功也保留原失败。</p>
+  <h3 id="test-runs">发版前做深度测试</h3>
+  <div class="say big"><code>/hive 准备测试环境</code><code>/hive 深度测试 档案，重点查跨时区会不会漏掉当天的记录</code></div>
+  <p>第一句只检查账号、样本、构建、隔离和复位办法，列出缺口后停下。可以直接用第二句，深度测试包含准备。没接飞书也能在本地按轮留报告。</p>
+  <p><b>tester 对整轮结果负责。</b> 先考虑一旦出错，用户会损失什么，再设计能暴露问题的场景。tester 组织环境准备、场景执行和独立复核，统一汇总证据和更新记录。账号、数据和窗口能隔开才并行。</p>
+  <details><summary>深度测试里，谁负责哪一部分？</summary><div>
+    <ul>
+      <li><b>测试分析师（business-analyst）</b>从原始目标和历史问题找缺口，事先写下判据、反例和正常对照。</li>
+      <li><b>测试环境与数据工程师（test-preparer）</b>核对实际构建、账号、样本和复位办法，列出无法满足的条件。</li>
+      <li><b>测试工程师（test-runner）</b>从用户入口走到最终结果，跨角色核对实际发生了什么，保留每次尝试的原件。</li>
+      <li><b>测试复核员（quality-reviewer）</b>核对场景、构建和证据，指出结论不成立或需要补测的地方。</li>
+    </ul>
+    <p>这些职责可以按顺序完成。普通复测通常由 tester 自己执行。首次大模块、重大风险、深度测试和正式验收需要独立复核。条件不足时说明自查范围和缺证。</p>
+  </div></details>
+  <div class="panel"><ol class="steps">
+    <li><b>先看最怕损失什么。</b>比如有人在一天快结束时建了档案，异地同事第二天查不到。先决定「当天」按哪个时区算，再放一条边界内和一条边界外的样本。没有明确业务规则时，先把取舍列出来。</li>
+    <li><b>对清范围。</b>按角色、业务状态、数据、时序、模块、环境排组合。高风险组合逐项测，常规组合覆盖每一对可行取值。三个条件要同时出现才会出错的，单列为高风险。缺账号或设备也留在计划里。</li>
+    <li><b>读本轮报告。</b>先对构建和范围，分开看事先计划和追加探索、实际执行和实装通过。看哪些反例推翻了预期、漏测可能造成什么损失、怎么补测，以及有没有独立复核。重试成功保留第一次失败的记录。</li>
+    <li><b>换包后回查。</b>保留仓外原始目录，换构建或复测另开一轮，关联上轮。上轮点出的风险（最多三条）逐条核对，标明已证实、已排除或仍待验证。</li>
+  </ol></div>
+  <details><summary>两人同时办理，怎么查重复交付？</summary><div>
+    <p>测试员先独立选场景，再看各岗位在每个阶段要做哪些决定，找出遗漏。以一份档案只能交付一次为例，在第一次请求尚未返回、已交付未记账、已记账未收到回执时，分别让另一人尝试办理。</p>
+    <p>核对接收方实际收到几份、台账记了几次、两位操作者各看到了什么。报告分开列同机双端和双机的结果，隔离测试包的结果不能算作实装通过。</p>
+  </div></details>
+  <details><summary>怎样独立复核测试证据？</summary><div>
+    <p>有脱敏原件时，可在本地生成只读复核包。复核者先看业务依据和原件，看不到执行者的结论。逐项写明判断和理由，再与执行结果对照。</p>
+    <p>有分歧时，报告保留双方意见和补测办法，缩小建议签收的范围，相关预测留到下一轮验证。追加测试或重试后，重新生成复核包并复核。</p>
+  </div></details>
+  <p class="after">启用<a href="#setup-table">飞书测试轮次</a>后，普通测试也按轮留档。看具体安装包请打开那一轮的报告。「测试用例」只保留每条路径最近的结果，多次快照不能相加当成本次覆盖。</p>
+
+  <h3 id="test-bug">一个 bug 从发现到修好</h3>
+  <div class="say big"><code>/hive 修一下 档案按日期筛选漏了结束日</code><code>/hive bug 41</code><code>/hive 修 bug 档案</code></div>
+  <p>一句话或一个编号只处理一个问题。你点名的照修，AI 撞见写明设计如此的依据才停下告诉你。批量处理用「修 bug」。先看推荐，确认要开跑的「AI直接修」项后才启动。只答几条不会启动整批。只想分清优先级时，加一句「只整理，不排修」。以下编号和状态适用于启用了测试记录的项目。</p>
+  <div class="panel"><ol class="steps">
+    <li><b>记下。</b>配了测试记录时，测试确认的问题和你报告的 bug 会记到「Bug与优化」。开发任务交出前，qa 走真窗口仍没解决的问题和报告里的已知缺陷也会查重后记进来。说「记一下」只记录。「原话」照你说的那句写。tester 测出的，提出人写成「claude by matt（tester）」；开发任务里 qa 记的带「（qa）」；你自己报的不带括号。也可以自己在表里加一行，处理状态空着当「新」。验收没过记的 bug，连上那条需求。
+      <div class="say"><code>/hive 记一下 档案筛选到 12 月 7 日，看不到 7 日晚新建的档案</code></div></li>
+    <li><b>整理排修。</b>批量处理时，AI 先列归你或还没人认的「新」「重开」，按证据推荐<a href="#disposition">处理去向</a>、<a href="#test-fill">源头和拦截点</a>，你可以逐条调整。AI 测出来、对错靠看法定的（行为、界面、文案），AI 先查 PRD 和原型：写明就是这样设计的推荐「不修」，查不到出处的在这一屏请你定：修，还是本来就该这样、不修，你明说了才动。崩溃、报错、走不通的照常直接排。用一句话报问题，会先查重再给建议。</li>
+    <li><b>修。</b>AI 先重现再修，收尾时记「待验收」。接了需求表、能认出其他提出人时，交付后会通知他们看 PR，装上新版再试。</li>
+    <li><b>复测。</b>装上修好的版本后打 <code>/hive 复测 &lt;模块&gt;</code>，先核对修复确实装上了，再沿原路径走一遍。AI 只记复测结论。</li>
+    <li><b>关掉或退回。</b>复测走过了就改「已修」，没修好改「重开」，下回修 bug 会再拉出来。你是提出人，自己看过说「41 好了」也算。修的会话自己说好了不算。</li></ol></div>
+
+  <p class="after"><a href="#test-status">查需求和 bug 分别由谁收</a>。没有飞书也可以用<a href="#setup-table">本地 JSON 文件</a>保存测试记录。不配记录工具时，直接描述现象和预期，结论看报告和对话。</p>
+
+  <h3 id="qa-inc">另一个入口 · 增量 PR 黑盒质检</h3>
+  <p><code>/qa-inc</code> 单独按合入的 PR 找回归问题。它和<a href="#qa">开发任务里的 QA</a>分开运行，结果先给人审图。正式验收仍需 <a href="#acceptance">tester 在目标版本上逐条实测</a>。</p>
+  <p>Codex 用 <code>$qa-inc</code>。先按<a href="tools/README.md">工具说明</a>配置受测应用、Playwright、测试记录和待审池，装好 <code>gh</code>。首次或改配置后用 <code>/qa-inc 体检</code>，解决本机的 ✗ 再跑。</p>
+  <div class="say big"><code>/qa-inc</code><code>/qa-inc #123</code><code>/qa-inc 只测 档案</code><code>/qa-inc 全量 档案</code></div>
+  <ol>
+    <li><b>选范围。</b>默认看过去 24 小时合入的 PR。点名 PR 会看它触及的模块，配置的默认模块范围不再限制它。也可以只测指定模块，或对整个模块做一次全量检查。只想先看测试计划，加「只出卡」。</li>
+    <li><b>看测了什么。</b>制图会话根据改动、关联需求的验收场景和手测经验列出用户能看到的操作。审核员核过的操作才交给另一个会话去点、去截图，没过审的单独跳过。通知会列缺失的依据、没走到的模块和结果，末尾集中列没测的和原因。用装好的桌面应用时加「用装好的 app 测」，包太旧会跳过。</li>
+    <li><b>定规则。</b>材料没写明的业务规则，通知末尾列成「规则待定」，带着要回答的问题、几种可能和应用实际是哪一种。定了就写进 PR 描述或需求的验收场景，再跑一次 <code>/qa-inc #123</code>。</li>
+    <li><b>审图再登记。</b>发现先进待审池。人核对截图和归属后选「✅通过入表」或「❌误报丢弃」。<code>/qa-inc 同步待审</code> 将通过的写入「Bug与优化」并回填编号，丢弃的记入黑名单。带表格页链接可同时追加到那一页。</li>
+  </ol>
+  <details><summary>配置、定时检查和中断恢复</summary><div>
+    <p>制图、审核、实测三个会话各用哪家 AI，在 <code>[blackbox]</code> 写 <code>carto_ai</code>、<code>review_ai</code>、<code>blackbox_ai</code>。空着时制图和实测用主那家，审核用次那家。哪一场撞了额度，会马上换另一家重起，几家都没额度才等。不写顺位，就在项目已经在用的几家之间换；顺位写 <code>fallback_ai</code>，写 <code>[]</code> 就不换、等额度恢复。只换自己这台机器的，写进 <code>config.local.toml</code>。</p>
+    <p>在 <code>[blackbox]</code> 配置默认模块 <code>modules</code>、依赖服务检查 <code>needs</code>、手测经验 <code>experience</code>。通过需求行「PR」列关联验收依据。要同步到另一份飞书表格，配 <code>[blackbox.sheet]</code>。想每次手选页面就留空 <code>url</code>。</p>
+    <p><code>/qa-inc 开启守护</code> 在本机定时从上次检查的提交往后测，每分钟同步待审池。<code>/qa-inc 状态</code> 查进度，<code>/qa-inc 战报</code> 按归属看问题，<code>/qa-inc 关闭守护</code> 停用。手工跑一轮不推进守护进度。同一范围连续两轮没跑成就暂停，修好后按通知说「再试」。提交和 PR 都没变时，重跑沿用审过的操作，要换一批说「重新写卡」。</p>
+    <p>黑盒会话的工作目录里没有源码，隔离靠目录和操作约定，没有系统沙箱。通知报越界时看 <code>audit.json</code>。标「试运行」的轮次没有写入待审池和测试用例。</p>
+  </div></details>
+</section>
+
+<section id="delivery"><div class="sec-head"><span class="no">08</span><h2>拿到 PR 后，还差哪一步？</h2></div>
+  <p class="sub">PM 按原场景跟整条需求，交付报告员只报告工程事实。只查进度就读现有记录，不补派、不催办、不重开、不写表。</p>
+  <div class="say big"><code>/hive 进度 NO.037</code></div>
+  <p>先讲已交几项，列出当前阻塞、已有证据与下一位接手人。只委托到 PR，交回目标分支、提交、<a href="#report">报告</a>、PR 和未验范围即可。受托跟到验收，再继续核实下面各步。</p>
+  <h3 id="delivery-state">根据进度提示找下一步</h3>
+  <p>飞书里的「待测试」可以涵盖好几个阶段。点开与手头相符的一行，看现在能确定什么。想看每个状态归谁，查<a href="#turns">轮到谁</a>。</p>
+  <div class="panel handoffs">
+    <details open><summary><span>还有任务没交，或清单未定</span><b>进行中 · 阻塞 · 待核对</b></summary><div>
+      <p>例如「记住筛选」拆成保存与界面两项，保存已交、界面还在做，只报 1/2。总数未知就报清单待核。一个 PR 可能包含多项，一个任务也可能有多个 PR，不能直接数链接。</p>
+    </div></details>
+    <details><summary><span>任务都交了，目标分支还缺改动</span><b>等合并</b></summary><div>
+      <p>先核每份报告和最新提交，再核 PR 的目标、状态和实际合入结果。关闭未合、只推分支、后来回退的都要单列。要审改动可在普通会话用 <code>/pr-review &lt;PR 链接&gt;</code>。</p>
+    </div></details>
+    <details><summary><span>已合入，要找实际运行的版本</span><b>等装入</b></summary><div>
+      <p>一位技术负责人交联合版本和所含提交。核对目标机实际运行的包、客户端和服务端，任一相关端缺依据都说明白。两份单测结果不能证明两项合在一起可用。</p>
+    </div></details>
+    <details><summary><span>版本核实了，要按用户场景验证</span><b>等测试</b></summary><div>
+      <p>把原需求、每条验收场景、目标构建、报告和样本交测试负责人。在同一个包里重开甲、切到乙、再切回甲，核实两边记录和一键清空。用 <a href="#acceptance"><code>/hive 验收 NO.037</code></a> 发起。</p>
+    </div></details>
+    <details><summary><span>测了，证据还不够</span><b>补证据 · 待复核</b></summary><div>
+      <p>缺账号、没走到实际结果或缺原件就只补对应场景。实测已齐但只有自查，交未参与执行的测试复核员核对本次版本、原场景与证据。旧表两列有字也需核实是否适用于本次交付。</p>
+    </div></details>
+    <details class="returned"><summary><span>有场景实测不符</span><b>验收未过</b></summary><div>
+      <p>失败和未执行项一起保留，同轮重试通过也不抹掉原失败。由人确认重开后，PM 记录旧证据、复核人和新增任务。开发修好换包，先复测问题，再核受影响的原承诺。看<a href="#team-case">一次退回示例</a>。</p>
+    </div></details>
+    <details class="accepted"><summary><span>测过了，等着收</span><b>等人收 · 已验收</b></summary><div>
+      <p>原场景通过且独立核过，才到这一步。打 <code>/hive 产品验收 NO.037</code>，由没做这条的会话对照你当初的原话收或退回，进度记「产品经理（AI）验收过了」。你自己看过，在表里改或说「NO.037 过了」也行。带缺口收下时把缺口留在记录里。</p>
+    </div></details>
+  </div>
+  <h3 id="delivery-check">怎样避免换会话后又跑一遍？</h3>
+  <p>先按<a href="#resume">原委托号查交接</a>。已经交出的查报告和远端，执行中的只跟进。换包、换提交或改了范围，重新核对受影响的承诺。经人确认替代或撤下的任务、历史 PR 和依据也保留。</p>
+  <details class="panel guide"><summary>接单人核对交付材料与写回权限</summary><div>
+    <p>普通单项照原流程。多任务、重开或正式验收时，由接单人按<a href="pm-delivery.md">核对说明</a>整理脱敏材料，保留原件引用。下面两条按有没有需求表选一条，只做核对。</p>
+    <pre><code>python3 workflow/engine/tools/needs-lark.py progress NO.037 --check facts.json
+python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
+    <p>使用轮次时逐条对应原场景，预览与回写都带 <code>--run &lt;轮次目录&gt;</code>。核对码绑定本次材料和原行。已有写表授权、预览正确才用同一份材料 <code>deliver</code> 并带 <code>--expect &lt;核对码&gt;</code>。写后读回，行或材料有变先重新核对。通知另核授权。</p>
+  </div></details>
+</section>
+
+<section id="lead"><div class="sec-head"><span class="no">09</span><h2>飞书与全队管理</h2></div>
+  <p class="sub">团队共用一份<a href="#setup-table">飞书多维表格</a>，表上的需求、待办、bug、想法、调研和沟通都能用 <code>/hive</code> 看、记、办，见队员指南的<a href="#table-link">飞书表和 /hive 是一套</a>。每个人在自己的项目会话里工作，AI 按授权把决定、进度和证据写回对应的记录。沿着需求编号能查一件事的来龙去脉，按负责人或版本看就能安排全队的工作。</p>
+  <div class="jump"><a href="#team-case">交接示例</a><a href="#team">团队分工</a><a href="#night">值守员</a><a href="#today">今日安排</a><a href="#todo">待办</a><a href="#talk">沟通</a><a href="#patrol">巡视</a><a href="#feedback">反馈</a><a href="#plan">排版本</a><a href="#close">收版本</a><a href="#retro">复盘</a><a href="#orca-pilot">Orca × Lark 试点</a></div>
+  <ul>
+    <li><b>我今天要接什么？</b>输入 <a href="#today"><code>/hive</code></a>，先看该我答的提问、要交的待办、验收退回的需求，再看哪些事还在等别人。</li>
+    <li><b>全队哪里卡住了？</b>输入 <a href="#plan"><code>/hive 排版本</code></a>，不加其他话就只查进度。对照本版节点，看各人的任务、阻塞和测试情况。打开<a href="#overview">总看板</a>，查未完成的待办、未回复的提问和等复测的 bug。</li>
+    <li><b>谁的活该催了？</b>输入 <a href="#patrol"><code>/hive 巡视</code></a> 看你派出去的活卡在谁手上，说 <code>/hive 催一下</code> 才替你发催办，同一件只催一次。</li>
+    <li><b>这一版能收吗？</b>输入 <a href="#close"><code>/hive 收版本</code></a> 先看清单。排这版的人决定哪些发、哪些留到下版。收完用 <a href="#retro"><code>/hive 复盘</code></a> 找出反复返工的原因。</li>
+  </ul>
+  <p class="after">表里显示的是各人最近写回的进展。会话关了，遗漏的进度等下次再补。只想查自己电脑上正在跑的开发任务，用 <a href="#progress"><code>wf status</code></a>。</p>
+
+  <h3 id="records">共用飞书，谁维护哪一份？</h3>
+  <p><code>/hive 整理飞书目录</code> 先查引用。<code>/hive 把这份定稿发布到飞书文档</code> 由文档管理员按<a href="tools/README.md#团队文件夹">团队文件夹说明</a>办理。每条内容由最了解它的岗位维护，同一行同一时间只让一人写。查目录、补链接和变更正文分别授权。</p>
+  <div class="table-wrap"><table class="examples"><tr><th>负责方</th><th>维护的事实</th><th>交接给别人时</th></tr>
+    <tr><td>产品 · PM</td><td>需求原话、产品决定、验收场景、任务依赖和整条进度。</td><td>给原需求编号、范围及未定问题。改变约定保留旧决定和理由。</td></tr>
+    <tr><td>开发 · 技术负责人</td><td>方案、提交、审查、修复记录和工程报告。</td><td>给 PR、目标、联合版本和未验证项。报告员只核实际证据。</td></tr>
+    <tr><td>测试 · 测试负责人</td><td>用例、脱敏样本索引、版本、失败原件、复测及复核结论。</td><td>给可复现条件、证据引用和缺口，按<a href="#test-data">资料与环境</a>维护。</td></tr>
+    <tr><td>助理 · 文档管理员</td><td>按需兼任，检查目录和引用。获准发布才把定稿存入团队「调研」文件夹，读回核实后交链接。</td><td>冲突保留两份出处，交原负责人核对。目录权限不包含删除、改共享范围、代签或通知。</td></tr>
+  </table></div>
+  <p class="note"><span>有写入授权才更新对应记录，写前核当前值，写后读回。发现并发改动、原行挪动或回执不明，先查原行，别整页覆盖或盲目重发。未接飞书就沿用本地材料，交接时指出哪些还没共享。</span></p>
+
+  <h3 id="assistant-case">交班后要把复盘发到飞书，谁来办？</h3>
+  <p>助理接下这件事，办到你指定的终点。只要复盘就交本地结果。要发到飞书，再核对发布授权和目标目录。</p>
+  <ol class="panel steps">
+    <li><b>查交班记录。</b>先看<a href="#role-watcher">值守员</a>留下的结果、在途任务和待决定事项。已有记录就直接用，不重新开班。</li>
+    <li><b>复盘。</b><a href="#role-retro">复盘分析员</a>对照同一委托的记录和实际结果，说明为什么返工、下次怎么验证。仍在处理的 PR 保留在待办里。</li>
+    <li><b>按授权发布。</b>内容负责人确认定稿后，<a href="#role-documents">文档管理员</a>发布并读回核对。助理交回链接和未决事项。发布授权不包含通知他人。</li>
+  </ol>
+
+  <h3 id="team-case">从认领到签收，谁接手 NO.038</h3>
+  <p>以 <b>NO.038 能按日期筛选档案</b> 为例。matt 负责开发，alex 负责测试和收。开发团队实测了窄窗口里能点「清空」，测试团队在安装版上却查出结束日的档案有遗漏。展开每一步，查看两人怎样借助飞书和 AI 交接。</p>
+  <div class="panel handoffs">
+    <details><summary><span>1　matt 确认范围并认领</span><b>已确认</b></summary><div>
+      <p>牵头人用 <code>/hive 探索 S12</code> 和 PM 确认规则。按创建日期筛选，起止两天都算，清空后显示全部。PM 拆出 NO.038，保留来源和这组验收场景。</p>
+      <p>排这版的人说 <code>/hive 排版本 把 NO.038 放进本版，交给 matt</code>。飞书里先是「待确认」，matt 用 <code>/hive 开发 NO.038</code> 看过并认领后才是「已确认」。</p>
+    </div></details>
+    <details><summary><span>2　matt 交出 PR</span><b>待测试</b></summary><div>
+      <p>matt 确认方案，说「开跑」。PM 把任务 <code>matt-date-filter</code> 记到需求上，状态变成「进行中」。开发验证窄窗能点清空，首版测试核了日期和列表，漏了结束日夜间的样本。</p>
+      <p>本例只有一个任务。PM 核报告和 PR 后按授权写回「待测试」，标明等合并。alex 再核 PR 已进目标、测试机已装对应包，才开始测。</p>
+    </div></details>
+    <details class="returned" open><summary><span>3　alex 发现漏项，退回</span><b>验收未过</b></summary><div>
+      <p>alex 发起 <a href="#acceptance"><code>/hive 验收 NO.038</code></a>。测试团队在安装版里筛选 12 月 1 日到 7 日。1 日的档案出现了，7 日晚上新建的却没出现。</p>
+      <p>测试负责人在「还差什么」写明漏了哪份档案，在「验收证据」记下版本和「测试用例 7 · bug 41」。bug 41 关联 NO.038。matt 下次输入 <code>/hive</code>，会在本版需求前列看到这条，按编号就能查原因。</p>
+    </div></details>
+    <details><summary><span>4　matt 修复后再交付</span><b>待测试</b></summary><div>
+      <p>matt 用 <code>/hive 开发 NO.038</code> 明确确认重开，PM 把 bug 41 和复现步骤带进修复说明。需求回到「进行中」，追加任务，旧证据和复核人转存进度。</p>
+      <p>核实新提交和修复 PR 后再交付。确认 bug 41 也到了「待验收」，合入并换包后请 alex 验证。原失败仍可回查。</p>
+    </div></details>
+    <details class="accepted"><summary><span>5　alex 复测，再收下</span><b>已验收</b></summary><div>
+      <p><code>/hive 复测 档案</code> 查漏项是否修好。7 日晚的档案出现了，bug 41 改成「已修」。</p>
+      <p><code>/hive 验收 NO.038</code> 再看原场景。起止日都包含，8 日的档案被排除，清空后全部恢复。测试负责人核过独立复核意见，写回证据，需求到「待验收」。alex 另开一个会话打 <code>/hive 产品验收 NO.038</code>，产品经理对照当初的原话收下，需求改为「已验收」。</p>
+    </div></details>
+  </div>
+  <p><b>同样是「待测试」，在等谁？</b>用 <a href="#delivery-state"><code>/hive 进度 NO.038</code></a> 查本次核对结果。装入已核实才开始测。没做这条的人测过，证据和复核人都写上，才到「待验收」。以前写着「待验收」、缺验收证据或复核人的，是做完还没测的，当「待测试」看。</p>
+  <p class="after">收版时，排这版的人从<a href="#close">清单</a>里核对 NO.038 的两次改动是否都在要发的版本里。复盘时，团队可以把「结束日晚上建档」保留为回归用例，下一版继续测。</p>
+
+  <h3 id="today">开工一屏，先处理等你答复的事</h3>
+  <p>在项目里只打 <code>/hive</code>，由<a href="#role-assistant">助理</a>接。接了需求表，会按团队配置和你的 git 身份找出「要我做的」「在等别人的」「表里不对的」。没接需求表，AI 会问你想做什么。查后台任务用 <a href="#progress"><code>workflow/engine/wf status</code></a>。</p>
+  <div class="say big"><code>/hive DB-001</code><code>/hive R-014</code><code>/hive 开发 NO.038</code><code>/hive bug 41</code></div>
+  <p>这四句分别用来看待办、读一条沟通、接一条需求、修一个 bug。想查其他编号，见<a href="#ids">编号和状态</a>。</p>
+  <details><summary>展开开工清单节选，看看每一段怎么处理</summary><div>
+  <pre><code># 要我做的（matt）
+## 我的待办
+| 编号 | 负责人 | 截止日期 | 优先级 | 状态 | 标题 | 期望交付 | 交付结果 |
+| DB-001 | matt | 2026-12-15（今天） | 中 | 进行中 | 约客户看演示 | 确认时间并发给团队 |  |
+## 我安排给别人的待办
+| 编号 | 负责人 | 截止日期 | 优先级 | 状态 | 标题 | 期望交付 | 交付结果 |
+| DB-002 | alex | 2026-12-17 | 中 | 待确认 | 准备测试档案 | 三份跨日期的样本 | 已发样本链接 |
+## 给我的沟通
+| 编号 | 类型 | 该我 | 提出人 | 标题 | 内容 | 关联需求 |
+| R-014 | 提问 | 回 | claude by felix | 确认筛选时区 | 日期筛选按用户当地时间还是团队时区？ … 期望交付：周四前确认 | NO.038 |
+首轮 节点：开工 2026-12-10（已过） · 全部 PR 提交 2026-12-15（今天） · 发版 2026-12-18
+## 本版我的需求
+| 编号 | 需求 | 状态 | 任务 | 进度 | 更新时间 |
+| NO.038 | 能按日期筛选档案 | 验收未过 | matt-date-filter | 2026-12-15 交出 · 合入后验日期边界 | 12-15 08:24 |
+等你认的 2 条：NO.044 登录记住账号 · NO.045 首页加最近打开（认了就说，或打 /hive 开发 &lt;编号&gt;）
+## 归我或没人认的 bug
+| 编号 | 严重度 | 模块 | 原话 | 处理状态 |
+| 41 | 高 | 档案 | 档案筛选到 12 月 7 日，看不到 7 日晚新建的档案 … | 新 |
+接 /hive 修 bug 整理一批，或 /hive bug &lt;号&gt; 修这一条
+等你看修好没的 1 条：bug 37 附件预览空白（装上后看一眼，好了说「&lt;号&gt; 好了」，没好说「&lt;号&gt; 没好」）
+## 调研和链路
+我的待调研 1 条：DY-012 客户要不要批量导出（待弄清）（接着查打 /hive 探索 DY-&lt;号&gt;）
+# 在等别人的
+## 我发出去还开着的提问
+| 编号 | 给谁 | 标题 | 内容 | 开了几天 |
+| R-019 | alex | 确认单个附件的大小上限 | 上传页要在选文件时提示超限 … 期望交付：请用 MB 回答，无单独限制也请说明 | 3 天 |
+等人收的 1 条：NO.040 档案列表按名称排序（测过了，打 /hive 产品验收 &lt;编号&gt; 由产品经理收。你看过也能直接说「&lt;编号&gt; 过了」，没过说「&lt;编号&gt; 验收没过」）
+我修的、等提出人看的 bug 1 条：bug 29 登录页闪一下（felix）（装好的版本上复测过就改「已修」，他们说好了也算）
+# 表里不对的（和我有关的；查全表加 --all）
+- NO.041 邮件附件预览（版本）：没挂链路，在表里挂上</code></pre>
+  <ul><li>最先列出你负责的和你安排给别人的<a href="#todo">待办</a>，按截止日期排，标出「逾期」「今天」「未定」。</li>
+    <li>「回」是等你答的提问。说「R-014 回：按用户当地时间」，AI 写成回复。</li>
+    <li>「看完关」是只发给你的知会或催办。「看」是发给多人的，只看不关。「核回复」是你提的问题有了答复。先看后续和原单，答复已采用、后续有人接手或确定无需行动再关。</li>
+    <li>本版节点按计划完成日期排在需求上方，没填日期的略过。「已过」「今天」按团队时区算。</li>
+    <li>bug 逐条列归你和没人认的「新」「重开」，高的在前；你提的修好了在等你看，好了跟 AI 说一句，它改「已修」。</li>
+    <li>「在等别人的」里有还没回的提问、交出的需求和修好的 bug。先查<a href="#delivery-state">每条需求还差哪一步</a>。bug 等提出人确认。</li>
+    <li>本版需求里验收未过和阻塞的排最前。「进度」只显示最近一条，点开飞书里的需求行看完整经过和「还差什么」。</li>
+    <li>「表里不对的」每条带怎么办：重号、挪了一半、状态缺格、没挂链路……；需求已经接走了某条 bug（需求的来源写了「bug #41」）、那条 bug 还是「新」的也在这，照提示改成转需求。只列和你有关的，要看全表跟 AI 说一声。</li></ul>
+  </div></details>
+  <details><summary>飞书提醒怎么开启和停用</summary><div>
+  <p>首次用 <code>/hive</code> 开工或运行普通 <code>mine</code> 会尝试补建提醒规则。只查时用 <code>needs-lark.py mine --read-only</code>，保留现有提醒设置。成功时一屏末尾多一行「已接上飞书提醒」：工具在多维表格「自动化」里给你建好规则，给你的沟通、你负责的待办一进表，你提的沟通有了回复、你派的待办等你确认，飞书都直接推给你。规则都收在左边栏「飞书提醒」文件夹里；不想要哪条，点开把它停用（别删，删了下次会再建），不会再建回来。说「没接上飞书提醒」的，检查表的编辑权限和 <code>lark-cli</code> 的 <code>base:workflow</code> 授权。</p>
+  </div></details>
+
+  <h3 id="todo">让同事办件事，怎么跟进结果</h3>
+  <div class="say big"><code>/hive 记一下，给 alex 一条待办，周四前准备三份跨日期的测试档案，把样本链接给我，关联 NO.038</code></div>
+  <p>一条待办交给一个人，写清期望交付，没点名就记给自己。待办不开开发任务，也不单独排版本。关联了需求，就能在排版本、收版本时一起看到。没有约定期限就留空，优先级默认中。</p>
+  <ul>
+    <li><b>负责人交结果。</b>例如用 <code>/hive DB-002</code> 看详情。开始时说「DB-002 开始了」，几条一起也行，如「DB-002、DB-005、DB-007 都开始了」。办完说「DB-002 三份样本已备好，链接是……」，写入结果后等提出人确认。</li>
+    <li><b>提出人确认。</b>说「DB-002 确认完成」。给自己的待办可以同时交结果、明确说办完了。「收到」「已读」不算确认。取消要说明原因。</li>
+  </ul>
+  <p class="after">在「未完成」按负责人和截止日期看，交了结果的在「待确认」，已完成或取消的在「已结束」。</p>
+
+  <h3 id="talk">记下沟通、提问或知会</h3>
+  <div class="say big"><code>/hive 记一下，刚和 matt 对过，日期筛选按用户当地时间</code></div>
+  <p>只说「记一下」会在沟通表直接存一条纪要，出现在「关了」页，按 R 编号就能查。提到的人名留在正文，飞书不会发工作流提醒。</p>
+  <div class="say"><code>/hive 记一下，请帮我问 matt，日期筛选按用户当地时间还是团队时区？请在周四前确认</code></div>
+  <p>提问一次只问一个人。把背景、影响、相关编号和希望对方回答什么说清楚。收到问题的人用 <code>/hive R-014</code> 读全文，能回答就说「R-014 回，按用户当地时间」。需要先改东西才能答的，AI 记成 bug 或需求，回复编号，交付后再知会原来提问的人。</p>
+  <p>知会只告知变化，无需作答。比如一个前置需求变了，AI 会通知依赖它的负责人。只发给你的知会和你已收到答复的提问，看完就关。发给多个人的知会由发起人关。没关的都在「开着」，关掉后在「关了」查原文和回复。</p>
+
+  <h3 id="patrol">谁的活该催了</h3>
+  <div class="say big"><code>/hive 巡视</code><code>/hive 催一下</code><code>/hive 催一下 DB-002 NO.038</code></div>
+  <p>巡视员只在你叫的时候看一次，不定时。<code>/hive 巡视</code> 只读，先列该催的：你派的待办今天、明天到期或已过，你的提问两天没回；你排这版时，再加本版需求快到计划完成、排进来两天没认、做完两天没测。再列你自己该办的，和只报给你的每人手上几件、逾期、欠回复、进度三天没动、阻塞的卡在谁那、离下个节点几天还剩几条、没人认的高严重度 bug。</p>
+  <p>说「催一下」才发。每件一条沟通「催办」给负责的那一个人，飞书照沟通提醒推，他看完就关，不用回。只想催几件就带上编号。同一件同一个卡点只催一次，谁发的都算；对方改了截止日期或计划完成，算新的一次。催过还卡着的只列给你，由你自己找人。巡视员不改状态、负责人和日期。修好等复测的 bug 只算进「等他收」，不催。<a href="#night">值班</a>时值守员开班、交班和每天各看一次，该催的列进「要你做的」，你说「催一下」才发。</p>
+
+  <h3 id="feedback">反馈工作流哪里好用、哪里别扭</h3>
+  <div class="say big"><code>/hive 记一下，吐槽，验收报告只写了通过，我还得追问测的哪个版本</code></div>
+  <p>对 AI、工作流、拆需求和定测试方法的意见留给<a href="#retro">复盘</a>。也可以直接写进反馈表。反馈不派给个人，不进开工清单。产品本身有问题，直接<a href="#test-bug">报 bug</a>。</p>
+
+  <h3 id="plan">从想法到本版分工</h3>
+  <p>一条「链路」是用户从头到尾要办成的事，比如从找出档案到交给同事。牵头人负责这条链路，负责人认领具体需求。「发版」节点的负责人安排这一版。负责人空着时，第一次排版本会问你谁来排。</p>
+  <div class="panel"><ol class="steps">
+    <li><b>看现状。</b>打 <code>/hive 排版本</code>，不加其他话只看进度。节点、各人在做什么、谁卡住了、哪些等测试和等人收、本版的待办和测试情况都在这里。各人的 AI 在交出或卡住时更新，没开着会话的等下次补。</li>
+    <li><b>选下一件事。</b>打 <code>/hive 探索</code>，先看自己待认领、待弄清或没拆的事，再看团队最值得讨论的几条。选中一条用 <code>/hive 探索 S12</code>，也可以带<a href="#explore">材料或想法</a>。AI 找现状和差距，排这版的人或牵头人定目标。</li>
+    <li><b>拆成能单独验收的需求。</b>牵头人收到「请拆」后打 <code>/hive 探索 S12</code>。已经定好的目标沿用，拆出的需求进需求池，先等负责人确认。谁接走哪条 bug 一起核对，只解决一部分的 bug 仍然留着。</li>
+    <li><b>定本版范围。</b>说 <code>/hive 排版本 把 NO.038 放进本版，交给 matt</code>。你定范围、顺序、负责人和节点日期。AI 通知负责人，由他自己<a href="#dev-start">认领并开发</a>。可以给自己的模块排入本版，AI 会知会排这版的人。</li>
+    <li><b>核对这版还差什么。</b>再打 <code>/hive 排版本</code> 或看<a href="#overview">总看板</a>，跟进阻塞、验收未过和等人收的需求。准备发布时看<a href="#close">收版清单</a>。</li>
+  </ol></div>
+  <details><summary>访谈材料、别人的链路和暂时没法定的事怎么处理</summary><div>
+    <p>团队用飞书时，材料登记到调研，出处记进对应链路。对不上的先从同模块里挑，都不合适再建线索。获准发布的长材料存团队文件夹下的「调研」。</p>
+    <p>聊的是别人牵头的链路，先把问题记进提案。自己牵头的，查不到又影响方向的事实可各记一条「待弄清」。明确请 AI 转达时，再提问或知会牵头人。拿到答案后用 <code>/hive 探索 DY-016</code> 接着聊。</p>
+  </div></details>
+
+  <h3 id="lead-move">排版本时还能说</h3>
+  <div class="table-wrap"><table><tr><th>说</th><th class="wrap">结果</th></tr>
+    <tr><td><code>二轮 12 月 23 日交齐 PR，三轮 12 月 30 日交齐</code></td><td class="wrap">一次排好后面几版的节点日期，各版节点可以不同</td></tr>
+    <tr><td><code>看看二轮的节点</code></td><td class="wrap">按计划完成日期从早到晚列，没定的排最后。往期也能查</td></tr>
+    <tr><td><code>NO.050 放到 二轮</code></td><td class="wrap">排进后面那一版（排期「后续」），链路阶段不动</td></tr>
+    <tr><td><code>NO.012 先不做</code></td><td class="wrap">收回需求池，状态照旧，以后还能排</td></tr>
+    <tr><td><code>NO.012 不做了</code></td><td class="wrap">状态「不做」，原因记进进度</td></tr>
+    <tr><td><code>NO.012 转给 lydia</code></td><td class="wrap">只换负责人，状态退回「待确认」等他认</td></tr>
+    <tr><td><code>NO.020 排回本版</code></td><td class="wrap">往期的算重开，进度记一句从哪版重开</td></tr></table></div>
+  <p class="after">在做的（进行中 · 阻塞 · 待测试 · 待验收 · 验收未过）不能往后排，先退回「已确认」。不做和换人，会知会把它当前置的需求的负责人。「优先顺序」是各人自己的排号，两个人的 6 不冲突。新表还没排过需求或节点的，排第一批需求时说个版本号就开出第一版。只有后续、没有本版的，先在表里把下一版各行的排期改成本版。</p>
+
+  <h3 id="close">收版本</h3>
+  <p>一版要发了，排这版的人打 <code>/hive 收版本</code>（「这版收了」「收口」也认）。谁打都能看清单，只有排这版的人说收才收。</p>
+  <div class="panel"><ol class="steps">
+    <li><b>看清单。</b>AI 先回一屏，只看不写：做完几条、待测试和待验收的、随机抽的 30 条（从 AI 收的里抽，对不上你要的就说）、没做完的（没人动过的标「可退回」）、本版需求连着的没办完的待办、本版没关的 bug、能记「做成」的链路。开了测试轮次还要核对未收尾、待同步或建议跟进的轮次。待办不挡收：需求带走或退回，连着的待办跟着走；需求已经收了、待办还没办完的，收口知会里会点名负责人。</li>
+    <li><b>答四件事。</b>要发的提交或 tag；没做完的带到下一版还是退回需求池（默认带走）；哪几条链路记「做成」；下一版叫什么。给了提交的，AI 核已验收的代码在不在里面。
+      <div class="say"><code>/hive 收版本 发 a1b2c3。NO.005 退回需求池，别的带走。S01 记做成。下一版叫 0.2.0</code></div></li>
+    <li><b>说「收」。</b>AI 先备份整份飞书多维表格，核对副本后再更新记录。做完的留在版本表、排期记往期；没做完的需求和没关的 bug 带到新版；新版提前排过节点的，就用这几行，日期、负责人和进度都保留。一个节点都没排才照上一版建，日期空着。收完 AI 给全员发一条知会当收口记录。tag 你自己打。</li>
+    <li><b>接着</b>打 <code>/hive 复盘</code> 看这一版，再打 <code>/hive 排版本</code> 补没定的日期、排下一版。</li></ol></div>
+  <p class="after">断在半路的，AI 会说重跑哪条，照着重跑就从断处接着做。真收一次约两分钟，AI 会先说一声。</p>
+  <p class="after"><b>找回原表。</b>收版回话里有备份链接。也可以打开团队文件夹（<code>[test] folder</code>，没配就打开收版人的「我的空间」），在「收版备份」子文件夹里找「收版备份 · 旧版名」。旧副本还在上一级。要恢复时把副本再复制成多维表格，核对数据和团队权限，在左边栏「飞书提醒」里打开要用的规则（工具不会替你重开停用的），再把 <code>[test] base</code> 换成新表的链接。</p>
+
+  <h3 id="retro">复盘后，谁把改进带到下一次？</h3>
+  <div class="say big"><code>/hive 复盘</code><code>/hive 复盘 上次日期漏算，只给建议，不写表、不提交</code></div>
+  <p>复盘分析员先看上次的改进有没有执行、有没有可比样本。再按原委托串起需求、回执、提交、报告和测试轮次，查需求返工、发现缺陷的阶段、重复测试或派工、分支集成以及需要人介入的原因。区分问题起源、应当拦住的环节和实际发现处。交出的 <code>workflow/tasks/&lt;短名&gt;/progress.md</code> 末尾有「累计」，记会话、进门、门退回、补审和续跑次数，可用来比返工成本。每条任务派了谁几次、各用多久多少、交回的第一句，用 <code>workflow/engine/tools/role-log.py [短名…]</code> 看，带短名按先后列出几点起、谁、做什么。原话和全文留在本机的会话日志里，不进 git。</p>
+  <aside class="example">
+    <h4>用「漏了结束日晚上」做一次复盘</h4>
+    <p>原约定已经包含结束日，代码只算到当天零点。开发自测和测试样本都没覆盖当天晚上，问题直到 alex 验收才暴露。先核原件，再选一到三项值得试的改进。</p>
+    <ul>
+      <li><b>产品</b>在后续同类需求写明时区和边界，保留「7 日晚应显示、8 日零点不应显示」作为验收示例。</li>
+      <li><b>开发</b>补日期边界断言，代码审查员核同类实现。下次改筛选时，技术负责人查能否在提交前拦住原错误。</li>
+      <li><b>测试</b>把两份仅相差边界的样本和复位办法留到原用例。复核员查是否在当前包走到结果。</li>
+    </ul>
+    <p>下一条日期需求交付后，复盘分析员核有没有提前发现同类漏项、增加多少重复工作。仍到验收才发现就重新找原因，没遇到可比场景就写「待验证」。</p>
+  </aside>
+  <p>每项写清触发场景、证据、要改的原件、负责人、验证人、回看时间和何时算无效。重大风险全部列出。按委托合看加派与质疑的用处，不按 bug 数给人排名。流程问题交模板仓，项目资料问题交对应团队。</p>
+  <p class="after">只授权分析就止于建议。按授权落稿时写 <code>workflow/retro/&lt;日期&gt;.md</code>。已接飞书的在调研表关联原链路和反馈，下一轮核对处理结果。提交、写表、改卡、排期和加派各看原授权。参见<a href="#test-fill">测试记录怎么填</a>。</p>
+
+  <h3 id="orca-pilot">Orca × Hive × 飞书 · 从一句想法到验收</h3>
+  <p><b>你负责决定做什么、做到哪一步、结果能不能收。</b>助理负责找事、找人、跟进和出示证据。比如有人在飞书写「希望上次上传的票据还能找到」，你可以先请助理把「能找到」变成一组能验证的场景，等你认可范围再决定是否开发。</p>
+  <ol>
+    <li><b>飞书记原单。</b>需求、待办和问题都用自己的编号。写清谁负责、期望看到什么结果。想法还模糊也能先记，助理会指出缺什么。</li>
+    <li><b>Orca 找你做决定。</b>打开 Bot 的主聊天 Home，问「今天有哪些事要我定？请把能继续的和被卡住的分开」。在「需要你」里逐题选，想多聊就开话题。其他已获准的单照常走。</li>
+    <li><b>Hive 按岗位找人做。</b>产品把想法整理成验收场景。另一人核对原件。获准实施的需求再交开发，产品实测，发现问题就返修和复测。最后你看证据，在原题签收或退回。</li>
+  </ol>
+  <p><b>今天先做一件事。</b>已经接入就打开 Home，挑一张卡核对原单号。只想查清需求，选「先分析（只读）」。回到 Home 问「请给我这单的实际派单和下一步」。还没接入就先看本节末尾的「怎么让队友导入 Bot」。</p>
+  <p><b>自愿试点。</b>升级项目只会带来这段说明。试点脚本、Bot 和定时值班都不会随引擎启用。日常协作仍用 <a href="#today"><code>/hive</code></a>。试用前看模板仓 README 的「Orca × Lark 试点」，同一批单只走一个入口，避免和值守员重复派工。</p>
+  <p><b>每人一个 Bot，两个固定聊天。</b>在 Home 找回复助理看简报、答题和签收。派工聊天里的自动化助理兼任巡视员，按计划读表、查前置、派执行会话（Worker）、找另一个会话复核。想深入谈哪一条，单开话题就好。</p>
+  <h4>如何看进度？「等待中」要我做什么？</h4>
+  <ul>
+    <li><b>需要你</b> 才有一道等你回答的题。点开看建议、理由和影响。多个问题可以逐个答，关掉窗口不算答复。</li>
+    <li><b>进行中</b> 看运行事项里的执行者、复核者和启动记录。一批最多五条互不依赖的只读分析，同一工作区内会相互改动的任务分开做。</li>
+    <li><b>等待中</b> 先读原因。问「这几项分别在等人、等前置，还是等代码合并？把同一原因合在一起」。已经交回的分析即使还挂着工作区的旧 PR，也不用重派、重答或代签。开发单若在等自己的 PR，合并进度另看。</li>
+  </ul>
+  <p>本机开启同步后，版本原单的「现状」先显示已认领。有启动回执后「状态」才变进行中。分析独立通过并交回时，恢复分析前的待确认或已确认，下一步看「现状」，历史看「进度」。待办看「交付结果」，复核通过后到待确认。试点只同步获准的分析阶段。开发进度、实测结果和本人验收另核。</p>
+  <h4>在 Bot 里还要打 Hive 吗？</h4>
+  <p>已绑定且启用 Hive 的 Bot 可以直接说中文。先在 Home 问「NO.007 做到哪了，谁接了？」助理只查原单和交接。想讨论就说「帮我看文件存储怎么验」。想交办就说「按刚才两条口径，先分析 NO.007 的验收场景和缺口」。如果已有待答卡，在原卡选一次即可。普通会话仍用 <code>$hive</code>（Claude 用 <code>/hive</code>）。</p>
+  <aside class="example">
+    <h4>实测 · 文件存储怎么验</h4>
+    <p>先定「重新登录后每份下载件与原件完全一致」和「其他企业不能读取」。回主页看新卡，<b>蓝色星标</b>指向助理推荐的「先分析（只读）」。上面写着理由，下面保留推迟、跳过和其他答法。推荐不会替你作答。只想保留想法就先讨论，尚未决定就选「明天再说」。</p>
+    <p>选分析后，派工聊天核实权限，交需求分析师列场景，另请测试复核员查原件。问「谁接了、复核到哪了」，看本轮派单、独立复核和交回依据。分析通过只表示设计经过核对。开发、产品实测和你本人验收分别看提交、实测原件和签收决定。</p>
+  </aside>
+  <aside class="example">
+    <h4>例 · 上午有两件事要你定</h4>
+    <ol>
+      <li><b>待办 DB-001</b> 有交付标准，还缺你的授权。点「做到本地底稿」，助理重新核对后就能领。点「明天再说」，明天再提醒。</li>
+      <li><b>另一单的 Q-002</b> 在等你定数据年份。在它自己的 Needs you 里答「按 2025 年」。这两件可以分开答、任意顺序答。同一单有两道挡路题时，两题都核准才续。</li>
+    </ol>
+    <p><b>巡视建议</b> 里还有一句「首页能不能更好用」。需求池里的想法在 Home 报编号，请助理单开话题讨论。排进本版但还缺验收场景，可以点「先分析（只读）」，只查证据、列选项和待定问题。点「本轮不做」后，内容有实质变化或你重新点名才重看。</p>
+    <p><b>跟进中</b> 的 Bug 41 已有复测步骤，命中项目批准的自动领取规则，助理自行推进。缺原话或复测就先查缺口。没有规则或逐单交办，只有负责人、排期或「已确认」都不会开工。</p>
+  </aside>
+  <h4>实测 · 右侧两道题，还有一份底稿在做</h4>
+  <ol>
+    <li>点左侧 Bot 名称，打开右上角<b>主页</b>。看「需要你」旁的数字。点一项，先核对原单号，再看橙点下方的问题。底部 <b>1 / 2</b> 旁的上下箭头可以换题，不必先答第一道。</li>
+    <li>项目骨架有验收场景，但项目仍在调研。点「先分析（只读）」只查现状和缺口。想先聊范围，点「开个话题讨论」。另一条试用计划只待讨论，不会出现开工按钮，也不会替你联系客户。</li>
+    <li>回到主页看「进行中」。进度稿另有自己的事项和运行号。缺日期时，原委托允许出建议就先列拟议日期，真正的承诺仍等你决定。独立复核交回后，打开原件验收。</li>
+  </ol>
+  <p><b>再看主聊天 Home 的简报。</b>需求池和后续版本集中看，空白待办不提醒。项目启用 <code>watch_plan</code> 后，简报还列本人已排期或进行中的逾期和未来七天内的事项。登录、权限、验收或无法核清的记录会单列。关闭、跳过和普通评论都不算同意。</p>
+  <h4>答完题，为什么没看见派工？</h4>
+  <p>「已关闭」可能只是那道题答完了。点「开个话题讨论」，选定“三层连通”只确定了怎样才算合格。把下一步说完整，例如「按刚才的口径，先分析这单怎么验」。只定了方案，助理核实后会在原单可选范围内再问下一步。选择「本轮不做」的另一单仍保留原决定。</p>
+  <p>回主聊天问「这单现在谁在做，给我运行事项和派单编号」。有 D 编号表示已记交办，有 RUN 编号表示已领单，看到 Worker 启动回执才算派出。只读分析只交判据。实装另看开发分支、产品实测的版本与截图、待你签收的原单。独立复核分析稿不代表代码已经过测。</p>
+  <p>在「自动化」看下次时间。一轮已结束或没有变化而跳过，计划仍可继续值班。默认工作日 08:00 至 18:45 每 15 分钟巡视，跨时段需要全天巡视可在绑定时选 <code>--all-day</code>。本机须保持运行。简报仍在工作日 09:00 和 17:00 送到主聊天。</p>
+  <aside class="example">
+    <h4>例 · 把 DB-001 的材料整理成底稿</h4>
+    <ol>
+      <li><b>说清做到哪。</b>「DB-001 按 v3 整理底稿，每条注明出处，缺的列待核。」只讨论就说「先讨论，不动手」。只许分析就停在结论。</li>
+      <li><b>看谁接了。</b>助理核对原单、输入、前置和授权，告诉你运行号。两个窗口看到同一单，只派一次。</li>
+      <li><b>对着原题答。</b>「Q-001，v3，按 2025 年数据。」只有指定决定人能答或作废。只写「已回」没有给出决定。误记可说「Q-001 作废」，重问会有新题号。</li>
+      <li><b>看是否接手。</b>挡路的题都处理后先显示「待接手」。助理沿原消息送回答复，核到本轮 Worker 的接手回信才记「运行中」。其他单照常推进。</li>
+      <li><b>看验的哪一版。</b>另一个会话按原判据检查底稿和出处。产物或提交变了要重验。本地提交只作模拟 PR。</li>
+      <li><b>由你签收。</b>真实飞书默认只读。分析进度同步由成员按表开启，待办最多到「待确认」。验过的底稿由你决定收不收。</li>
+    </ol>
+  </aside>
+  <p class="after"><b>中断或想叫停时</b>，给自动化助理运行号，说「查上次的接手回信和原单，不要重派」或「暂停 DB-001」。看不到回信、写回结果不明或有人刚改过原单，先核记录。叫停后要看到 Worker 停止的回执才算停妥。</p>
+  <h4>怎么让队友导入 Bot？</h4>
+  <ol>
+    <li>在 Bot 设置里点<b>分享 → 分享副本 → 创建副本链接</b>（Share a copy）。上方「队友」会让别人使用你的电脑和账号。分发模板走下方的副本入口。预览里检查灵魂、工具和自动化，关闭「包含记忆」，去掉凭据、私有材料和本机计划。谁拿到链接都能复制，核对后才点「发布链接」。</li>
+    <li>队友打开链接创建自己的副本，登录自己的连接器，保留 Home，另开派工聊天。按模板仓试用指南的「团队 Bot」在自己的项目绑定这两个聊天，先预览，再应用。</li>
+    <li>导入的计划默认暂停，原来的聊天和预检查命令要在本机重绑。先核对本人、项目和可派工的原单。手动「立即运行」会跳过预检查，核实定时触发还要看实际运行记录和 Home 简报。按需启用本机的「派工」和「简报」，避免重复启用旧计划。原 Bot 的后续修改不会自动同步到副本。</li>
+  </ol>
+</section>
+
+<section id="night"><div class="sec-head"><span class="no">10</span><h2>值班与交班</h2></div>
+  <p class="sub">新班只问怎么值，说清了就不再问。可以点选，也可以直接回「协同」。没选不开班。</p>
+  <div class="say big"><code>/hive 帮我值班，只关注优化和 bug</code><code>/hive 协同值班十五分钟，只读</code></div>
+  <h3 id="watch-mode">协同还是自动？</h3>
+  <div class="grid two">
+    <div class="card"><h4>协同值班 · 报重点，有取舍先问</h4><p>「协同值班，只看优化和 bug。」</p><p>窄屏按钮的字被裁掉，原设计明确、影响小，直接交团队修并报结果。要把按钮藏进菜单，先停这项问你。默认当场问，问完接着值班，新来的事照样报。每次报都先给一屏概览，也可约好集中问。</p></div>
+    <div class="card"><h4>自动值班 · 团队按授权推进</h4><p>「我出去一下，帮我自动值班。」</p><p>符合条件的 bug，值守员会请团队复现、修复、审查、验证，做到 PR 交你合。需要你决定的先停该项，列好等你来定。旧说法「自主值班」也能用。</p></div>
+  </div>
+  <h3 id="watch-time">什么时候停？多久看一次？</h3>
+  <p>开了就一直值，不问值多久。说「接班」或「停止值班」就停。想定个时间也行，例如「自动值班到明早九点」，到点停，不自动续。关掉开班的会话就算交班，终端关了、电脑重启也一样，值班派出的任务到下个检查点停；再说一声值班就在新会话开新班，没回的问题带过去。</p>
+  <p>没定过的每 15 分钟查一次表。说「十分钟看一次」或在 Orca 的 Hive 面板上点，可选 5 到 60 分钟，当班时马上生效，换班沿用。查表不花 AI 额度，没有新事不叫醒会话。</p>
+  <p>第一次可以只读试班。接入飞书时核表和本版。只跟进 GitHub 上向 main 提交的 PR，可说「自动值班到下午五点，只值守 PR」，无需飞书。PR 默认只看点名给你的（请你或你的 team 审、你审过、指派给你），别人之间的只报条数，要看某条说编号。保持同一会话和电脑运行。合盖、断网会漏看，原有提醒照旧。</p>
+  <p class="note"><span>白天、夜间的授权相同。同一项保留一个待答问题。没回、切模式或换班都不会解除待答。只暂停这项的代接、派工与交付，其他独立且获准的工作继续。</span></p>
+  <h3 id="watch-level">放手到哪一级？</h3>
+  <p>五级，每升一级只多放开一件事。在 Orca 的 Hive 面板上点，或说「值班放到 L3」，马上生效，往下调随时可以。一个项目一份，没选过的照下面的授权办。每一级能做什么由脚本放行和拦，不靠值守员自觉。</p>
+  <div class="table-wrap"><table><tr><th>等级</th><th>谁找活</th><th>怎么做谁定</th></tr>
+    <tr><td><b>L1</b> 我点名才做</td><td>你点名。没点名的只查证、拟稿</td><td>问你</td></tr>
+    <tr><td><b>L2</b> 小 bug AI 接</td><td>小 bug 和提问直接办。认下的需求先出方案，你点头才开工。做完的它测和验</td><td>问你</td></tr>
+    <tr><td><b>L3</b> 做法 AI 定</td><td>同 L2，需求不用再点头</td><td>它定，事后告诉你</td></tr>
+    <tr><td><b>L4</b> 拆活 AI 定</td><td>目标内缺的活它自己补，逐件告诉你</td><td>同 L3</td></tr>
+    <tr><td><b>L5</b> 先后 AI 定</td><td>几件都能做时它排先后，写出理由</td><td>同 L3</td></tr>
+  </table></div>
+  <p class="after">L2 起，做完的照这样走：你合了 PR（在 GitHub 上合的，本地的开发分支也要拉下来），没做过这条的测试负责人在装好的那版上测，再由产品经理对照你的原话收。没过的写明差什么，交回给你。</p>
+  <p class="after">调低后，你点名批过的照做，它自己接的停在下一个检查点，代码留着。改范围和验收、业务规则、花钱、对外发送、真实客户资料、合并、发布和底线签字，哪一级都要你定。<a href="tools/nightwatch.md">每一级的细则</a>。</p>
+  <h3 id="watch-scope">用一个选择看懂授权范围</h3>
+  <p>已经获准开发，目标和验收明确，交互方式未指定、无需先问，两种入口都合规可撤回，也不改变业务规则和数据边界。此时 PM 可选工具栏或抽屉中的一种，留下理由和复验点，团队最多交到 PR。若本人说过「入口先问我」，两种模式都要等。</p>
+  <p>旧档案没有创建日期时算不算命中，会影响业务结果，交回人定。真实数据权限、底线签字、合并和最终验收都保留给人。直接委托开发仍按<a href="#dev-start">原来的开跑约定</a>。</p>
+  <div class="table-wrap"><table class="examples"><tr><th>授予了哪项权限</th><th>可以做到哪里</th></tr>
+    <tr><td>直接做（不用批）</td><td>查证和准备材料；修本版只归你一人（和别人共有的列进「要你批」）、能复现、正确行为有依据的 bug，只做局部可撤回的修复，做到 PR；回给你一人、能用项目原件查实的提问，回复带「值守员 AI 代你回」，飞书照常提醒提问人。不想要就说「bug 先别修」「提问先拟好给我看」。</td></tr>
+    <tr><td>要你批</td><td>开班时值守员列一屏，每条写编号、想做什么、为什么、不批停在哪。你说「批 1 3」只放行这几条。班中新冒出来的，自动值班列进「要你做的」等你来定，协同值班按约定问。想某类以后都直接做，用下面的长期授权。</td></tr>
+    <tr><td>本班只读</td><td>只查证、准备材料、拟回复，暂停开发、修复、回复、代接和提交审批。</td></tr>
+    <tr><td>需求开发</td><td>本版归本人、已确认、验收明确、前置已交付并在起点核实。符合条件的新增事项也可跟进。一次开发一条，一项需求一任务一 PR。</td></tr>
+    <tr><td>修 bug（默认开）</td><td>要有复现证据和正确行为依据，限本人范围内的局部可撤回修复。只说「优先」不会缩小范围，想限定就说「只处理 bug 41」。</td></tr>
+    <tr><td>另授权审批 PR</td><td>批准、要求修改、发评论分别授权，限本仓 main PR。说「PR 只审，其他照常」可暂停本班审批写权。<a href="#approve-pr">看审批与复审</a>。</td></tr>
+    <tr><td>另授权代接</td><td>限指定版本、指定来源直接派发的单个模块，需核飞书创建人、最后修改人和派单事实（版本表要有飞书系统的「创建人」「最后修改人」两列，没有就不代接，值守员不替你加）。获准只写确认和当班标记，读回核对。仅有代接权就停在已确认。其他进度和消息留草稿。</td></tr>
+  </table></div>
+  <h3 id="watch-handoff">值守员怎么交接，什么时候停？</h3>
+  <ol class="panel steps">
+    <li><b>发起。</b>值守员核班号、编号、原行版本、归属、截止时间、授权原话和已有任务。带目标、验收、样本、可做范围和停止条件，可直接委托产品或测试查证。已有开发任务先查进度。</li>
+    <li><b>交回。</b>团队交回结论、适用版本、原件、缺口和下一步。只有获准开发的任务才进入开发、独立审查、测试和完成检查。值班任务<a href="#baseline">只查分支</a>，不代同步。项目平时自动合并，当班也交人合。</li>
+    <li><b>停下。</b>待答、到期、失去授权、本人接回或原行变化，停受影响的动作。改号或重号先核原行，已发请求要核实际回执。没有答复不能推定同意，旧班临时开发权不会延续。</li>
+  </ol>
+  <aside class="example">
+    <h4>同样是远端多了一笔，值班怎么处理？</h4>
+    <p><b>项目第 2 档，当班按第 1 档。</b>本地 develop 落后时，派工和实际建副本前都要核对。不一致就停，等人处理。目标仍是 develop。</p>
+    <p><b>项目第 4 档，当班按第 3 档。</b>本地 main 落后时，从最新 origin/main 起步，PR 开向 main。两种情况都保留人工合并。</p>
+  </aside>
+  <p class="after">值班从本地开工时仍要核对同名远端。</p>
+  <h3 id="watch-return">回来后，接回一件还是整班？</h3>
+  <ul>
+    <li><code>/hive 值班怎么样了</code> 或 <code>/hive 接班</code>，值守员报三段：要你做的（拍板、合 PR、可以批的、<a href="#patrol">该催的</a>）、做了什么（每件写交给了谁：开发团队、测试、产品、审批人，或值守员自己）、替你定了（取舍和理由）。没有的段不写，末尾补漏看的时段。不定时报。值了好几天的，做了什么只列最近一天。</li>
+    <li>只接回一项就说「bug 41 我自己接，其他继续」。接回不会替你答题，答题也不会自动开工或把任务交回。明确答复要对上当班问题和原行。</li>
+    <li><code>/hive 接班</code> 提前结束本班。<code>/hive 撤销全部值班授权</code> 同时撤掉长期授权。接管停下的开发任务，确认已停并核远端后，在原检出明确续跑。仍由人合 PR。</li>
+  </ul>
+  <details class="panel guide"><summary>查当班权限、交接记录和旧班次</summary><div>
+    <pre><code>workflow/engine/wf night policy
+workflow/engine/wf night status --brief
+workflow/engine/wf night status --shift &lt;班号&gt; --brief</code></pre>
+    <p>保留 <code>wf night</code> 入口。查长期规则用 <code>policy</code>，本班实际权限与最近成功查表时间看 <code>status</code>。开班的会话关了，<code>status</code> 写「开班会话已关」，这一班就结束了。<code>here</code> 为假说明班在另一个还开着的会话里，到那边交班；认不出本会话（比如在沙箱里跑）时为空，AI 会先问你。</p>
+    <p>原接单会话登记独立查证时，带 <code>--from watcher --watch &lt;班号&gt; &lt;编号&gt; &lt;rev&gt;</code>。已有开发任务用 <code>--task</code> 关联原班次。值班开发副本不操作飞书、交接或班次。详见<a href="tools/nightwatch.md">值班命令</a>与<a href="tools/team-handoff.md">交接回执</a>。</p>
+  </div></details>
+</section>
+
+<section id="setup"><div class="sec-head"><span class="no">11</span><h2>安装与配置</h2></div>
+  <p class="sub">每个项目装一次，升级就是再装一次。配置由 AI 列、你点头后写；别的时候 AI 不改。</p>
+  <h3>自动开发最少要什么</h3>
+  <div class="yesno"><div class="card yes"><h4>必须</h4><ul><li>项目是 git 仓，装在仓根</li><li><code>python3</code> ≥ 3.11</li><li>GitHub 远端，这台机器上 <code>gh</code> 已登录</li><li>一家 AI 的命令行装好、登好：<code>claude</code> · <code>codex</code> · <code>agy</code>（Gemini）任一</li><li>一条能跑绿的完成检查命令；每台机器先跑过一次 <code>wf check</code> 才能开跑</li></ul></div>
+    <div class="card no"><h4>可选</h4><ul><li>飞书（<code>lark-cli</code>）上的需求表和测试记录，推荐放同一份多维表格</li><li>第二家 AI 来换家审；没有也能跑（<a href="#ai">选择 AI</a>）</li><li>项目的产品原型：按项目约定交共享原型或任务原型</li><li>通知命令：停下、交出时推到你常看的地方</li></ul></div></div>
+  <div class="card" style="margin-top:14px"><h4>项目已装好、你是新来的</h4><p>先看<a href="#knowledge">项目知识库</a>。不用再装，也不用重配环境。装好、登好一家 AI 和 <code>gh</code>，拉最新代码。请配环境的人把你的名字、git 身份和负责的模块写进团队配置。在项目根目录的终端跑一次 <code>workflow/engine/wf check</code>。团队用飞书时再登录 <code>lark-cli</code>。通过后试试<a href="#quickstart">第一个需求</a>。</p></div>
+  <div class="panel" style="margin-top:14px"><ol class="steps">
+    <li><b>装。</b>使用 Hive CLI 时从「添加项目」核对工作区和安装范围。手工安装时，把模板仓 ai-workflow clone 到本机，项目切到要装的那条分支，在模板仓根目录跑 <code>template/workflow/engine/install.sh &lt;项目目录&gt;</code>。它只做固定的事：拷引擎、<code>/hive</code> · <code>/qa-inc</code> 入口和团队 skill，缺的配置文件拷样例，补 <code>.gitignore</code>。不切分支、不提交。项目里装的比这份模板新时它不装（多半是模板仓没更新、或切在旧分支上）；确实要回滚，写 <code>install.sh --downgrade &lt;项目目录&gt;</code>。</li>
+    <li><b>配环境。</b>在项目里打 <code>/hive 配环境</code>。AI 读项目的 README、命令、CI 和代码归属，把配置、模块分工、环境说明、业务要点、设计基线一次列给你；你删改、点头，它写好、提交，再跑 <code>wf check</code> 到全过。你来定业务要点和设计参考页。按需登录飞书、提供授权的测试账号。它还会跟你约定测试授权：哪些模块能建表、写实测、登记 bug，真 AI 调用能发哪些样本、多少次、费用上限多少。这些写进共享目录的环境说明里的「测试环境与授权」，测试和产品团队都照它办；还是「待定」的不另给权限，照已有约定。</li>
+    <li><b>升级。</b>使用 Hive CLI 时，在项目设置的「同步 Hive」核对目标，点「同步到 main」才更新工作区，等你提交。没装的，再跑一次 <code>install.sh</code>。它印出中间几版的升级说明，已配测试记录表时自动核表。隔离副本可在安装命令前加 <code>WF_SKIP_TABLE_INIT=1</code> 跳过核表。照说明核项目配置，或打 <code>/hive 配环境</code> 让 AI 核。改了的配置和引擎一起提交、推上远端再开跑。</li></ol></div>
+  <p class="after"><code>wf check</code> 在当前分支头的临时副本里装依赖、跑完整检查、按配置起停应用，只认已提交的内容。同一仓同时只跑一次自检。首次自检要连应用起停、清理一起通过，才可 <code>wf start</code>。</p>
+  <h3 id="knowledge">项目知识库 · 接手项目先读什么？</h3>
+  <p>打开「项目设置 → 知识库」或运行 <code>workflow/engine/wf knowledge context</code>。全员共用产品说明、业务规范、技术架构、UI 与交互规范、环境规范、质量与验收规范和一个产品原型入口。按任务选读。没有界面的项目可关闭交互规范和原型。</p>
+  <div class="example"><p><b>接入项目。</b>默认从 <code>docs/README.md</code> 开始。空项目建立模板，旧项目复用原件。其他资料只给目录，按需点开或运行 <code>workflow/engine/wf knowledge context --references</code>。资料不授予访问、操作或发布权限。</p>
+    <p><b>改界面。</b>设计、开发和测试对照同一版规范、原型和实际行为。首次体验先记下自己的判断。验收和试走记录仍随原版本保存。</p>
+    <p><b>维护文档。</b>说 <code>/hive 检查项目知识库</code> 让文档管理员只读查缺口。说 <code>/hive 完善项目知识库</code> 由助理协调各队补齐。说 <code>/hive 维护项目知识库</code> 核对本分支的待办和依据。</p></div>
+  <p>自检、交付、复盘和收版时只记录有依据的长期变化。「文档维护」默认仅建议，日常局部修订需单独启用。争议、删除、归档和对外发布另核授权。<a href="tools/knowledge.md">查看维护流程和命令</a>。</p>
+  <h3 id="setup-table">按需要选择记录方式</h3>
+  <ul>
+    <li><b>只想开发和试用。</b>保留 <code>[test]</code> 里的 <code>tool</code> 和 <code>base</code> 为空。任务有自己的报告，测试结论看对话。以后再接记录工具也可以。</li>
+    <li><b>本地留测试记录。</b>用 <code>workflow/engine/tools/records-file.py</code> 做 <code>tool</code>，<code>base</code> 写仓外共享的 JSON 文件路径。能记录问题和用例，没有飞书需求协作。</li>
+    <li><b>接入飞书。</b>每人登录 <code>lark-cli</code>，配置 <code>[people]</code> 的 git 身份和 <code>[owners]</code> 的模块。给配环境的 AI 团队云空间文件夹链接（<code>folder</code>），确认多维表格链接（<code>base</code>）。测试记录用 <code>workflow/engine/tools/records-lark.py init</code> 建或核对「Bug与优化」和「测试用例」。</li>
+    <li><b>按需启用测试覆盖。</b>获准后，用已配置的记录工具对同一份记录执行 <code>init --coverage</code>。普通升级不自动建覆盖表。原用例保留编号和实测，首次测试时再按模块复盘。见<a href="tools/README.md#测试覆盖与选测">两张表怎么关联</a>。</li>
+    <li><b>启用需求协作。</b>在同一份多维表格按 <code>tools/needs_schema.py</code> 建版本、需求池、链路、调研、沟通。跑 <code>workflow/engine/tools/needs-lark.py init</code> 核表，按提示补缺列。它会补待办、反馈、沟通标题和调研的来源与决策。改模块名请在飞书界面改选项，命令行覆盖字段可能清空已有值。</li>
+    <li><b>按构建保留测试轮次。</b>先在隔离项目用副本演练，确认目标和授权后单独建「测试轮次」，再设 <code>[test] runs = true</code>。升级不会自动建这张表。具体命令见<a href="tools/README.md">工具说明</a>。</li>
+  </ul>
+  <h3 id="config"><code>config.toml</code> 一屏</h3>
+  <div class="table-wrap"><table><tr><th>节 · 键</th><th class="wrap">写什么</th></tr>
+    <tr><td><code>pr_stage</code></td><td class="wrap">交付档位 1–4（<a href="#pr">出口与 PR</a>）</td></tr>
+    <tr><td><code>parallel</code></td><td class="wrap">同时最多跑几条（默认 4）；隔不开写 1</td></tr>
+    <tr><td><code>max_resumes</code> · <code>max_gate_fails</code></td><td class="wrap">续几次、出口交回几次就停下（6 · 3）</td></tr>
+    <tr><td><code>task_max_hours</code> · <code>session_idle_min</code></td><td class="wrap">会话总时长上限 · 没动静多久收掉再续</td></tr>
+    <tr><td><code>quota_retries</code> · <code>notify</code></td><td class="wrap">撞额度认不出重置时刻试几次（8）· 通知命令（消息在 <code>$WF_MSG</code>）</td></tr>
+    <tr><td><code>[setup] command</code> · <code>cleanup</code></td><td class="wrap">新副本装依赖 · 交出后清掉任务建的库之类</td></tr>
+    <tr><td><code>[app]</code></td><td class="wrap">应用怎么起停（QA 和 <code>wf check</code> 照它）</td></tr>
+    <tr><td><code>[gate] command</code></td><td class="wrap">完成门命令。必填，没它不能开跑</td></tr>
+    <tr><td><code>[paths] redlines</code></td><td class="wrap">你加的底线路径，glob 或目录</td></tr>
+    <tr><td><code>[test] folder</code></td><td class="wrap">团队飞书文件夹的链接：人只填它</td></tr>
+    <tr><td><code>[test] tool</code> · <code>base</code></td><td class="wrap">测试记录脚本 · 那份表的链接，测试记录和需求表共用</td></tr>
+    <tr><td><code>[test] ref</code></td><td class="wrap">「参考」里要 AI 读的规则表名，只当参考（<a href="#ref-tables">参考表</a>）；不填不读</td></tr>
+    <tr><td><code>[test] tz</code></td><td class="wrap">团队时区，表里的日期照它；不填是 Asia/Singapore</td></tr>
+    <tr><td><code>[owners]</code> · <code>[people]</code></td><td class="wrap">模块 → 负责人（模块名只认这里）· 名字 → git 身份</td></tr>
+    <tr><td><code>[ai]</code> · <code>[models]</code></td><td class="wrap">谁写谁审 · 默认模型和开发例外（<a href="#ai">选择 AI</a>）</td></tr></table></div>
+  <p class="after">按项目实际情况设置依赖安装、应用起停和必填的 <code>[gate] command</code>。<code>base</code> 空着、写的是本地 JSON 路径，或那份里没建需求的五张表，就是不用需求表。总当底线、不用写进 redlines：<code>workflow/config.toml</code> · <code>config.local.toml</code> · <code>knowledge.path</code> · <code>knowledge.md</code> · 共享目录的入口与环境、业务说明 · <code>env.md</code> · <code>domain.md</code> · <code>workflow/engine/</code> · <code>.claude/</code> · <code>.agents/</code> · <code>CLAUDE.md</code> · <code>AGENTS.md</code>。产品原型的目录别写进 redlines。wf 起的任务会话不带个人自动记忆，你自己开的会话照旧。两份会话入口 <code>AGENTS.md</code> 和 <code>CLAUDE.md</code> 保留项目规则，都指向同一份<a href="#knowledge">项目知识库</a>。</p>
+  <h3>个人本地 <code>config.local.toml</code></h3>
+  <p>建在主检出的 <code>workflow/</code> 下，按人按机器一份，不进 git。引擎只认 <code>[ai]</code>（只写要换的那个）· <code>[models]</code>（按角色整行盖）· 顶层 <code>parallel</code>；别的不读，谁都没法在自己机器上放松门（圆桌另读 <code>[roundtable]</code>，<code>/qa-inc</code> 另认它的 <code>[blackbox]</code>，见 <a href="#qa-inc">增量质检</a>）。常见用法：手头哪家有额度就盖 <code>[ai]</code>，额度紧就调小 <code>parallel</code>。用 Hive CLI 面板的，点右上角齿轮改，不用手写。</p>
+</section>
+
+<section id="ai"><div class="sec-head"><span class="no">12</span><h2>选择 AI</h2></div>
+  <p class="sub">一家写（主），另一家审（次）。Claude、Codex、Gemini（Antigravity CLI，命令 <code>agy</code>）都能当主、当次。团队那份定默认，各人照手头额度在本地换（<a href="#setup">安装与配置</a>）。样例默认 Claude 写、Codex 审。</p>
+  <div class="table-wrap"><table><tr><th>环节</th><th class="wrap">用哪家</th></tr>
+    <tr><td>产品、测试、审批和助理团队的手动入口</td><td class="wrap">你开的那个会话，用它当时的模型</td></tr>
+    <tr><td>任务里的 planner 和它派的角色</td><td class="wrap">主：<code>[ai] primary</code>，模型照 <code>[models]</code></td></tr>
+    <tr><td>独立审（reviewer）</td><td class="wrap">次：<code>[ai] secondary</code>；同家就另起干净上下文</td></tr>
+    <tr><td>次那家起不来或没额度</td><td class="wrap">先换备用那家审（<code>[ai] backup</code>，可选），没有备用再改派主那家的 reviewer，报告写明原因</td></tr>
+    <tr><td>主那家没额度</td><td class="wrap">默认等额度恢复。不想等就 <code>wf switch &lt;短名&gt;</code>，这条任务换备用那家接着写，次那家照旧审</td></tr></table></div>
+  <h3 id="third-ai">手头有三家</h3>
+  <p>在自己的 <code>config.local.toml</code> 写第三家，团队那份可以只留两家。团队排了备用、自己没有的，写 <code>backup = ""</code>。</p>
+  <pre><code>[ai]
+backup = "gemini"
+[models.gemini]
+default = { model = "gemini-4-hydrogen-high", effort = "high" }</code></pre>
+  <p>换人接着写会新开会话，照进度文件重新读一遍，额度很快就恢复的话，等更省。只有等额度或停下的任务能换，再打一次 <code>wf switch</code> 换回来。PRD 里有还没人核对过的签字时不给换，先核对，再用 <code>wf start</code> 续上。</p>
+  <h3>开发任务按哪一档派工？</h3>
+  <div class="table-wrap"><table><tr><th>新装档位</th><th>Claude</th><th>Codex</th><th class="wrap">何时选</th></tr>
+    <tr><td>默认档 <code>default</code></td><td>Opus · high</td><td>gpt-6.3-astra · high</td><td class="wrap">常规执行。有标准就执行，有现成脚本就用脚本。planner 和 reviewer 单列 xhigh。</td></tr>
+    <tr><td>常用强档 <code>strong</code></td><td>Opus · xhigh</td><td>gpt-6.3-astra · xhigh</td><td class="wrap">要定标准、找反例或解释矛盾。只给这一步升档。</td></tr>
+    <tr><td>最高档 <code>top</code></td><td>Fable · xhigh</td><td>gpt-6.3-astra · xhigh（同强档）</td><td class="wrap">漏判后果严重且难以发现，或分歧会改变放行决定。只派这个疑点。</td></tr></table></div>
+  <p>自动开发没人在场，出错要到审查或测试才发现，所以默认给高档。额度紧的人在自己的 <code>config.local.toml</code> 把 <code>default</code> 降到 medium，团队那份不降。</p>
+  <p>例如 <code>qa</code> 按已知步骤复测，判断异常原因时可派 <code>qa-strong</code>，重大疑点可派 <code>qa-top</code>。三个入口沿用同一张岗位卡和工具权限。用哪几档取决于预算和本次已注册的入口。显式单列的岗位固定用其配置，<code>reviewer</code> 沿用独立审查配置。</p>
+  <ul><li>手动岗位沿用当前会话，agy 子角色跟随主会话。<code>/qa-inc</code> 仍按自己的配置执行。</li>
+    <li><b>撞额度：</b>Claude 多数认得出重置时刻，到点续；Codex、Gemini 认不出，隔半小时试一次，试满 <code>quota_retries</code> 次停成卡住。</li>
+    <li><b>改了</b>下次起、续时生效。换了主那家的任务续上时，新起一个会话照进度接着做。写错了一打 <code>wf</code> 就报。</li></ul>
+  <h3 id="model-choice">测试要换更强的模型吗？</h3>
+  <p>上面的档位只管自动开发。测试、产品这些手动岗位用你开的那个会话的模型，不随岗位切换。照清单复测、补步骤、整理记录，平常的会话就够。深度测试、首次测大模块、设计跨账号反例、取舍新旧用例或查漏检，开会话时就选高档模型。验证历史缺陷时，用同一条用例在修前和修后各跑一次，确认修前失败、修后通过。需要独立复核的，交给独立上下文。</p>
+  <p>准备长期调整配置时，再选一批已判定的漏检和正常对照。在相同材料、时间和工具条件下只改一个变量，比较关键漏检、误报、返工和实际用量。缺少样本、环境或证据时先补缺口。没有可比结果就保留默认配置。</p>
+  <h3>只用 Codex · 只用 agy</h3>
+  <p>全队都这样，写进 <code>workflow/config.toml</code>；只你这阵子这样，写进 <code>config.local.toml</code>。先在这台机器上装好、登好那家。Claude 的默认模型写在 <code>[models]</code> 的 <code>default</code> 行，Codex 写在 <code>[models.codex]</code> 的 <code>default</code> 行。升级保留项目原配置。要启用升档，从新样例复制所用厂商的档位表（Claude 用 <code>[models.tiers]</code>，Codex 用 <code>[models.codex.tiers]</code>），按需保留 <code>strong</code>、<code>top</code> 行，并核对主检出的本机覆盖项。agy 的模型名照 <code>agy models</code>，effort 写同一档。</p>
+  <pre><code>[ai]
+primary = "gemini"
+secondary = "gemini"
+[models.gemini]
+default = { model = "&lt;agy models 列的名&gt;", effort = "high" }</code></pre>
+</section>
+
+<section id="skills"><div class="sec-head"><span class="no">13</span><h2>团队 skill</h2></div>
+  <p class="sub">内置的团队 Skill 跟引擎一起装进项目。普通会话里只能手动叫，不会和你自己的 Skill 抢。输入 <code>/名字</code>，Codex 里输入 <code>$名字</code>。</p>
+  <p>用 Hive CLI 时，在「项目设置 → Skills」查看内置原文，也可新建或从本机导入 <code>SKILL.md</code> 文本。内置的几项装好就分给了合适的岗位，不用手动加。到「岗位管理」选择团队和岗位，可以改、移除或再添加。分给岗位后默认按需使用，会叫别家 AI、停下问人或给人单独打的几项默认点名才用，都可以逐岗改。同一份 Skill 可以分给多个岗位。比如交互设计师和开发工程师都可以参考「品牌规范」。</p>
+  <p>自定义内容和岗位关联留在本机，同一仓库各工作区共用。实际接单和受派的岗位各看自己的清单。移除关联只影响本机的该岗位，删除自定义 Skill 会同时解除所有关联。改动用新会话验证。</p>
+  <div class="table-wrap"><table><tr><th>打什么</th><th class="wrap">干什么</th></tr>
+    <tr><td><code>/research-for-me &lt;问题&gt;</code></td><td class="wrap">写功能前查业界做法，给这个项目挑一个；写进你的研究知识库</td></tr>
+    <tr><td><code>/lark &lt;要做的事&gt;</code></td><td class="wrap">飞书的文档、表格、消息、日历、任务；发消息、改权限、删除前先问你</td></tr>
+    <tr><td><code>/frontend-design &lt;界面&gt;</code></td><td class="wrap">做界面前先定视觉方向；试用中</td></tr>
+    <tr><td><code>/ambition-upgrade &lt;一件事&gt;</code></td><td class="wrap">按高度、深度、广度升级后再做；默认先出方案等你挑</td></tr>
+    <tr><td><code>/roundtable &lt;题目&gt;</code></td><td class="wrap">大决定请几家 AI 各出一份、互挑一轮，汇总给你拍；起哪几家写在你的 <code>config.local.toml</code> 的 <code>[roundtable]</code></td></tr>
+    <tr><td><code>/product-review &lt;模块或目标&gt;</code></td><td class="wrap"><a href="#product-review">产品评审的快捷入口</a>，和 <code>/hive 产品评审</code> 共用同一岗位，默认只读</td></tr>
+    <tr><td><code>/pr-review &lt;PR 编号或链接&gt;</code></td><td class="wrap">审 GitHub PR，回一个针对具体提交的判断；默认只读</td></tr></table></div>
+  <p class="after">升级跟引擎一起，装进去的那份整个换新。别在项目里改，要改去模板仓 <code>template/skills/</code> 改（怎么加看那里的 README）；两个人以上用得上才进。</p>
+</section>
+
+<section id="ref"><div class="sec-head"><span class="no">14</span><h2>说法、命令与文件</h2></div>
+  <p class="sub"><a href="#ref-say">会话里怎么说</a> · <a href="#ref-cmd">终端命令</a> · <a href="#ref-files">文件位置</a> · <a href="#words">几个词</a> · <a href="#ids">编号和状态</a></p>
+  <h3 id="ref-say">会话里怎么说</h3>
+  <p>Claude Code 和 agy 用 <code>/</code> 开头，Codex 把开头换成 <code>$</code>，例如 <code>$hive 开发 档案列表加筛选</code>。旧入口 <code>/wf</code>、<code>$wf</code> 照旧能用，同 <code>/hive</code>。编号、模块和路径请换成自己项目的。</p>
+  <div class="table-wrap"><table class="examples"><tr><th>我想做什么</th><th class="wrap">在会话里输入</th><th class="wrap">接下来会怎样</th></tr>
+    <tr><td><a href="#today">看今天的事</a></td><td><code>/hive</code></td><td>有需求表就列清单，没配会问你想做什么</td></tr>
+    <tr><td><a href="#night">只读试班</a></td><td><code>/hive 自动值班到明早九点，今晚只读</code></td><td>核对交接安排，定时查看本人相关事项，早上交班</td></tr>
+    <tr><td><a href="#watch-mode">协同值班</a></td><td><code>/hive 协同值班，只看优化和 bug</code></td><td>小修直接做并报结果，遇取舍先问</td></tr>
+    <tr><td><a href="#watch-mode">自动值班</a></td><td><code>/hive 自动值班</code></td><td>团队按授权修到 PR，需你决定的先记着，一直值到你叫停</td></tr>
+    <tr><td>看值班或交班</td><td><code>/hive 值班怎么样了</code> 或 <code>/hive 接班</code></td><td>查看进度或结束本班，核在途事项</td></tr>
+    <tr><td>只查一条进度</td><td><code>/hive 进度 NO.037</code></td><td><a href="#delivery">查已交数、缺口和下一步</a>，不写表或开工</td></tr>
+    <tr><td><a href="#idea">只做记录</a></td><td><code>/hive 记一下 &lt;原话&gt;</code></td><td>有记录工具就分类保存，回编号</td></tr>
+    <tr><td><a href="#explore">理清想法</a></td><td><code>/hive 探索 &lt;想法、材料或编号&gt;</code></td><td>查现状，给建议和需要你做的决定</td></tr>
+    <tr><td><a href="#product-review">体验产品</a></td><td><code>/hive 产品评审 &lt;目标或模块&gt;</code></td><td>默认只读，给出体验判断、关键证据和改进建议</td></tr>
+    <tr><td><a href="#dev-start">开发功能</a></td><td><code>/hive 开发 &lt;目标或编号&gt;</code></td><td>确认范围和原型；改了界面样子或走法的，开跑后至少派一次 qa 走真窗口，别的按风险安排<a href="#qa">开发中的 QA</a></td></tr>
+    <tr><td><a href="#progress">中断后继续</a></td><td><code>/hive 接着跑</code></td><td>从原来启动任务的目录续跑</td></tr>
+    <tr><td><a href="#approve-pr">审批 main PR</a></td><td><code>/hive 批 PR [编号或链接]</code> · <code>/hive 复审 PR</code></td><td>先给建议，按授权提交审批，不合并</td></tr>
+    <tr><td><a href="#skills">审查改动</a></td><td><code>/pr-review &lt;PR 号或链接&gt;</code></td><td>给出能否合并的判断。「/hive 审 PR」只提示用这条命令</td></tr>
+    <tr><td><a href="#qa-inc">检查已合入的 PR</a></td><td><code>/qa-inc [#编号]</code></td><td>黑盒实测，结果先进待审池</td></tr>
+    <tr><td><a href="#acceptance">验收交付</a></td><td><code>/hive 验收 &lt;编号或条件&gt;</code></td><td>对照原场景，交逐条证据</td></tr>
+    <tr><td><a href="#acceptance">收下或退回</a></td><td><code>/hive 产品验收 &lt;编号&gt;</code></td><td>测过的才收，对照当初要的，由没做这条的会话来</td></tr>
+    <tr><td><a href="#methods">查这版的风险</a></td><td><code>/hive 测一下 [模块]</code></td><td>先判断覆盖，测核心并按风险加测</td></tr>
+    <tr><td><a href="#methods">重走已有路径</a></td><td><code>/hive 回归 &lt;模块&gt;</code></td><td>核心与常规回归，风险项按条件追加</td></tr>
+    <tr><td><a href="#methods">逐项回归</a></td><td><code>/hive 全量回归 &lt;模块&gt;</code></td><td>约定范围逐条交代，未测说明原因</td></tr>
+    <tr><td><a href="#methods">检查界面</a></td><td><code>/hive 看界面 &lt;模块&gt;</code></td><td>对照原型和设计基线</td></tr>
+    <tr><td><a href="#methods">接着测</a></td><td><code>/hive 继续上轮</code></td><td>接上次遗留，先核缺的条件满足没有</td></tr>
+    <tr><td><a href="#case-maintenance">问用例够不够</a></td><td><code>/hive &lt;模块&gt;的用例够不够</code></td><td>只给判断，不测、不改表</td></tr>
+    <tr><td><a href="#case-maintenance">维护用例</a></td><td><code>/hive 维护测试用例 &lt;模块&gt;</code></td><td>只整理用例，不实测、不签收</td></tr>
+    <tr><td><a href="#role-project-manager">调整项目计划</a></td><td><code>/hive 我们来讨论下项目规划</code></td><td>助理转交或用 <code>/hive 项目</code> 直达。仅限 Leader，确认后才更新共同计划</td></tr>
+    <tr><td><a href="#knowledge">项目知识库</a></td><td><code>/hive 检查项目知识库</code> · <code>/hive 完善项目知识库</code></td><td>只读体检，或由助理组织各队补充原件</td></tr>
+    <tr><td><a href="#role-documents">整理飞书资料</a></td><td><code>/hive 整理飞书目录</code></td><td>先查目录和断链，获准才发布定稿</td></tr>
+    <tr><td><a href="#test-runs">只做准备</a></td><td><code>/hive 准备测试环境</code></td><td>列条件、缺口和复位办法</td></tr>
+    <tr><td><a href="#test-runs">深度测试</a></td><td><code>/hive 深度测试 [模块]</code></td><td>按业务风险测组合，复核原件并留报告</td></tr>
+    <tr><td><a href="#test-bug">修一个问题</a></td><td><code>/hive 修一下 &lt;现象&gt;</code> 或 <code>/hive bug 41</code></td><td>只处理这一条，先查重或读取记录</td></tr>
+    <tr><td><a href="#test-bug">批量排修</a></td><td><code>/hive 修 bug [模块]</code></td><td>按推荐排修。可加「只整理」</td></tr>
+    <tr><td><a href="#test-bug">验证修复</a></td><td><code>/hive 复测 &lt;模块&gt;</code></td><td>确认装入后走原路径，过了关掉，没过退回</td></tr>
+    <tr><td><a href="#ids">按编号处理</a></td><td><code>/hive &lt;编号&gt;</code></td><td>NO. 开发，DB- 待办，R- 沟通，DY- 或 S 探索</td></tr>
+    <tr><td><a href="#plan">看全队进度</a></td><td><code>/hive 排版本</code></td><td>单独输入只看，明确说要排才安排版本</td></tr>
+    <tr><td><a href="#patrol">催到期和卡住的活</a></td><td><code>/hive 巡视</code> · <code>/hive 催一下</code></td><td>先列卡在谁手上，说催一下才发催办，同一件只催一次</td></tr>
+    <tr><td><a href="#close">收版本</a></td><td><code>/hive 收版本</code></td><td>先列清单，排这版的人确认后收版</td></tr>
+    <tr><td><a href="#retro">复盘</a></td><td><code>/hive 复盘</code></td><td>找反复出错的地方，核上次改进，按授权保存复盘</td></tr>
+    <tr><td><a href="#setup">安装后配环境</a></td><td><code>/hive 配环境</code></td><td>核对项目配置，得到确认后写入并自检</td></tr></table></div>
+  <p class="after">开头用「开发」明确要做功能，后面出现「测试」「复盘」也照样开发。探索聊定后说「开发」会沿用已有决定。想回普通会话，说「不走流程了」。</p>
+  <details><summary>以前用过的说法还能用吗？</summary><div>
+    <p>「调研」「需求」「理需求」会进入探索。「发布」「需求发布」「分需求」会进入排版本，不会实际发布软件。「这版收了」「收口」会列收版清单。「分析一下 bug」走复盘。开发可以说「做需求 NO.038」，报问题时说「先记着」就只记录。</p>
+  </div></details>
+
+  <h3 id="ref-cmd"><code>wf</code> 命令</h3>
+  <p>在项目根目录运行，下表的 <code>wf</code> 是 <code>workflow/engine/wf</code> 的简写。例如查本机任务用 <code>workflow/engine/wf status</code>。</p>
+  <div class="table-wrap"><table><tr><th>命令</th><th class="wrap">干什么</th></tr>
+    <tr><td><code>wf status</code></td><td class="wrap">没交出的各到哪了，要你回的排最上面</td></tr>
+    <tr><td><code>wf team roles [test]</code></td><td class="wrap"><a href="#team">查团队或岗位卡</a>，可换 product、dev、shared（助理团队）或岗位名。可带 <code>--json</code></td></tr>
+    <tr><td><code>wf team status &lt;委托号&gt;</code></td><td class="wrap"><a href="#resume">只读查交接和用量</a>。登记、接手和交回见<a href="tools/team-handoff.md">命令示例</a></td></tr>
+    <tr><td><code>wf baseline</code> · <code>wf baseline --fetch</code></td><td class="wrap">查缓存或刷新远端。明确获准并<a href="#baseline">满足快进条件</a>才用 <code>wf baseline --ff-only &lt;分支&gt;</code></td></tr>
+    <tr><td><code>wf night status --brief</code></td><td class="wrap">核<a href="#watch-return">当班交接</a>，详查权限与待答用 <code>wf night status</code></td></tr>
+    <tr><td><code>wf night every [分钟]</code></td><td class="wrap">看或改<a href="#watch-time">多久查一次表</a>，5 到 60</td></tr>
+    <tr><td><code>wf night level [L1-L5]</code></td><td class="wrap">看或改<a href="#watch-level">放手到哪一级</a>，往上调带 <code>--quote &lt;你的原话&gt;</code></td></tr>
+    <tr><td><code>wf work list</code></td><td class="wrap">只读查本机在办与近期交件，带 <code>--all</code> 查更早记录</td></tr>
+    <tr><td><code>wf work show &lt;完整编号&gt;</code></td><td class="wrap">查交接单、下一步和原件位置</td></tr>
+    <tr><td><code>wf start</code></td><td class="wrap">起 <code>queue.md</code> 里排给当前分支、没起过的；续这份检出断了的</td></tr>
+    <tr><td><code>wf start &lt;短名&gt; [话]</code></td><td class="wrap">只起 / 续这一条；带话 = 回话</td></tr>
+    <tr><td><code>wf start &lt;短名&gt; --confirm-after &lt;确认码&gt;</code></td><td class="wrap">前置复核停下、人确认这一版后用：只重验原候选并交付，确认码照通知抄</td></tr>
+    <tr><td><code>wf wait &lt;短名&gt;</code></td><td class="wrap">有新进度、进门、等额度或停下就打印、退出</td></tr>
+    <tr><td><code>wf stop &lt;短名&gt;</code></td><td class="wrap">收掉会话、门和它们起的进程</td></tr>
+    <tr><td><code>wf switch &lt;短名&gt;</code></td><td class="wrap">等额度或停下的任务，换备用那家接着写；再打一次换回来（<a href="#third-ai">手头有三家</a>）</td></tr>
+    <tr><td><code>wf check</code></td><td class="wrap">临时副本里过一遍 setup · 门 · 起停应用</td></tr>
+    <tr><td><code>wf knowledge check</code> · <code>wf knowledge init --dry-run</code></td><td class="wrap">只读体检<a href="#knowledge">项目知识库</a>、预览需要补的资料。<a href="tools/knowledge.md">按任务选读和关联原件</a></td></tr>
+    <tr><td><code>wf knowledge context</code> · <code>wf knowledge impact</code></td><td class="wrap">查全员共享目录，或检查本地改动会影响哪些长期资料</td></tr>
+    <tr><td><code>wf docs</code></td><td class="wrap">打印共享任务目录在哪</td></tr>
+    <tr><td><code>wf enqueue</code> · <code>wf import-docs</code></td><td class="wrap">pm 用：往 <code>queue.md</code> 追加 · 导入旧版的稿</td></tr></table></div>
+  <h3 id="ref-files">文件在哪</h3>
+  <div class="table-wrap"><table><tr><th>什么</th><th class="wrap">在哪</th></tr>
+    <tr><td>共享任务目录 · 队列</td><td class="wrap"><code>&lt;主检出&gt;.tasks/</code> · <code>queue.md</code></td></tr>
+    <tr><td>PRD · 原型</td><td class="wrap"><code>&lt;主检出&gt;.tasks/&lt;短名&gt;/prd.md</code> · <code>prototype/</code></td></tr>
+    <tr><td>spec · 进度 · 报告</td><td class="wrap"><code>&lt;主检出&gt;.tasks/&lt;短名&gt;/work/</code></td></tr>
+    <tr><td>交出的任务夹</td><td class="wrap">任务分支的 <code>workflow/tasks/&lt;短名&gt;/</code>，PR 合后进并回分支</td></tr>
+    <tr><td>复盘</td><td class="wrap"><code>workflow/retro/&lt;日期&gt;.md</code>；配了需求表的调研表另记一行</td></tr>
+    <tr><td>团队配置 · 个人配置</td><td class="wrap"><code>workflow/config.toml</code> · <code>&lt;主检出&gt;/workflow/config.local.toml</code></td></tr>
+    <tr><td><a href="#knowledge">项目知识库</a> · 产品 · 架构</td><td class="wrap"><code>docs/README.md</code> · <code>product.md</code> · <code>architecture.md</code></td></tr>
+    <tr><td>环境 · 设计 · 原型</td><td class="wrap"><code>docs/environment.md</code> · <code>design.md</code> · <code>prototype/</code></td></tr>
+    <tr><td>样本文件</td><td class="wrap"><code>workflow/samples/</code></td></tr>
+    <tr><td>引擎 · 本手册 · 配置样例</td><td class="wrap"><code>workflow/engine/</code></td></tr>
+    <tr><td>入口 · 团队 skill</td><td class="wrap"><code>.claude/skills/</code> · <code>.agents/skills/</code></td></tr>
+    <tr><td>任务副本 · 分支</td><td class="wrap"><code>&lt;主检出&gt;.wt/&lt;短名&gt;/</code> · <code>wf/&lt;短名&gt;</code></td></tr>
+    <tr><td>状态 · 日志 · 通知记录</td><td class="wrap"><code>&lt;主检出&gt;.wt/.state/</code>（<code>notify.log</code> · 各任务一夹 · <code>/qa-inc</code> 的在 <code>qa-inc/</code>，受测副本是 <code>&lt;主检出&gt;.wt/_qa-inc-target/</code>）</td></tr>
+    <tr><td>岗位流水（派了谁、用时、交回）</td><td class="wrap"><code>workflow/engine/tools/role-log.py [短名…]</code> 从 <code>&lt;主检出&gt;.wt/.state/&lt;短名&gt;/</code> 的会话日志读，只读</td></tr>
+    <tr><td>门绿过的记录（按机器）</td><td class="wrap"><code>&lt;主检出&gt;.wt/.state/gate.json</code></td></tr>
+    <tr><td>个人研究知识库</td><td class="wrap"><code>$RESEARCH_KB</code>，没设是 <code>~/research-kb</code>。收公开来源和通用结论，内部项目资料留在项目里</td></tr></table></div>
+  <h3 id="words">几个词</h3>
+  <ul><li><b>短名：</b>每条任务的英文名字，用小写字母、数字和短横线，全仓唯一（如 <code>date-filter</code>）。<code>wf status</code>、通知里都有，回话、续跑照抄。</li>
+    <li><b>检出：</b>本机上这个仓的一个工作目录（clone 的或 worktree）。主检出是带 <code>.git</code> 目录的那份 clone，worktree 都从它建。另 clone 一份就是另一个主检出，任务、队列和状态各算各的。</li>
+    <li><b>门：</b>完成检查。「进门」是脚本开始跑它。</li>
+    <li><b>并回分支：</b>任务做完合进的那条分支，也叫目标分支。</li>
+    <li><b>排这版的人 · 牵头人 · 负责人：</b>见<a href="#plan">本版分工</a>。</li></ul>
+</section>
+
+<section id="table"><div class="sec-head"><span class="no">15</span><h2>飞书记录与编号</h2></div>
+  <p class="sub">团队启用了飞书，需要核对某个编号、状态或看板数字时查这里。想接入见<a href="#setup-table">安装与配置</a>，想看今天的安排见<a href="#today">开工一屏</a>。</p>
+  <div class="jump"><a href="#ids">编号和状态</a><a href="#turns">轮到谁</a><a href="#test-fill">问题来源</a><a href="#disposition">处理去向</a><a href="#test-status">谁来确认</a><a href="#overview">总看板</a><a href="#ref-tables">参考表</a></div>
+  <h3 id="ids">编号和状态</h3>
+  <div class="table-wrap"><table><tr><th>东西</th><th class="wrap">编号</th><th class="wrap">状态</th></tr>
+    <tr><td>需求</td><td class="wrap">NO.001 起，版本和需求池共一串</td><td class="wrap">待确认 → 已确认 → 进行中 → 待测试 → 待验收 → 已验收；另有阻塞 · 验收未过 · 不做</td></tr>
+    <tr><td>链路</td><td class="wrap">S01 起</td><td class="wrap">线索 → 待排 → 在做 → 做成；或搁置</td></tr>
+    <tr><td>调研</td><td class="wrap">DY-001 起，表自己编</td><td class="wrap">待调研 · 有结论 · 不查了</td></tr>
+    <tr><td>待办</td><td class="wrap">DB-001 起，表自己编</td><td class="wrap">待办 → 进行中 → 待确认 → 已完成，另有已取消</td></tr>
+    <tr><td>沟通</td><td class="wrap">R-001 起</td><td class="wrap">开着 · 已回 · 关了</td></tr>
+    <tr><td>反馈</td><td class="wrap">FK-001 起，表自己编</td><td class="wrap">新 → 看过（复盘读了）→ 改了 · 不改</td></tr>
+    <tr><td>Bug与优化</td><td class="wrap">1、2、3…，说「bug 41」（「发现 41」、#41 也认）</td><td class="wrap">新 → 已排 → 待验收 → 已修；另有重开 · 不修</td></tr>
+    <tr><td>测试覆盖</td><td class="wrap">1、2、3…，说「覆盖点 2」</td><td class="wrap">产品依据、失败影响、设计缺口和关联用例</td></tr>
+    <tr><td>测试用例</td><td class="wrap">1、2、3…，说「测试用例 7」</td><td class="wrap">每轮写结果：通过 · 部分通过 · 有问题 · 阻塞 · 未执行</td></tr></table></div>
+  <h3 id="turns">这一步轮到谁</h3>
+  <p>需求、bug 和待办走同一条线，每个状态只归一个岗位，状态一改就轮到下一个。表里「轮到谁」这一列自己变，谁也不用填。</p>
+  <div class="table-wrap"><table><tr><th>步骤</th><th class="wrap">需求</th><th class="wrap">bug</th><th class="wrap">待办</th></tr>
+    <tr><td>定要不要</td><td class="wrap">待确认 → 产品经理</td><td class="wrap">新 → 产品经理</td><td class="wrap"></td></tr>
+    <tr><td>排给谁</td><td class="wrap">已确认 · 阻塞 → 项目经理</td><td class="wrap"></td><td class="wrap"></td></tr>
+    <tr><td>做</td><td class="wrap">进行中 · 验收未过 → 技术负责人</td><td class="wrap">已排 · 重开 → 技术负责人</td><td class="wrap">待办 · 进行中 → 负责人</td></tr>
+    <tr><td>测能不能用</td><td class="wrap">待测试 → 测试负责人</td><td class="wrap">待验收 → 测试负责人</td><td class="wrap"></td></tr>
+    <tr><td>看是不是当初要的</td><td class="wrap">待验收 → 产品经理</td><td class="wrap"></td><td class="wrap">待确认 → 产品经理</td></tr>
+    <tr><td>完</td><td class="wrap">已验收</td><td class="wrap">已修</td><td class="wrap">已完成</td></tr></table></div>
+  <p class="after">做的人写不了最后那个状态，由后面的岗位写。没过就写明差什么，退回做的人。详见<a href="#test-status">由谁收</a>。</p>
+  <p class="after">AI 回话里提到编号都带几个字的名字，如「NO.038 档案列表加筛选」「R-014 确认筛选时区」「bug 41 档案筛选漏了结束日」，不用回表里搜是哪条。<code>/hive &lt;编号&gt;</code> 会按编号处理。需求编号走开发，bug 编号只修这一条，待办编号看详情，沟通编号读原文、能答就答，调研和链路编号接着探索。想追溯提案的来历和去向，可在终端运行只读命令 <code>workflow/engine/tools/needs-lark.py trace DY-016</code>，也可以换成需求或链路编号。编号由工具发，跨表挪行只走工具；写了选项外的值会被拒绝。表里的日期按团队时区（不填是新加坡）。项目对需求有自己口径的，写在项目业务原件的「需求口径」一节。</p>
+
+  <h3 id="test-fill">填哪几格，复盘才看得出问题在哪</h3>
+  <div class="table-wrap"><table><tr><th>列</th><th class="wrap">填什么</th><th class="wrap">谁填</th></tr>
+    <tr><td>源头</td><td class="wrap">需求没说清 · 任务书错 · 实现错 · 环境</td><td class="wrap">整理时 AI 推荐、你点头；修完按证据补</td></tr>
+    <tr><td>该在哪一步拦住</td><td class="wrap">定需求 · reviewer · qa · 拦不住</td><td class="wrap">同上</td></tr>
+    <tr><td>需求</td><td class="wrap">对应的需求编号，如 NO.038：验这条时发现的，或交给它做了的（转需求）</td><td class="wrap">验收记的、整理时认得出的、转需求和拆需求接走的</td></tr></table></div>
+  <p class="after">这三格是 <a href="#retro">复盘</a> 判断「需求没做到位还是流程要改」的依据。没依据的留空，别猜。</p>
+
+  <h3 id="disposition">不同的处理去向有什么影响</h3>
+  <div class="table-wrap"><table><tr><th>去向</th><th class="wrap">之后</th></tr>
+    <tr><td>AI直接修</td><td class="wrap">一个模块开一条修复任务，写「已排」；你那声「好」就算开跑</td></tr>
+    <tr><td>AI先确认方案</td><td class="wrap">先跟你定方案，再排修</td></tr>
+    <tr><td>并入新手教程 · 回归留档 · 退回补测</td><td class="wrap">只记去向，仍是「新」，下回还列；不想再见改「不修」</td></tr>
+    <tr><td>转需求</td><td class="wrap">记「不修」；需求池补一行「待确认」，两边互写编号。探索拆出的需求接走某条 bug 的同此</td></tr></table></div>
+
+  <h3 id="test-status">需求和 bug 分别由谁收</h3>
+  <div class="table-wrap"><table><tr><th></th><th class="wrap">bug（Bug与优化表「处理状态」）</th><th class="wrap">需求（需求行「状态」）</th></tr>
+    <tr><td>谁收</td><td class="wrap">复测的会话写「已修」</td><td class="wrap">产品经理写「已验收」，要没做这条的会话来</td></tr>
+    <tr><td>你也能收</td><td class="wrap">在表里改，或说「41 好了」让 AI 照你的话改</td><td class="wrap">同左，说「NO.038 过了」，进度记是谁说的</td></tr>
+    <tr><td>何时写待验收</td><td class="wrap">修复任务收尾，交出后按需通知提出人</td><td class="wrap">交出先写「待测试」，装上后由没做这条的测过才写</td></tr>
+    <tr><td>凭什么</td><td class="wrap">复测结论</td><td class="wrap">验收证据 · 复核人</td></tr>
+    <tr><td>你抽查</td><td class="wrap" colspan="2">收版本时从 AI 收的里随机抽 30 条，对不上你要的就说「41 没好」「NO.038 验收没过」</td></tr>
+    <tr><td>不对</td><td class="wrap">改「重开」</td><td class="wrap">实测不符或人明确不收，记「验收未过」和差异</td></tr>
+    <tr><td>接着修</td><td class="wrap"><code>/hive bug 41</code> · <code>/hive 修 bug [模块]</code></td><td class="wrap"><code>/hive 开发 &lt;编号&gt;</code></td></tr></table></div>
+  <h3>表里有什么</h3>
+  <div class="table-wrap"><table><tr><th>表</th><th class="wrap">放什么</th><th class="wrap">谁写</th></tr>
+    <tr><td>版本</td><td class="wrap">各版的需求和节点，「排期」分本版 · 后续 · 往期</td><td class="wrap">排版本时 AI 挪；负责人的 AI 回写状态和 PR</td></tr>
+    <tr><td>需求池</td><td class="wrap">拆好、还没排进哪一版的需求</td><td class="wrap">牵头人探索时拆进来</td></tr>
+    <tr><td>链路</td><td class="wrap">一件端到端的事：现状与差距 · 做成的样子 · 牵头人</td><td class="wrap">AI 写现状，样子由人定</td></tr>
+    <tr><td>调研</td><td class="wrap">材料 · 先记着的想法 · 没弄清的事 · 复盘结论</td><td class="wrap">AI 登记，提案由人定去留</td></tr>
+    <tr><td><a href="#todo">待办</a></td><td class="wrap">要人去办、需要跟进结果的事</td><td class="wrap">负责人交付，提出人确认</td></tr>
+    <tr><td>沟通</td><td class="wrap">纪要 · 提问 · 知会 · 催办</td><td class="wrap">纪要直接归档，提问和知会按要求转达</td></tr>
+    <tr><td>反馈</td><td class="wrap">对 AI、工作流和需求分级方法的意见</td><td class="wrap">谁都可直接加；复盘读</td></tr>
+    <tr><td>Bug与优化</td><td class="wrap">现有的坏了、不对、小处别扭或能优化的，连到所属版本和需求</td><td class="wrap">tester · 开发任务 · 人</td></tr>
+    <tr><td>测试覆盖（可选）</td><td class="wrap">要保障的业务结果或风险，可以暂时没有用例</td><td class="wrap">tester</td></tr>
+    <tr><td>测试用例</td><td class="wrap">具体条件下的测法及最近的实测摘要</td><td class="wrap">tester</td></tr></table></div>
+  <p class="after">需求协作用前七张，测试记录使用「Bug与优化」「测试用例」和可选的「测试覆盖」。<a href="#test-runs">测试轮次</a>和<a href="#qa-inc">增量质检待审池</a>按需另开。工具按表名找，放在哪个文件夹都行。总看板由项目创建，需求工具初始化时会补上日常跟进的五张指标卡。</p>
+
+  <h3 id="overview">总看板先看哪几项</h3>
+  <p>第一排放每天要跟进的事。<b>未完成待办</b>看谁还要交，<b>待办待确认</b>看哪些结果等提出人确认。点进待办表按期限看。<b>待调研</b>包括所有类型里还要查的题目。<b>未关闭沟通</b>包括已回未关的记录，其中还等对方回答的看<b>开着的提问</b>。这两个数有重叠。</p>
+  <p>第二排看本版。需求总数、待认领、进行中、待测试、待验收都排除节点。测试留两张卡，分别看还有多少 bug 要修、多少等复测。要查严重度或测试路径，到 Bug与优化和测试用例表看。下面的图可以按负责人看未完成待办，按接收人看待回复提问，按类型看调研进展。</p>
+
+  <h3 id="ref-tables">参考表怎么用</h3>
+  <p>项目自己的规矩和快照（比如分级标准、判级规则、整链验收、功能基线）放在「参考」，人维护。表名配进 <code>[test] ref</code> 后，AI 拆需求、定 PRD 时读跟手上这件事相关的行。<b>参考只当参考，不当标准</b>：</p>
+  <ul><li><b>查现状</b>：功能基线里现在有什么、代码在哪，写进需求的「现状」「代码依据」。</li>
+    <li><b>提醒</b>：拆出的需求、PRD 跟参考对不上的（比如会让期限自动生效），在回你那屏标一句「参考里说…，要不要照」，你定。</li>
+    <li><b>不替你定</b>：验收场景照你的原话和链路「做成的样子」写，不写级、不照参考改写，你明说「这条要做到 W3」才写；PRD 的「红线：…」只写你认了的，reviewer 照它卡；tester 只照验收场景判过没过。跟你说的不一样，照你说的。</li></ul>
+  <p class="after">AI 不改参考表，功能基线的级别由人更新；正式出级（目标模型档、金标、几周基线）是产品自己的评测，不归工作流。没配 <code>ref</code> 的照常做。</p>
+</section>
+
+<section id="limits"><div class="sec-head"><span class="no">16</span><h2>已知限制</h2></div>
+  <div class="panel limits">
+    <details><summary>安全边界</summary><div><p>出口的核对防不住故意绕。底线、PRD 归人、门防的是会话做错。会话有不受限的 Bash，能在你的检出里提交、改本地分支。拦了 <code>git push</code> 和 <code>gh</code>，绕着写也挡不住；本地分支靠你看通知和 <code>git log</code>，main 靠远端分支保护。Codex、Gemini 当主时拦推送只防手滑。</p></div></details>
+    <details><summary>进度只看本机</summary><div><p><code>wf status</code> 只看本机本仓；看全队用 <code>/hive 排版本</code>（要配需求表）。表上的进度靠各人的 AI 回写，谁没开着 <code>/hive</code>，等他下次打才补。</p></div></details>
+    <details><summary>交接与值班</summary><div><p>同机同仓可以查原委托。跨机器没有全局执行锁，交接记录也不能验证实际操作者。值班依赖在线会话，到期不会撤回已经发出的请求。结果不明时先核对原件和远端。</p></div></details>
+    <details><summary>出口门</summary><div><p>门在任务副本里执行，已忽略的本地文件可能影响结果。在干净副本里用 <code>wf check</code> 核对。开工基线核对不代表出口一定能推送，远端权限、分支保护与 GitHub 登录仍会影响交付。</p></div></details>
+    <details><summary>三家 AI</summary><div><p>Claude 给了重置时刻的会一直等到那时，周额度可能等好几天，这期间占着一个并行名额。排了备用的用 <code>wf switch</code> 换它接着写，没排的先 <code>wf stop</code>，改 <code>[ai]</code> 再续。认不出重置时刻的（Codex、Gemini 都是）试满就停成「卡住了」，额度回来后 <code>wf start</code> 续上，等不及就在本地换主那家。换家审只读，跑不了要写临时文件的测试，测试归 runner 和出口的门。</p></div></details>
+    <details><summary>收尾</summary><div><p><code>wf stop</code> 后不再续的任务要人手收：副本、任务分支和它建的库不会自动删。进程收拾不是百分百：macOS 上纯系统程序的孤儿进程可能收不到；任务里起的、按用户共享的常驻进程（Gradle daemon、tmux 服务）会被当成任务的进程收掉。</p></div></details>
+    <details><summary>飞书表</summary><div><p>需求表只有飞书版。五张主表由人建，<code>init</code> 会补缺的待办表、反馈表和沟通「标题」列。跨表挪一条要几十秒，收版本约两分钟，AI 会先说一声；中途停了照它给的命令重跑，从断处接着做。两人同时挪、撞号换号只在模拟里测过；两人同时收会多建节点行，照提示删掉。表里按版本号起的页签（「本版 &lt;号&gt; 看板」这类）工具跟着换名和筛选，新页签只能落在最后，要挪在飞书里手拖。</p></div></details>
+    <details><summary>团队 skill · 环境</summary><div><p>项目里删掉某个团队 skill，下次升级会装回来。<code>wf</code> 照你打它的那份检出认配置，切到没装引擎的分支打会报找不到配置；自己的 worktree 别放进任务副本那个目录。</p></div></details>
+  </div>
+</section>
+
+<footer>版本见同目录 <code>VERSION</code>；升级要人动手的步骤看模板仓 <code>MIGRATIONS.md</code>。</footer>
+</main>
+</div>
+<dialog id="lookup" aria-label="搜索工作手册">
+  <form method="dialog">
+    <input id="query" type="search" placeholder="搜索岗位、问题或命令" aria-label="搜索岗位、问题或命令" autocomplete="off" autofocus>
+    <button type="submit">关闭</button>
+  </form>
+  <p id="found" role="status"></p>
+  <div id="matches"></div>
+</dialog>
+<script>
+(function () {
+  // 单页打印时去掉跨章节链接，关闭预览后恢复。浏览器未启动打印时不改页面。
+  function preparePage(page) {
+    const title = document.title;
+    const links = Array.from(page.querySelectorAll('a[href]'), a => [a, a.getAttribute('href')]);
+    document.title = 'Hive · ' + page.querySelector('.eyebrow span').textContent;
+    page.classList.add('for-print');
+    links.forEach(([a]) => a.removeAttribute('href'));
+    window.addEventListener('afterprint', () => {
+      document.title = title;
+      page.classList.remove('for-print');
+      links.forEach(([a, href]) => a.setAttribute('href', href));
+    }, { once: true });
+  }
+  for (const button of document.querySelectorAll('.print-page')) {
+    button.hidden = typeof window.print !== 'function';
+    button.addEventListener('click', () => {
+      const prepare = () => preparePage(button.closest('.brief'));
+      window.addEventListener('beforeprint', prepare, { once: true });
+      try {
+        window.print();
+      } finally {
+        window.removeEventListener('beforeprint', prepare);
+      }
+    });
+  }
+
+  const menu = document.getElementById('chapters');
+  const toggle = document.querySelector('nav button[aria-controls="chapters"]');
+  const small = window.matchMedia('(max-width: 979px)');
+  function setMenu(open) {
+    toggle.hidden = !small.matches;
+    menu.hidden = small.matches && !open;
+    toggle.setAttribute('aria-expanded', String(!menu.hidden));
+  }
+  setMenu(false);
+  small.addEventListener('change', () => setMenu(false));
+  toggle.addEventListener('click', () => setMenu(menu.hidden));
+  menu.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && small.matches && !menu.hidden) {
+      setMenu(false);
+      toggle.focus();
+    }
+  });
+  document.addEventListener('click', e => {
+    if (small.matches && !menu.hidden && !e.target.closest('nav.toc')) setMenu(false);
+  });
+  const links = Array.from(menu.querySelectorAll('a'));
+  const chapters = links.map(a => document.querySelector(a.hash));
+  let current = -1;
+  function markChapter() {
+    const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+    const active = atBottom ? chapters.length - 1 :
+      chapters.reduce((last, chapter, i) => chapter.getBoundingClientRect().top <= 90 ? i : last, 0);
+    if (active === current) return;
+    if (current >= 0) links[current].removeAttribute('aria-current');
+    links[active].setAttribute('aria-current', 'location');
+    current = active;
+    if (!small.matches) {
+      const nav = menu.parentElement;
+      const row = links[current].getBoundingClientRect();
+      if (current === 0) nav.scrollTop = 0;
+      else if (row.top < 0 || row.bottom > nav.clientHeight)
+        nav.scrollTop += row.top - nav.clientHeight / 2;
+    }
+  }
+  markChapter();
+  window.addEventListener('scroll', markChapter, { passive: true });
+  window.addEventListener('resize', markChapter);
+  document.addEventListener('toggle', markChapter, true);
+
+  // 打整本时展开细节。打印完成或取消后，恢复原来折叠的内容。
+  window.addEventListener('beforeprint', () => {
+    const folded = document.querySelectorAll('main details:not([open])');
+    folded.forEach(el => { el.open = true; });
+    window.addEventListener('afterprint', () => {
+      folded.forEach(el => { el.open = false; });
+    }, { once: true });
+  });
+
+  function reveal(id) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    const item = target.closest('details');
+    if (item) item.open = true;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
+    markChapter();
+  }
+  if (location.hash) reveal(location.hash.slice(1));
+  window.addEventListener('hashchange', () => reveal(location.hash.slice(1)));
+  document.addEventListener('click', e => {
+    const link = e.target.closest('a[href^="#"]');
+    if (link && link.hash === location.hash) reveal(link.hash.slice(1));
+  });
+
+  // 只索引本页可查的标题、岗位和正文，不联网也不保存搜索词。
+  const dialog = document.getElementById('lookup');
+  if (typeof dialog.showModal !== 'function') return;
+  const searchButton = document.querySelector('nav .find');
+  const query = document.getElementById('query');
+  const matches = document.getElementById('matches');
+  const status = document.getElementById('found');
+  const index = [];
+  const phrase = s => s.replace(/\s+/g, ' ').trim();
+  const normalize = s => phrase(s).toLowerCase();
+  const keywords = {
+    'orca-pilot': ['Orca', 'Lark', 'Orca Lark', '试点', 'Needs you', '接手回信', '作废题', 'Bot', '团队 Bot', '导入 Bot', '自动化助理', '回复助理', '巡视建议', 'Share a copy', 'Hive', '普通聊天', '推荐', '蓝色星标'],
+    resume: ['wf team status', '换会话', '恢复委托'],
+    'watch-return': ['wf night', 'wf night status', '接班'],
+    'watch-mode': ['协同值班', '自动值班', '自主值班'],
+    'watch-time': ['值班时间', '值多久', '停止值班', '多久查一次', '间隔', '巡视间隔', 'wf night every'],
+    'watch-level': ['L1', 'L2', 'L3', 'L4', 'L5', '等级', '五档', '自动值守', '无人值守', 'wf night level'],
+    delivery: ['/hive 进度', '交付进度'],
+    'delivery-state': ['等合并', '等装入', '等测试', '补证据', '待复核', '等人收'],
+    turns: ['轮到谁', '流水线', '谁来验', '下一步归谁', '待测试'],
+    'watch-scope': ['值班授权'],
+    team: ['wf team roles', '岗位目录', '组织架构'],
+    'role-assistant': ['助理', 'assistant', '默认入口', '看待办', '改待办'],
+    'role-watcher': ['值班员', '守望者', '守夜人', 'watcher', '值班协调员', 'duty coordinator', '交付助理', 'delivery assistant', '值守员'],
+    'assistant-case': ['交班后复盘', '发布复盘', '复盘发到飞书'],
+    'product-team': ['产品团队'],
+    'dev-team': ['开发团队'],
+    'test-team': ['测试团队'],
+    'shared-team': ['共用岗位', '协作支持组', '助理组', '助理团队', 'support', 'shared'],
+    'role-project-manager': ['项目经理', 'project manager', '/hive 项目', '项目计划', '项目规划', '里程碑', '甘特图', 'leaders'],
+    'role-documents': ['飞书文档', '整理飞书目录'],
+    knowledge: ['项目知识库', '项目文档', '知识库体检', 'wf knowledge', '知识库初始化', '知识库关联', '架构文档', '质量标准', '接入旧项目'],
+    'role-test-preparer': ['测试数据与环境工程师', 'test data & environment engineer'],
+    'role-patrol': ['巡视员', 'patrol'],
+    patrol: ['巡视', '/hive 巡视', '催一下', '/hive 催一下', '催办', '催人'],
+    'case-maintenance': ['维护测试用例', '整理用例', '测试覆盖', '盘点用例', '全量回归', '用例够不够', '下一轮'],
+    'test-special': ['边界测试', '性能测试', '压力测试', '安全测试', '可靠性测试'],
+    ai: ['模型配置', '推理深度'],
+    'approve-pr': ['/hive 批 pr', '/hive 复审 pr', '批pr', '复审pr', '审批 pr', 'pr review'],
+    retro: ['复盘', '/hive 复盘'],
+    depth: ['测试介入', '简单需求', '复杂需求'],
+    baseline: ['wf baseline', '分支同步', 'pull', '--ff-only'],
+    'test-data': ['测试资料', '测试环境', '样本数据']
+  };
+  function add(id, label, body) {
+    index.push({ id, label: phrase(label), body: phrase(body), keywords: keywords[id] || [] });
+  }
+  for (const chapter of chapters) {
+    let id = chapter.id;
+    let label = chapter.querySelector('h1, h2').textContent;
+    let body = '';
+    for (const el of chapter.children) {
+      if (el.matches('h3[id]')) {
+        add(id, label, body);
+        id = el.id;
+        label = el.textContent;
+        body = '';
+      } else if (el.matches('.roster')) {
+        for (const role of el.querySelectorAll('details[id]')) {
+          add(role.id, role.querySelector('b').textContent + ' · ' + role.querySelector('.trace').firstChild.textContent.split(' · ')[0], role.textContent);
+        }
+      } else if (!el.matches('.jump, .sec-head, .brief-line, .brief-link, .folio')) {
+        body += ' ' + el.textContent.trim();
+      }
+    }
+    add(id, label, body);
+  }
+  const shortcuts = ['team', 'handoff-case', 'baseline', 'depth', 'delivery-state', 'night', 'ref-say'];
+  function updateMatches() {
+    const term = normalize(query.value);
+    let rows;
+    if (term) {
+      const words = term.split(' ');
+      rows = [];
+      for (const entry of index) {
+        const title = normalize(entry.label);
+        const name = entry.id.replace(/^role-/, '');
+        const body = normalize(entry.body);
+        const all = [title, name, body, ...entry.keywords].join(' ');
+        if (!words.every(word => all.includes(word))) continue;
+        const score = entry.keywords.includes(term) ? 5 : name === term || title === term ? 4 : title.includes(term) ? 3 :
+          entry.id.startsWith('role-') && body.includes(term) ? 2 : body.includes(term) ? 1 : 0;
+        rows.push({ ...entry, score });
+      }
+      rows.sort((a, b) => b.score - a.score);
+    } else {
+      rows = shortcuts.map(id => index.find(entry => entry.id === id)).filter(Boolean);
+    }
+    status.textContent = !term ? '常用入口' : rows.length ? '找到 ' + rows.length + ' 处，回车打开第一项' : '没找到。试试「基线」「交接」或岗位卡名。';
+    matches.replaceChildren();
+    for (const row of rows) {
+      const link = document.createElement('a');
+      link.href = '#' + row.id;
+      const heading = document.createElement('b');
+      heading.textContent = row.label;
+      link.append(heading);
+      if (term) {
+        const snippet = document.createElement('span');
+        const body = normalize(row.body);
+        const at = body.includes(term) ? body.indexOf(term) : body.indexOf(term.split(' ')[0]);
+        const start = Math.max(0, at - 20);
+        snippet.textContent = (start ? '…' : '') + row.body.slice(start, start + 62) + (start + 62 < row.body.length ? '…' : '');
+        link.append(snippet);
+      }
+      matches.append(link);
+    }
+    matches.scrollTop = 0;
+  }
+  function searchManual() {
+    setMenu(false);
+    query.value = '';
+    updateMatches();
+    dialog.showModal();
+    query.focus();
+  }
+  searchButton.hidden = false;
+  searchButton.addEventListener('click', searchManual);
+  query.addEventListener('input', updateMatches);
+  query.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      dialog.close();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (e.key === 'Enter') matches.firstElementChild?.click();
+      else matches.firstElementChild?.focus();
+    }
+  });
+  matches.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (e.key === 'ArrowDown') e.target.nextElementSibling?.focus();
+      else (e.target.previousElementSibling || query).focus();
+    }
+  });
+  matches.addEventListener('click', e => {
+    if (e.target.closest('a')) dialog.close();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.isComposing || dialog.open || e.target.closest('input, textarea, [contenteditable]')) return;
+    if ((e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) ||
+        ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
+      e.preventDefault();
+      searchManual();
+    }
+  });
+})();
+</script>
+</body>
+</html>

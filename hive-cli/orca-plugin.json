@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "id": "hive-cli",
+  "name": "Hive CLI",
+  "version": "0.13.0",
+  "description": "检查项目环境与更新、查看工作交接和知识库，跟进飞书原单。支持多个项目共用本机引擎。",
+  "engines": { "orca": ">=1.4.321" },
+  "execution": "trusted-worker",
+  "main": "pilot/hive-cli/plugin.mjs",
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "agent:launch" },
+    { "kind": "storage:own" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "hive-cli",
+        "title": "Hive CLI",
+        "icon": {
+          "path": "M12 2 21 7V17L12 22 3 17V7L12 2ZM7.5 9 10.5 12 7.5 15M13 15H16.5",
+          "viewBox": "0 0 24 24",
+          "mode": "stroke"
+        },
+        "ui": "html",
+        "whenHidden": "keep",
+        "entry": "pilot/hive-cli/panel/index.html"
+      }
+    ]
+  }
+}

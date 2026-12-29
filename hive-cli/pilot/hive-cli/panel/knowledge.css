@@ -1,0 +1,76 @@
+/* This pane is independent of team/model settings and works without a board. */
+.settings-page:not([data-current="knowledge"]) > .knowledge { display: none }
+.settings-page[data-current="knowledge"] > .knowledge[data-pane] {
+  display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); container-type: inline-size;
+}
+.knowledge-intro { display: grid; gap: 7px; grid-template-columns: minmax(0, 1fr) }
+.knowledge-intro > p { padding-inline: 2px; white-space: pre-wrap; user-select: text }
+.knowledge-folder { background: var(--fill); border-radius: 8px; padding: 4px 10px }
+.knowledge-folder strong { user-select: text; font-weight: 550; overflow-wrap: anywhere }
+.knowledge-folder button, .knowledge-folder svg, .knowledge-item > :not(.fill) { flex: none }
+.knowledge-note:empty { display: none }
+.knowledge-note, .knowledge-files { font-size: 12px; user-select: text }
+.knowledge-files { padding: 0; margin: 0; list-style: none }
+.knowledge-files li { border-top: 1px solid var(--line); padding: 6px 10px; overflow-wrap: anywhere }
+.knowledge-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px;
+  border: none; border-radius: 0; text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.knowledge-item + .knowledge-item { border-top: 1px solid var(--line) }
+.knowledge-item > svg { color: var(--muted) }
+.knowledge-item strong { font-weight: 550 }
+.knowledge-path { display: block; font-size: 12px; color: var(--muted); user-select: text; overflow-wrap: anywhere }
+.knowledge-item .knowledge-path { margin-top: 2px }
+.knowledge [type=search] { width: 100% }
+.knowledge-sheet { font-size: 12px }
+.knowledge-files { overflow-y: auto; max-height: 45vh; background: var(--fill); border-radius: 8px }
+.knowledge-files li:first-child { border-top: 0 }
+.knowledge-sheet pre {
+  overflow: auto; max-height: 50vh; margin: 0; padding: 10px; border-radius: 8px; user-select: text;
+  background: var(--fill); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, monospace;
+}
+.knowledge-sheet .flex > button { flex: none }
+.knowledge-reading {
+  overflow: auto; max-height: 58vh; border-block: 1px solid var(--line);
+  padding: 12px 4px; user-select: text; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere;
+}
+.knowledge-reading > * { margin-block: 0 9px }
+.knowledge-reading h3 { margin-block: 16px 6px }
+.knowledge-reading .knowledge-title { font-size: 15px }
+.knowledge-reading > :first-child { margin-top: 0 }
+.knowledge-reading > :last-child { margin-bottom: 0 }
+.knowledge-reading code {
+  font: 12px/1.6 ui-monospace, monospace; background: var(--fill);
+  padding: 1px 3px; border-radius: 4px;
+}
+.knowledge-reading .knowledge-code { display: block; white-space: pre-wrap; padding: 9px }
+.knowledge-bullet { display: flex; gap: 6px }
+.knowledge-bullet > span:first-child, .knowledge-ref { font-weight: 550 }
+.knowledge-reading button.knowledge-ref {
+  display: inline; min-height: 0; margin: 0; padding: 0; line-height: inherit;
+  text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.knowledge-record {
+  display: grid; grid-template-columns: minmax(42px, 24%) minmax(0, 1fr);
+  gap: 5px 9px; border-radius: 8px; background: var(--fill); padding: 10px;
+}
+.knowledge-record dt { color: var(--muted); font-size: 12px }
+.knowledge-record dd { margin: 0 }
+.knowledge-record dd:first-of-type { font-weight: 600 }
+.knowledge-record code { background: var(--card) }
+.knowledge-sheet .finish { position: sticky; bottom: -14px; padding-block: 6px 10px; margin-bottom: -8px; background: var(--card) }
+@container (max-width: 246px) {
+  .settings-panes:has([data-target="knowledge"]) { display: grid; grid-template-columns: repeat(6, 1fr) }
+  .settings-panes:has([data-target="knowledge"]) button { grid-column: span 2 }
+  .settings-panes:has([data-target="knowledge"]) button:nth-child(n+4) { grid-column: span 3 }
+  .knowledge-item { padding-inline: 7px; gap: 6px }
+  .knowledge-item > svg { display: none }
+}
+
+.knowledge-standard { padding-block: 10px }
+.knowledge-standard small, .knowledge-item > small { font-size: 11px }
+.knowledge-intro details p { margin: 6px 0; user-select: text; white-space: pre-wrap }
+.knowledge-record-item { display: grid; gap: 4px; padding: 10px; overflow-wrap: anywhere; user-select: text }
+.knowledge-record-item + .knowledge-record-item { border-top: 1px solid var(--line) }
+.form label.knowledge-check { display: flex; gap: 7px; align-items: center; cursor: pointer }
+.form label.knowledge-check input { margin: 0; padding: 0; width: 15px; height: 15px; min-height: 0; flex: none }

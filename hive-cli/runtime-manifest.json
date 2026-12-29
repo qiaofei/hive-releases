@@ -1,0 +1,1069 @@
+{
+  "bridge": [
+    1
+  ],
+  "engine": "15.28.0",
+  "entry": [
+    1
+  ],
+  "features": [
+    "doctor",
+    "knowledge",
+    "night",
+    "qa",
+    "roles",
+    "work"
+  ],
+  "files": [
+    {
+      "executable": false,
+      "path": "VERSION",
+      "sha256": "03a2f5053a85e0c3557d022d98bf9bd043bf2b1b3b6a6db5339b1fc0ad6b86ba",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/board.py",
+      "sha256": "9037ef47954c512a1c615503df63b53d040cd12997a69d6ffd9ae631bd6bf19e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/bridge.py",
+      "sha256": "929489f59de9a2398be585089acd443e2db75afcef6c89b0481a0c8fe6855717",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/duty.py",
+      "sha256": "1cbee08c8a7fb1edc8c1c277e848a4d367d0516e1de4e467cfab6da466e11243",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/extras.py",
+      "sha256": "794702cafd1c52c235f75927ad520f0fec1f9cc63c41e6a62ff35133bd576215",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/hive_runtime.py",
+      "sha256": "1b4d7b710c8241d98d8089f98cea4aac4097019ba85c64513c53374836fac98c",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/managed.py",
+      "sha256": "6da7cd7249931a4b92080997a837d907f54e5386a9a89f32c196b89cae02cc8a",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/prefs.py",
+      "sha256": "29df07f0fde8032c15c1f8551a5d48844d0b3af22df219095e49ca3706324db5",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/role-defaults.toml",
+      "sha256": "26f58b2d6e58ab1d55935f4db0a2480c7cabe578f8160d96e057dc7f9c0660a7",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/skill_packages.py",
+      "sha256": "90d3bcf8ad18ad9ffb5fbe83a85e394742738b5f23a30d42ab8133df8f1b2648",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/skill_roles.py",
+      "sha256": "8f865ebeef455465fa4578fcfa37753d5acb30e78094a0a5428dae69acd0f6ff",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/skill_sources.py",
+      "sha256": "1b5582d566aba99a125863df69a9dde471333a37d063dcfc51f8da7a6fe99cac",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/skills.py",
+      "sha256": "809d35770b7c32697239205808f66a8423a367b3e9cbbd84453a21a9e88000d0",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/hive-cli/workbench.py",
+      "sha256": "bb98c2ee2be3191a355117e5840dbc1d9f7beb21119091f85dfd719a84425fd6",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "pilot/orca-team/duty/skill_picks.json",
+      "sha256": "095c4b43de0df321d7e271ee791345b12c2317e1b3d371221eccadabdfc886a2",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/ambition-upgrade/SKILL.md",
+      "sha256": "89208cfcb31ac30a5bae9ecac4772a10a9bd50ea0b9f61a7f51fe48b32867835",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/ambition-upgrade/agents/openai.yaml",
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/frontend-design/LICENSE.txt",
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/frontend-design/SKILL.md",
+      "sha256": "f6cf340dc1fae891e17a57e75dc602c61a6d99f5cc9761190ea31cfccb3d7c87",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/frontend-design/agents/openai.yaml",
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/lark/SKILL.md",
+      "sha256": "fe79e4850771f852eacb728310f1cd6d88f9f5d9b8186e0938818afab3ce0776",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/lark/agents/openai.yaml",
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/pr-review/SKILL.md",
+      "sha256": "f64fd5c5b50687a4e1d44d9982dd4ff7ab734a53ab8d750835a32fabe75e001d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/pr-review/agents/openai.yaml",
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/pr-review/references/failure-paths.md",
+      "sha256": "08b30d908ccfd3aa53c249d0e286f96ca4c993cb0c87753ed9e5f2aeab91a196",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/product-review/SKILL.md",
+      "sha256": "28941e5cb98729b4e0bb902ec3907d5a8bc9bb4c27e2e957261c35917866623b",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/product-review/agents/openai.yaml",
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/product-review/references/compare.md",
+      "sha256": "f220e8b4e948125ad1c6d3fa7acbd339bcf6702a198b591c19344d6e45606277",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/product-review/references/decision.md",
+      "sha256": "21705153962011310338388edeb7cf5626c2e75c1f85aca934cc3fcb1691c5cd",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/product-review/references/experience.md",
+      "sha256": "d444b1831dbfc1fae7d91b5c8bd90d4c8ccf7b3cd694bfa4e822ab51ed4444a7",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/product-review/references/records.md",
+      "sha256": "2455613765f98e9f28c038ae651b506afc1d4dac25da4de657ac76d28575d5a6",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/product-review/scripts/compare.py",
+      "sha256": "e2d511299c93dfcf0158a3e7269bee41eb586ca8e3ef8323740687ab29a72217",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/research-for-me/LICENSE",
+      "sha256": "c6310995c86cae935bda57bd10b5f0de28a553fe8db2a06b2a36bef0f1477b14",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/research-for-me/SKILL.md",
+      "sha256": "b105d822b00b50cbd85eed0564c6c2e53d832c477d8924c2ca37878be28adf2a",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/research-for-me/agents/openai.yaml",
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/research-for-me/references/kb-format.md",
+      "sha256": "9115f89e4fc04fec3154169509ac5fb26af0a1660f992fa0f57c96020cc8ea68",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/research-for-me/references/maintain.md",
+      "sha256": "341fda5f823762f7e3b1a534ca0e91c3bc16d7bbb7b5aaca59a6f2b27c16307d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/research-for-me/references/research.md",
+      "sha256": "63cc7544f6f9ce6500c20d669c718777759ad53f064f03d4eee8bbcd972befd0",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/research-for-me/scripts/kb.py",
+      "sha256": "0a1a654711da9b3c16661022bd404f9c562e650e27c7b8ac819ca65debc64477",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/roundtable/SKILL.md",
+      "sha256": "8a2557c4712dd91005c34a9f99019a597eb4fa913092896017540112ee431e4b",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/skills/roundtable/agents/openai.yaml",
+      "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/skills/roundtable/roundtable.py",
+      "sha256": "43447af6a5198d5da1795cdd368a09f967cefadc4b0dc34c7e325fa528057c2a",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/README.md",
+      "sha256": "9095b69b814b14286411677571e5791af4b821675a0d8becffbc5c83fcec04bb",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/approver.md",
+      "sha256": "d6575f69b24b8e24816bb7c9a6e9a526510774f4356d80beddf918e16723b291",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/assistant.md",
+      "sha256": "ded8dca3941f957a85e30d90c4dd06d8a020a7a616253786b3ebc1a3f079321d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/business-analyst.md",
+      "sha256": "bf3c47c54d817795e05381af1a81ec8a97712ba5353c0fa19e59b1dbf427080d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/designer.md",
+      "sha256": "20572dd85a24564c8822fe135186a7a8c776f15db16e0ad4d7ba8a38f98ca080",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/documents.md",
+      "sha256": "2523040a78462fa7da67a658f44b84e101c3ab55bd9edf46d696ad362d391388",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/integrator.md",
+      "sha256": "708c1f95483a6b308776ade4841f1bd771cb3ca451ac2d9f1713caa03a1990b7",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/manager.md",
+      "sha256": "7fb969ec733dedb26d8a083438fb674ec0f4bd3d57e47ac4b17fbe6c220f1927",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/nightwatch.md",
+      "sha256": "bd51a885460daec8cddeb152d60e3d3241a5312c3ca88d1b57a18b4c9ee63afb",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/optimizer.md",
+      "sha256": "9f693443172797f382b82f12eae6d2ed5b81f89943804f3c973439f976cb05c5",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/patrol.md",
+      "sha256": "2d156ca80cbc81b6485d7c2250c570bc2f7481838e948cceabed5ee0bce68cb7",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/performance-tester.md",
+      "sha256": "bfaec7258e856560dca7bb0c31d5420a27f796be6be94a320c5448c6a41e1a85",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/planner.md",
+      "sha256": "5c6908819a52adfc16ab8e3dd05f59b7753f18570d985a8430819302b6720b1f",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/pm.md",
+      "sha256": "6e5b30d9579d9a4814db27b0e070d58d1111c7b37531339d135a26b2bf3d22b5",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/product-review.md",
+      "sha256": "a5e0d6da4077739dbf86efc19672a1933033a299ca14b8450a707d67e9dc3feb",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/project-manager.md",
+      "sha256": "e35521bc2a7e4939cca6339d87f8edea5d169bc5ab6310fde069e6700325646d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/qa.md",
+      "sha256": "0b0c4ebdce973859b49b7e7e2e736ecfb31af73a52e3a211ce0f0444edcb46b9",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/quality-reviewer.md",
+      "sha256": "73db65715efd0c75bb9a012db15b259961eb0140a9481b3d930bfbe3b66d31fd",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/reporter.md",
+      "sha256": "87b9fbab041b40aa6a60273f90d94bf3571a6952aeef8cd6df8e676fb84c0966",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/requirements.md",
+      "sha256": "7646f101661fbc1409fcd804e9324ff85a7a56dd0369e9c6d993d19eeb7be67b",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/researcher.md",
+      "sha256": "0fc36bbd833e1b960c4d3f7ca533c61e91b3b155fed5b11c7650533d1178f362",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/reviewer.md",
+      "sha256": "a595fcd58f2da38de1f55a3eaa948f117484dad1103042911aff3495941ae468",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/runner.md",
+      "sha256": "b3bc849fc708cb5666f7bf25f0957b72c6a6320cc493bfd101649c0cdba1368f",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/security-tester.md",
+      "sha256": "66f5f7c0c43436abe6771303594cce236c5d14b4044f1a8305f56f2dba2d9a2b",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/setup.md",
+      "sha256": "0ca9f513e4c1eef27a812cb89177368252e8df98346f54dc173ccf0fc918f3fd",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/spec-writer.md",
+      "sha256": "941ea4a9b461d5ba5056fd19a932f4625ac3e861e564d3d5e8409c4ae62d3f8c",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/test-preparer.md",
+      "sha256": "c143d20a9ba13ce95c4556af59af6563e174db4d5b7516e0d6eca9d990190553",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/test-runner.md",
+      "sha256": "8c6f2eb58ee2e2e571b6b82cbac510f0b970ea7caf57e9e6fd20a5c13a76949e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/cards/tester.md",
+      "sha256": "c88e2f49e18a1f6aeaa241cad7ac05bf75c1742f621cc7c35ff9f75009c268fb",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/config.toml",
+      "sha256": "b89e9295345ba2cc9519a805cebdbcae7a0142ac2502e072edf8280ee4d78352",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/install.sh",
+      "sha256": "d1d53a04926787b2a413d7db3546a41eda2424867543b5fd28d062ac7daa7846",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/manual.html",
+      "sha256": "b4bdb666710559dbccea7bff0ee964be4cf8c5c82e26eba9f925b76c6e5eb9af",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/pm-delivery.md",
+      "sha256": "e1c84775b7c9709b9189ab731c5d030926cf025d2c0e16a489846da9e1d3384a",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/product-review/references/compare.md",
+      "sha256": "f220e8b4e948125ad1c6d3fa7acbd339bcf6702a198b591c19344d6e45606277",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/product-review/references/decision.md",
+      "sha256": "21705153962011310338388edeb7cf5626c2e75c1f85aca934cc3fcb1691c5cd",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/product-review/references/experience.md",
+      "sha256": "d444b1831dbfc1fae7d91b5c8bd90d4c8ccf7b3cd694bfa4e822ab51ed4444a7",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/product-review/references/records.md",
+      "sha256": "2455613765f98e9f28c038ae651b506afc1d4dac25da4de657ac76d28575d5a6",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/product-review/scripts/compare.py",
+      "sha256": "e2d511299c93dfcf0158a3e7269bee41eb586ca8e3ef8323740687ab29a72217",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/hive/SKILL.md",
+      "sha256": "7c13e41b3c826dd5e459e8a84464facea4ee60bcdaa308a0072ae3073fb48a2d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/qa-inc/SKILL.md",
+      "sha256": "412bbd4d0118cb466e1730dc4e2fd031802d200c5a623a393b27a4890287b05b",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/qa-inc/references/card-brief.md",
+      "sha256": "52043b40702fbe2c432119552d3438229bc395425e22d25c8e700287aceb9c5d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/qa-inc/references/card-research.md",
+      "sha256": "8ef5487821c629ab8a626368e7b893760ecaf673807faa9613b943a48f445ae3",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/qa-inc/references/card-reviewer.md",
+      "sha256": "e2a9571eaeaad26999b6f5842376bdcda79be24b80f296152c9126b049fb41ef",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/qa-inc/references/cartographer.md",
+      "sha256": "6c484dff03506952c7125f36af662de54e3ff9bba12dc43837e57ea339a4a30f",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/qa-inc/references/data-prep.md",
+      "sha256": "01a35f6d14e5554437bccf020d5da0da8c100b6591f700cb38798f4e9b5d4f2c",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/qa-inc/references/env-probe.md",
+      "sha256": "d025870a9a048ec7fe658ce7bf588e09e0e47ca4a8eecd9f2a8a7e59179e1778",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/qa-inc/references/experience-tester.md",
+      "sha256": "deac5a173cdb9f2fdd7fb75f70e94ee7251977e8d46e5f947ea222b1e1257ae9",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/skills/wf/SKILL.md",
+      "sha256": "820acc3521dbe56160492e29f5e8be47b0403b720ca55ea78f37b345b4a8470e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/team.md",
+      "sha256": "3d6d32f2e197275e6543b14dabf92608cf0e13b951499c5cd1fa614d71ecb71f",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/architecture.md",
+      "sha256": "bedb15a5f3ef6861f018529731f2bc48be32a213d46f23eab85264953a64ff14",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/design.md",
+      "sha256": "26a8cc3def926ed3d393d4737dd83013421a51bb0733c4ceee8270cc85d0d288",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/domain.md",
+      "sha256": "3a4cee26ba43b5684434d45f1f770cf2ae3bd246023b11804a9387fc031b11ad",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/entry.md",
+      "sha256": "ae09ebd0b9b3a93fe86d78980ca195f45ca243d9a38a5d254e37d180c314023f",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/env.md",
+      "sha256": "1219bfbd912e5d2d274863078dd9f7e389c16cb038e94afa04fd39bf1b7b7ebd",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/prd.md",
+      "sha256": "408029f3824530bc44db3a84d1b5e905084bf804826f7def1b3ca57260e16723",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/product.md",
+      "sha256": "be9cc78ebc605e9b16714a7f27640e33969940360cecacceb943debb4d626f73",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/progress.md",
+      "sha256": "edd6dc50783203242cba74f218d2c888dd155b254f0ecc67d51644f521bdedd7",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/prototype.md",
+      "sha256": "6ce2e7dbde9a77c5613cc6b470e9f2096fd0fb521f64b2b62d3c0fdabb9acfb0",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/quality.md",
+      "sha256": "b5e9ccf71e6ac47cc0eda6a90182c0f30d704d9d9385d118824e501e8c8b8f50",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/report.md",
+      "sha256": "0979e36921f89ce0ab6b592258f62476334a0f561de156055d4cd4fefc486ab3",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/samples-README.md",
+      "sha256": "3e18b19b56fe3e8ea80f5c29f8b9a213a51b7fb97d98958093f42349c6644ab2",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/templates/spec.md",
+      "sha256": "460fbf9be783072c15fcda5e552421578982f58a6c5d2bf6dbfeac2536b48a2e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/test-checklist.md",
+      "sha256": "6296f74ee3f20ba83f1d62b7e748e822b956cb54236a0fc567029c028d585b71",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/README.md",
+      "sha256": "5007e5b808fe935f4ec54a57e4edbe1db12594a58b01814f8694c48eb2040049",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/approver.md",
+      "sha256": "bede76799277d5c5cfba8f55be0a02d35b95e8e83be2a1b36236bfea698ac284",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/approver.py",
+      "sha256": "eef9f90e68a597978f0f95f26e31e592a66589213946b22246acb30ae9a422eb",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/case_check.py",
+      "sha256": "022cd052fd16ec2aa34095e97926a1b33a834a5d3b6e801217d67ae984efddcd",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/case_coverage.py",
+      "sha256": "ea7b7e405d3f189a79608994b145a23167cd03d8d6e04bc624c0a53159a3d7f2",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/coverage_lark.py",
+      "sha256": "5841e0afa75152ec9036fb33a6cd5529efb9da8414209d1a045f7934290caee0",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/doctor.py",
+      "sha256": "e9cc712c0dcfe5146cc98c2430b79429010a5eff337e7c36572c15b1a2030826",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/handoff.py",
+      "sha256": "1fb6b7fea0a234fc8db1c876de43fa7f8f6cdb4d23de1fc3b729dd1a9a28f4c1",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/hive_paths.py",
+      "sha256": "2bfcb2be9d7f59a2a4a3cae096d2c91bebee99e0e0458664fc4461a47f467bdf",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/hive_schema.py",
+      "sha256": "a1bc1c6485ed5b40493a25c55c6ba6e42b2a63fa34682f115f6a8edb81e9c5cd",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/knowledge.md",
+      "sha256": "b9b173551572b3c7ea27fdf7c7e0b8a5c6d0e279df02b6edc09218110387effa",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/knowledge.py",
+      "sha256": "e097a77fbb1ab08b89acd0d432c7e6b011c484893beb5bfed22ac5c46c04fc72",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/knowledge_care.py",
+      "sha256": "7eae4a74cd343e2622d9f3ce41689ca4c3ec674994341bfb433e5ede566e4101",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/lark_common.py",
+      "sha256": "d211c95c9729c705a484b622c018e8fba6c3577bb4815a5b8cddd3e207760479",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/tools/needs-lark.py",
+      "sha256": "8a8845f7f3c24a1058c5919f7a87f1de210dafe658249ba707e13ed9f2354603",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/needs_backup.py",
+      "sha256": "0db815053c3353788828a35b44e44fa8e2f6a75f237a035872f1ffdf671be73d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/needs_identity.py",
+      "sha256": "0f37984632a23cac8fb7d5cc0bdf9c12decd371fa611d3e2dd0ff2a54a826ceb",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/needs_notify.py",
+      "sha256": "2125e9f6c45b388308d154f5e065bb037e20bf98f9a65a482dc1559d7cf84bfb",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/needs_schema.py",
+      "sha256": "6f14db26d02444863718e25b4030c6c21a6df4214071126f9d542cdcb7e1d60d",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/needs_views.py",
+      "sha256": "bec71a82d16b7dc7a6f3d6a5d9364c43b2f048827d58b607975efa3916f714d1",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/night_assist.py",
+      "sha256": "9c14ba17df1458db18d9aac42b974b2a53c899adcae8db339db9deeb65d4231e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/night_board.py",
+      "sha256": "53caf9485cfa363e1d0ddb78948fe3446c62dad51c4998de3fd14acfdabbd79b",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/night_choices.py",
+      "sha256": "c1e28ffd8de5a35a48f422fd59c1210c3328188dc468ad3999af10cac624cdc5",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/night_level.py",
+      "sha256": "c25290b3309bd3d117ac29d3a10338b9d9270d88bc0c0fc5ea809a0fba37f391",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/night_pr.py",
+      "sha256": "b6a359a9e8442ceefec43918f9ea283e3d09d6b9f5e71e8747b9406cab41d432",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/nightwatch.md",
+      "sha256": "3674bc613b83864f34d27516b23b93562972145d9cf5e4dc6f6594234cc4abaa",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/nightwatch.py",
+      "sha256": "17c28d42ce7b9e3968bc6c710d4067c66dba7ebddaac4ba650c8cf18e14dad74",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/pm-records.md",
+      "sha256": "473ee458de599371095ae1a57972fe0ea9c3877da27eb11be27a32ace82fc757",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/pm_delivery.py",
+      "sha256": "54d21d0dd40ff0279fc3949870d59f015fa8e0d3f7a41b1771b07e6557afe616",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/pr_github.py",
+      "sha256": "e6ac37da443790ace2a8eb28d985ce62fc620aca6079e3d5f1d68f382bf85cb9",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/project_plan.py",
+      "sha256": "8c73131c10dc66b39d6570623f348eec065342e37261b616d04abed4c307649f",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/qa-data.md",
+      "sha256": "d7433f8f785a402c1069941ee26a2954a7bb44658ee1cf8d434031c4f44901f1",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/tools/qa-hand",
+      "sha256": "87fcb1921de3ee2383c87c320edd0567162d2510e7121fd1b135ecdc64aad06a",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/tools/qa-inc.py",
+      "sha256": "326fe0a3c1cab1e629d303f5fa6d5d38225c0b1fdedbcb57cbde0610ebb157ee",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/qa-services.md",
+      "sha256": "c59e2a96c99423ac8dfc426ef015c383c4c2ec4a3b2bee8e3b17ea42bac10f75",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/qa_card_review.py",
+      "sha256": "4a1b27ee82361f3214059c161ed0110cd647832d196a189c081b90f59c1ba520",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/qa_data.py",
+      "sha256": "ad6208f7786b75e6c0725bc2d64b42608a9e005ba807c6de9bcc2744e39fae20",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/qa_full.py",
+      "sha256": "0b970f75437e57dbe2f2a64762106ffa829c54dca1aa8a38fdd61ae3272f8e40",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/tools/qa_hand_daemon.mjs",
+      "sha256": "029b7bfc92960f3b076b56f42e5de70b22ca6e805a8f4bad82ddb808e531c580",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/qa_services.py",
+      "sha256": "8fad06644c0a79adf883e6bd26aed6b888143888854a009fc66d60bc1c35e42a",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/record.md",
+      "sha256": "e86873dbefa49106cb02248e1ae3deb334d0fccb7841ddeee27a5fac847bc7ac",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/tools/records-file.py",
+      "sha256": "b98ffe85c8cf72883cb1b55800a4c9a14f12872ee9cd04bb2c775fb9d7842068",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/tools/records-lark.py",
+      "sha256": "f9b7d0ec06fc4725670a4f2d0b1ea7cc862460902495a29a13cfea2011181675",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/records_common.py",
+      "sha256": "b2d87306cf9c5b19e2fa47e75851ccfae5b53aad6f65e4ffdce61a7cdf2ae2f7",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/tools/role-log.py",
+      "sha256": "650374d1d755efc2f599a9d71c0d97801b6ff34967f157965cc7e9eb28679b5a",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/role_skills.py",
+      "sha256": "ac541e918aa1db20a0d6394c0734dd3351a9e1213e7f3d764bca6e160f9b4e9e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/run_lark.py",
+      "sha256": "b0bbb711852c539de9781dde28fde4f0c1fa73c24bd5bae85252c12968c5755f",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/task_docs.py",
+      "sha256": "18d594a82a11d86f8a46b20df2e58da3e51f4bc84df10c4cb6d4b0509d8da280",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/team-handoff.md",
+      "sha256": "29a81f0b226946d8841341a017d20131f93c677812406fcb51c92a79dc358fc9",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/team.py",
+      "sha256": "df1f8dc233ce70158f815ad9665987ba1a294f29a44f43e54fd0582668d8e895",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/team_roles.py",
+      "sha256": "323c37635bb8b2a1abce4b94365f361eef73e003c59c6c25a2ec1190b5c8ecb6",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/test-rounds.md",
+      "sha256": "6f9fb0bd5f1c27b0747c5d88ed43ecc6cb23db528b9d19254f5c88010bef8ece",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/test_evidence.py",
+      "sha256": "9cd645d645472f0aa796345315fe723ba9efdffaf48f55febd3ab13581c149e5",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/test_matrix.py",
+      "sha256": "43d163122ba6972c57dc8197e9c1bb4dc50fa324da307ebc5ce312303f4bc80c",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/test_runs.py",
+      "sha256": "552e596f2ef12e0eda8cd57a072f0de7f81081477ddeedd18adb75a480cd54e7",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/wf_commands.py",
+      "sha256": "4428b47d1d0cd12a07773028f5652fc7e816c4369477644e9dd02dfae5b80509",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work.md",
+      "sha256": "420d27d1c361a012ce0db24f735e9f9137290ffc1083d9f519172418ea10dc68",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work.py",
+      "sha256": "9c6e9563ae9cd04e73c01d5c2fd77a235e185b05794b6abf07b35a0298d65e64",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_dispatch.py",
+      "sha256": "5a3cabc98022fcb4b5a23a30c77dda5aa5bc2207ceb94c2486d919732ccc845a",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_process.py",
+      "sha256": "f741fd599be4c027508c53bdb340877ba9c3340d7673b3b08e392fbf2c5e015e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_records.py",
+      "sha256": "66d915602da90ad7b7e961df31f05f604d2ec5ff78f497fc075a7a73d0203ac5",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_sources.py",
+      "sha256": "52fa7ae9d5ab6d7f69ef805ed30881a8cbb06c71444220b37bd973c9c1041a2c",
+      "type": "file"
+    },
+    {
+      "executable": true,
+      "path": "template/workflow/engine/wf",
+      "sha256": "2a84d23d0071f3d433390b399c4c7cd2678b30fa0111382f3a277f1420070d6b",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/wf_ai.py",
+      "sha256": "f5d3e39977f1b534b5d4e25d2d12413f80f88f7a51126a6f0c6151da9537c273",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/wf_baseline.py",
+      "sha256": "f3d105069c0da5c6b7880b7120feaf5b2d9e64c2588eab04c81b8616dab842e2",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/wf_check.py",
+      "sha256": "fc39fad36b6c45a8c1d1c14c3749ecc47e74e8898667c1fdae03b5e1586a8017",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/wf_delivery.py",
+      "sha256": "cdad9a6213853ddb3fc927243e522c8eebc83bd75907612389d6c6185f9667ae",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/wf_files.py",
+      "sha256": "61b912f85d86325d921b15aa202ef555ed0a8c4e09441dff2dd92e88ba00c48e",
+      "type": "file"
+    }
+  ],
+  "formats": [
+    1
+  ],
+  "migrations": [],
+  "python": "3.11",
+  "schema": 1,
+  "stateRead": [
+    1
+  ],
+  "stateWrite": [
+    1
+  ]
+}

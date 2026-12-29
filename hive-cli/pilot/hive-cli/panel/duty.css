@@ -1,0 +1,43 @@
+/* The unattended switch: one line above the tabs, everything else folds under it. */
+.duty { display: grid; gap: 7px; font-size: 12px }
+.duty-line { min-height: 26px; gap: 8px; white-space: nowrap }
+.duty-line > .link { flex: none }
+.duty-more { justify-content: flex-start; overflow: hidden; margin-left: -4px; padding-inline: 4px; font-weight: 500 }
+.duty-body { display: grid; gap: 8px; margin-bottom: 2px; padding: 9px 10px; max-height: 56vh; overflow-y: auto; border-radius: 8px; background: var(--fill) }
+.duty-more svg { width: 12px; height: 12px; color: var(--muted) }
+.switch { position: relative; flex: none; width: 30px; height: 18px }
+.switch input { position: absolute; inset: 0; z-index: 1; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer }
+.switch span { display: block; height: 100%; border-radius: 9px; background: color-mix(in srgb, var(--ink) 30%, var(--paper)); transition: background .15s }
+.switch span::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: white; box-shadow: 0 1px 2px #0004; transition: left .15s;
+}
+.switch :checked + span { background: var(--solid) }
+.switch :checked + span::after { left: 14px }
+.switch :disabled + span { opacity: .52 }
+.switch :focus-visible + span { outline: 2px solid var(--orca-ring, var(--blue)); outline-offset: 2px }
+.duty .segments label { position: relative; flex: 1 1 auto; text-align: center }
+.duty .segments input { position: absolute; inset: 0; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer }
+.duty .segments span { display: block; padding: 0 6px; border-radius: 6px; line-height: 24px; white-space: nowrap }
+.duty .segments :checked + span { background: var(--thumb); font-weight: 600; box-shadow: 0 1px 3px #0002 }
+.duty .segments :disabled + span { opacity: .52 }
+.duty .segments :focus-visible + span { outline: 2px solid var(--orca-ring, var(--blue)) }
+.duty-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px }
+.duty-pick > .muted { flex: none; min-width: 5em }
+.duty-pick .segments { flex: 1 1 auto; flex-wrap: wrap }
+.duty-say { align-items: flex-start; color: var(--muted) }
+.duty-say .link, .duty p .link { min-height: 18px; padding-block: 0; flex: none }
+.duty-order { margin: -4px 0 0; padding-left: 18px }
+.duty-levels { display: grid; gap: 6px }
+.duty-levels table { width: 100%; border-collapse: collapse }
+.duty-levels :is(td, th) { padding: 4px 8px 4px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400 }
+.duty-levels th { border: 0; padding-top: 0; color: var(--muted) }
+.duty-levels td:first-child { white-space: nowrap }
+.duty-levels .now td { color: var(--blue); font-weight: 600 }
+.duty-levels strong { font-weight: 600; color: var(--ink) }
+.duty-report ul { margin: 4px 0 0; padding-left: 16px; font-size: 12px }
+.duty-report li + li { margin-top: 5px }
+.duty-report li small { display: block; margin-top: 2px }
+.duty-report .link { display: inline; min-height: 0; padding: 0 }
+.duty-report summary { font-size: 12px; color: var(--muted) }
+@media (prefers-reduced-motion: reduce) { .switch span, .switch span::after { transition: none } }

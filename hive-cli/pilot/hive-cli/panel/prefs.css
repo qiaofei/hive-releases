@@ -1,0 +1,99 @@
+.pref-fold summary small { margin-left: 7px }
+.prefs .setting-row.pref { display: grid; gap: 5px }
+.prefs .setting-row.pref > *, .prefs .form { min-width: 0 }
+.prefs .bad:empty { display: none }
+.prefs .bad, .prefs .good { font-size: 12px }
+.prefs .pref-team { justify-self: start; min-height: 22px; padding-block: 0 }
+
+.pref-fold, .pref-fold > .setting-row { border-top: 1px solid var(--line) }
+.setting-list > .pref-fold:first-child { border-top: 0 }
+.pref-fold > summary {
+  display: flex; align-items: center; list-style: none;
+  padding: 9px 12px; min-height: 38px;
+}
+.pref-fold > summary::-webkit-details-marker { display: none }
+.pref-fold > summary::after, .pref-toggle::after {
+  content: ''; flex: none; width: 6px; height: 6px; margin: 0 3px 0 auto;
+  border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
+}
+.pref-fold[open] > summary::after, .pref-toggle[aria-expanded=true]::after { transform: rotate(135deg) }
+.pref-fold > .setting-row { margin-inline: 12px; padding-inline: 0; font-size: 12px }
+.pref-fold .pref-note { margin: 0 12px 10px; font-size: 12px }
+.pref-fold .pref-note .hint { padding: 0; margin: 2px 0 4px }
+.prefs .pref-number input { width: min(35%, 88px); padding: 3px 5px; text-align: right; font-variant-numeric: tabular-nums }
+.prefs .pref-number .muted { flex: none; width: 2em }
+.prefs .pref-confirm { display: grid; gap: 6px }
+.prefs .hint.warn { color: var(--orange) }
+
+.pref .pref-toggle {
+  padding: 0; font-size: inherit; min-height: 22px; justify-content: space-between; gap: 12px; border: 0;
+}
+.pref .pref-toggle:hover:not(:disabled) { background: transparent; color: var(--blue) }
+.pref-label { display: grid; max-width: 48%; text-align: left }
+.pref-label small { margin-top: 1px }
+.pref-value { font-size: 12px; text-align: right; color: var(--muted) }
+.pref .pref-state { flex-wrap: wrap; gap: 2px 8px }
+.pref-state small { flex: 1 1 90px; min-width: 0 }
+.pref-state .link { padding: 0; min-height: 20px }
+.prefs .pref-edit { gap: 10px; padding-block: 6px }
+.prefs .pref-edit .form { gap: 8px }
+.pref-field { font-size: 12px }
+@media (max-width: 320px) {
+  .pref-fold > summary { padding-inline: 9px }
+  .pref-fold > .setting-row { margin-inline: 9px }
+}
+
+/* Keep a single baseline for direct role controls and roles with a fallback. */
+.settings-page section.role-settings { gap: 18px; container-type: inline-size }
+.role-settings > .form { gap: 6px; grid-template-columns: minmax(0, 1fr) }
+.role-settings .model-options + .setting-row { border-top: 1px solid var(--line) }
+.model-options > summary { gap: 12px; justify-content: space-between }
+.model-options > summary .pref-label small { margin-left: 0 }
+.role-settings .pref-value { min-width: 0; text-wrap: balance; overflow-wrap: anywhere }
+.role-settings .session-value { display: grid; justify-items: end; gap: 1px; color: var(--ink) }
+.session-value small { text-align: right }
+.model-options[open] > summary, .role-settings .pref-toggle[aria-expanded=true] { color: var(--blue) }
+.model-options[open] > summary .pref-value { visibility: hidden }
+.model-options > .setting-row { padding-left: 10px }
+.role-names {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px;
+  list-style: none; font-size: 12px; margin: 0; padding: 0 12px 12px;
+}
+
+/* Keep the full team directory in view as people switch between rosters. */
+.team-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+button.team-choice {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
+  gap: 7px; border: 1px solid var(--line); padding: 9px 11px;
+  border-radius: 10px; background: var(--fill); text-align: left;
+}
+.team-choice strong { font-size: 13px; font-weight: 600 }
+.team-choice .pref-label { max-width: none; line-height: 17px }
+.team-choice[aria-pressed=true] {
+  border-color: var(--blue); background: color-mix(in srgb, var(--blue) 6%, var(--paper));
+  box-shadow: inset 0 0 0 .5px var(--blue);
+}
+.team-choice[aria-pressed=true] strong { color: var(--blue) }
+.team-roster .setting-list > .pref-fold + .setting-row { border-top: 1px solid var(--line) }
+.team-roster .pref-label { min-width: 0; font-weight: 500; max-width: 56% }
+.team-roster .role-info > summary .pref-label { max-width: none; flex: 1 }
+.team-roster .role-info > summary .pref-label small { margin-left: 0 }
+.role-info .role-use { flex: none; margin-right: 12px }
+.role-info[open] > summary { color: var(--blue) }
+.role-files { display: grid; gap: 3px; padding: 0 12px 10px }
+.role-names li small { display: block }
+@container (max-width: 290px) {
+  .team-picker { gap: 6px }
+  button.team-choice { padding-inline: 7px; gap: 4px }
+  .team-choice strong { font-size: 12px }
+  .team-choice .flex { gap: 3px }
+  .team-choice .flex small { font-size: 10px }
+  .team-choice .pref-label { font-size: 11px }
+  .team-roster .setting-row, .team-roster .pref-fold > summary { padding-inline: 9px }
+  .team-roster .pref-toggle, .team-roster .pref-fold > summary { gap: 7px }
+  .team-roster .pref-value { font-size: 11px }
+}
+@container (max-width: 231px) {
+  .team-picker { grid-template-columns: minmax(0, 1fr) }
+  .team-choice .pref-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px }
+}

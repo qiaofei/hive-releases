@@ -1,0 +1,12 @@
+.sync, .sync-feedback { display: grid; gap: 5px; font-size: 12px }
+.sync:empty, .sync-feedback:empty { display: none }
+.sync-status { align-items: baseline }
+.sync-status .link { flex: none; min-height: 20px; padding-block: 0 }
+.sync-row small { display: block }
+.sync-row button { flex: none }
+.sync-sheet { font-size: 12px }
+.sync-sheet ul { margin: 4px 0 0; padding-left: 16px }
+.sync-sheet summary { font-weight: 500 }
+.sync-sheet p { white-space: pre-wrap }
+.sync-sheet details p { margin-top: 4px }
+.sync-sheet .finish { justify-content: flex-end }

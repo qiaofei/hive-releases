@@ -13,6 +13,26 @@
       },
       "releases": [
         {
+          "version": "15.35.12",
+          "commit": "825aa9b2ee7d41b99f4da01dc9746e4bfbd31d83",
+          "contentHash": "c2979fd9b4321117c2561574e3ad07dc451b6359a25a74d182cb4c612feba364",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.321",
+          "name": "Hive CLI",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Hive"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "workspace:write",
+            "agent:launch",
+            "storage:own"
+          ]
+        },
+        {
           "version": "15.32.0",
           "commit": "f38a79987dd5f3eb0b638c9c3c250a9fe3778305",
           "contentHash": "e1062340987db9eeff8e3a953a2696b80dff7b03d52878ad908cc6ee8284b06b",
@@ -53,7 +73,7 @@
           ]
         }
       ],
-      "description": "接入项目、检查环境与更新、跟进目标与结果、查看进展与交接单、维护知识库和岗位、处理飞书原单，按需开启 Hive 会话。无需 Bot。"
+      "description": "处理飞书原单、与项目助理讨论，交办 Work 后查看进展、答复和验收。支持值守、知识库、岗位与项目设置。"
     }
   ]
 }

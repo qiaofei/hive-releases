@@ -153,7 +153,7 @@ def check_desk(wf, item):
 def follow_existing(wf, work, running, reserved):
     desk = work_records.Desk(wf.STATE)
     for key, item in work.items():
-        if item["action"] in ("verify", "accept", "plan", "assist", "reply", "test", "signoff") and item.get("work_key"):
+        if item["action"] in ("verify", "accept", "plan", "assist", "reply", "test", "signoff", "enqueue", "inspect") and item.get("work_key"):
             try:
                 if claim := desk.claim(item["work_key"], item.get("work_row")):
                     item.update(action="follow", desk=True, reason=f"工作台已有委托 job:{claim['key']}，查原进度，不重复开工")
@@ -161,7 +161,7 @@ def follow_existing(wf, work, running, reserved):
             except ValueError as error:
                 item.update(action="hold", desk=True, reason=str(error))
                 continue
-        if (item["action"] in ("verify", "accept", "plan", "assist")
+        if (item["action"] in ("verify", "accept", "plan", "assist", "enqueue", "inspect")
                 and (name := delegated(running, key, item["row"]["record_id"], reserved))):
             if name in running and other_release(wf, name, running[name]):
                 item.update(action="hold", reason=f"{name} 是更新前开工的，本班接不了。先交班，再用 wf start {name} <本人的决定> 按原版续上")
@@ -231,7 +231,7 @@ def sections(s):
     要你做的和查到没动的每行带编号，overview 照编号去重、认没看过的。"""
     state = "授权时段内" if s["active"] else s.get("reason", "到期")
     source = "查 PR" if s["scope"]["only"] == ["pr"] else "查表"
-    head = [f"值守员 · {s['owner']} · {s['shift']} · {state}",
+    head = [f"项目助理 · {s['owner']} · {s['shift']} · {state}",
             " · ".join([choices.MODES[s["mode"]], choices.CONTACTS[s["contact"]],
                         *(["放手到 " + levels.title(s["level"])] if s.get("level") else [])]),
             "  |  ".join([f"计划交班 {s['deadline']}" if s["deadline"] else "一直值到本人叫停" if s["active"] else "没定交班时间",
@@ -352,7 +352,7 @@ def sections(s):
         said = "" if e["action"] == "reply" else bare(s, e["key"] or "", e.get("evidence") or "")  # 依据不是回给同事的话
         text = " ".join(t for t in (e.get("result"), said) if t)
         (decided if e["action"] == "decide" else done).append(
-            f"{e['at']} · {subject} · {WHO.get(e['action'], '值守员')} · {text}".rstrip(" ·"))
+            f"{e['at']} · {subject} · {WHO.get(e['action'], '项目助理')} · {text}".rstrip(" ·"))
     return head, delivery.group(s, todo), done, decided, idle
 
 
@@ -449,9 +449,9 @@ def overview(s, fresh=(), removed=()):
 
 
 # 交班摘要每行先说是谁在办：人一眼看出流程走到了谁。
-WHO = {"review": "审批人", "accept": "值守员代接", "recovered": "值守员代接", "cancel": "值守员代接",
-       "reply": "值守员代回", "decide": "值守员定", "allow": "本人批准",
-       "ask": "值守员问本人", "answer": "本人答复", "restore-advice": "本人恢复提示", "takeover": "本人接回", "release": "本人交回", "mode": "本人",
+WHO = {"review": "审批人", "accept": "项目助理代接", "recovered": "项目助理代接", "cancel": "项目助理代接",
+       "reply": "项目助理代回", "decide": "项目助理定", "allow": "本人批准",
+       "ask": "项目助理问本人", "answer": "本人答复", "restore-advice": "本人恢复提示", "takeover": "本人接回", "release": "本人交回", "mode": "本人",
        "level": "本人", "assist": "助理接手", "deliver": "助理交付"}
 
 
@@ -604,13 +604,18 @@ def start_stage(wf, st, ticket, stage, msg):
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="wf night", description="值守员 · 协同值班先报关键信息，自动值班按授权修 bug 到 PR，一直值到本人叫停")
+    p = argparse.ArgumentParser(prog="wf night", description="项目助理 · 依照项目授权巡查、接单和交班")
     cmds = p.add_subparsers(dest="cmd", required=True)
     for cmd in ("policy", "revoke", "end"):
         cmds.add_parser(cmd)
-    level = cmds.add_parser("level", help="看或改放手到哪一级（L1 到 L5），马上生效")
-    level.add_argument("level", nargs="?", type=levels.parse, metavar="L1-L5")
+    level = cmds.add_parser("level", help="看或改项目助理授权（L1 到 L3）")
+    level.add_argument("level", nargs="?", type=levels.parse, metavar="L1-L3")
     level.add_argument("--quote", default="", help="往上调是多授权，留下本人的原话")
+    level.add_argument("--scope", help="自动接单范围，逗号分隔 bug,todo,question，none 表示只提醒")
+    level.add_argument("--every", type=levels.minutes)
+    level.add_argument("--acceptance", action=argparse.BooleanOptionalAction, default=None)
+    level.add_argument("--discovery", action=argparse.BooleanOptionalAction, default=None)
+    level.add_argument("--expect", help="保存设置前核对上次读取的修订")
     scope = level.add_mutually_exclusive_group()
     scope.add_argument("--project", action="store_true", help="将这一档用于本机项目的已确认需求，只交本地候选，需 --quote")
     scope.add_argument("--watch-only", action="store_true", help="退回只值守。与 L1 和 --quote 一起使用")
@@ -621,9 +626,14 @@ def parser():
     grant.add_argument("--accept", nargs=2, action="append", metavar=("OPEN_ID", "模块"))
     begin = cmds.add_parser("begin", help="选择值班模式。不写时长和交班时间就一直值到本人叫停")
     choices.arguments(cmds, begin, scan)
+    for sub in (begin, scan):
+        sub.add_argument("--works", action="store_true", help="只按助理授权进入 Work，不启用其他长期操作授权")
     for sub in (begin, grant):
         sub.add_argument("--needs", action="store_true")
-        sub.add_argument("--bugs", action="store_true", help="修 bug 默认就开，本班重开长期关掉的")
+        sub.add_argument("--bugs", action="store_true", help="另行授权直接修复符合条件的 bug")
+        sub.add_argument("--replies", action="store_true", help="单独授权查实后回复提问")
+        sub.add_argument("--assist", action="store_true", help="单独授权在本班交付待办和调研的本地成果")
+        sub.add_argument("--verify-delivery", action="store_true", help="单独授权跟进已合入的测试和产品验收")
         sub.add_argument("--pr-action", action="append", choices=night_pr.github.STATES,
                          help="向 main 的 PR 审批授权，按动作逐个指定")
         sub.add_argument("--quote", help="本人明确授权的原话")
@@ -652,14 +662,17 @@ def parser():
         if cmd in ("note", "run", "accept", "reply", "assist", "deliver"):
             sub.add_argument("--evidence", required=True, help="核实的依据、结果或停止原因")
         if cmd == "note":
-            sub.add_argument("--decided", action="store_true", help="值守员替本人定的取舍，交班报告单列")
+            sub.add_argument("--decided", action="store_true", help="项目助理替本人定的取舍，交班报告单列")
         if cmd == "deliver":
             sub.add_argument("--text", required=True, help="助理完成的本地成果或可核对的本地路径")
         if cmd == "reply":
             sub.add_argument("--text", required=True, help="回给提问人的话")
         if cmd == "allow":
             sub.add_argument("--quote", required=True, help="本人批准的原话")
-            sub.add_argument("--pr-action", action="append", choices=night_pr.github.STATES, help="批的是 PR 时写动作")
+            sub.add_argument("--replies", action="store_true", help="单独授权查实后回复提问")
+        sub.add_argument("--assist", action="store_true", help="单独授权在本班交付待办和调研的本地成果")
+        sub.add_argument("--verify-delivery", action="store_true", help="单独授权跟进已合入的测试和产品验收")
+        sub.add_argument("--pr-action", action="append", choices=night_pr.github.STATES, help="批的是 PR 时写动作")
         if cmd == "run":
             sub.add_argument("task")
             sub.add_argument("--request", help="从其他岗位接手时沿用原委托号，默认用任务短名")
@@ -777,6 +790,13 @@ class Watch:
     def level(self, a):
         """看或改放手到哪一级。只动本机这一份，断网、配置写坏时也能收。当班的 wait 马上照新的重查。"""
         project = None
+        options = {key: getattr(a, key) for key in ("every", "discovery", "acceptance") if getattr(a, key) is not None}
+        if a.scope is not None:
+            options["scope"] = [] if a.scope == "none" else a.scope.split(",")
+            if not set(options["scope"]) <= levels.SCOPES.keys() or a.level == 1 and options["scope"]:
+                die("只允许 L2 或 L3 选择 bug、todo、question 自动接单范围")
+        if options and not a.level:
+            die("更改助理授权时请指定等级")
         if a.watch_only and (a.level != 1 or not a.quote.strip()):
             die("退出项目自主交付需选 L1 并用 --quote 留原话。")
         if a.project:
@@ -787,8 +807,9 @@ class Watch:
             except (OSError, ValueError) as exc:
                 die(str(exc))
         if a.level:
-            if "WF_TASK" in os.environ or self.invoked_from.is_relative_to(self.wf.WT.resolve()):
-                die("开发副本不能改等级")
+            if ("WF_TASK" in os.environ or "WF_NIGHT" in os.environ or
+                    self.invoked_from.is_relative_to(self.wf.WT.resolve())):
+                die("开发副本不能改等级，值守期间请由本人操作")
             with self.lock():
                 current = levels.load(self.wf.STATE)
                 if not a.project and current.get("project") and a.level > current["level"]:
@@ -796,9 +817,10 @@ class Watch:
                 if a.watch_only:
                     import commission
                     commission.check_exit(self.wf)
-                before = levels.choose(self.wf.STATE, a.level, a.quote, stamp(), project=project, watch_only=a.watch_only)
+                before = levels.choose(self.wf.STATE, a.level, a.quote, stamp(), project=project, watch_only=a.watch_only,
+                                       settings=options, expected=a.expect)
                 s = read(self.file)
-                if active(s) and (before != a.level or a.project or a.watch_only):
+                if active(s):
                     s["seq"] = s.get("seq", 0) + 1
                     s["journal"].append(dict(at=stamp(), action="level", key="", evidence=a.quote,
                                              result=(levels.title(before) if before else "没选过") + " → " + levels.title(a.level)))
@@ -813,16 +835,24 @@ class Watch:
 
     def every(self, a):
         """看或改多久查一次表。当班的 wait 几秒内照新的算，不叫醒会话。"""
-        if a.minutes and os.environ.get("WF_TASK"):
+        if a.minutes and ("WF_TASK" in os.environ or "WF_NIGHT" in os.environ or
+                          self.invoked_from.is_relative_to(self.wf.WT.resolve())):
             die("开发副本不能改查表间隔")
-        return {"every": levels.every(self.wf.STATE, a.minutes) or levels.EVERY}
+        with self.lock():
+            setting = levels.load(self.wf.STATE)
+            if a.minutes and "every" in setting:
+                levels.choose(self.wf.STATE, setting["level"], "调整巡查间隔", stamp(), settings={"every": a.minutes})
+            else:
+                levels.every(self.wf.STATE, a.minutes)
+            return {"every": levels.every(self.wf.STATE) or levels.EVERY}
 
     def policy(self, args, base, binding):
         reviews = night_pr.grant(args)
         with self.lock():
             if active(read(self.file)):
                 die("本班已开始，调整长期授权请先交班。要立即撤销用 wf night revoke")
-            if not (args.needs or args.no_bugs or args.no_replies or args.accept or reviews):
+            if not (args.needs or args.bugs or args.replies or args.assist or args.verify_delivery
+                    or args.no_bugs or args.no_replies or args.accept or reviews):
                 die("未指定任何权限。清除用 wf night revoke")
             rules = []
             if args.accept:
@@ -833,7 +863,9 @@ class Watch:
                     if not re.fullmatch(r"ou_[a-zA-Z0-9_-]+", source) or module not in modules(conf()[1]):
                         die("代接要求指定飞书 open_id 和 [owners] 中的单个模块")
                     rules.append([source, module, ver])
-            policy = dict(binding=binding, needs=args.needs, no_bugs=args.no_bugs, no_replies=args.no_replies,
+            policy = dict(binding=binding, needs=args.needs, bugs=args.bugs, replies=args.replies,
+                          personal=args.assist, verification=args.verify_delivery,
+                          no_bugs=args.no_bugs, no_replies=args.no_replies,
                           accept=rules, quote=args.quote, saved=stamp())
             if reviews:
                 policy["reviews"] = reviews
@@ -842,7 +874,11 @@ class Watch:
 
     def open(self, args):
         wf = self.wf
-        if (args.cmd == "grant" or args.cmd == "begin" and (args.needs or args.bugs or args.pr_action)) and not (args.quote or "").strip():
+        direct = args.cmd == "begin" and (args.needs or args.bugs or args.replies or args.assist
+                                          or args.verify_delivery or args.pr_action)
+        if direct and args.works:
+            die("Work 值守不可同时指定额外操作授权。")
+        if (args.cmd == "grant" or direct) and not (args.quote or "").strip():
             die("授权要用 --quote 留下本人明确同意的原话")
         base, who, binding, account = night_pr.identity(wf)
         if not base and (getattr(args, "needs", False) or getattr(args, "bugs", False) or getattr(args, "accept", None)):
@@ -864,7 +900,10 @@ class Watch:
         if not base and set(kinds) - {"pr"}:
             die("无飞书表仅可值守 main PR")
         scope = dict(only=sorted(set(kinds)) if base else ["pr"], ids=ids, readonly=args.read_only)
-        effective = {"tiers": 1} if args.read_only else {**policy, "tiers": 1}
+        effective = {"tiers": 1} if args.read_only or args.works else {**policy, "tiers": 1}
+        effective.update(works=args.works, auto=not args.read_only and args.mode != "assisted")
+        if args.works:
+            effective.update(no_bugs=bool(policy.get("no_bugs")), no_replies=bool(policy.get("no_replies")))
         effective.update({k: True for k in ("no_bugs", "no_replies") if getattr(args, k)})
         if args.cmd == "scan":
             mode = args.mode or "autonomous"
@@ -876,7 +915,7 @@ class Watch:
             work = choices.visible({**carry, "mode": mode, "level": level, "failed": None}, work)
             return dict(preview=True, owner=who, account=account, home=str(wf.ROOT), version=ver, mode=mode, scope=scope,
                         level=level, policy=policy, order=levels.order(work, level), items=work, notes=notes, others=others)
-        if args.read_only and (args.needs or args.bugs or args.pr_action) or args.pr_read_only and args.pr_action:
+        if args.read_only and direct or args.pr_read_only and args.pr_action:
             die("只读试班不能同时授权开发或审批")
         if args.pr_action:
             if not night_pr.included(scope):
@@ -887,7 +926,13 @@ class Watch:
         if args.needs or args.bugs:
             effective.update(needs=args.needs or bool(policy.get("needs")), tonight=args.quote)
         if args.bugs and not args.no_bugs:
-            effective["no_bugs"] = False
+            effective.update(bugs=True, no_bugs=False)
+        if args.replies and not args.no_replies:
+            effective.update(replies=True, no_replies=False)
+        if args.assist:
+            effective["personal"] = True
+        if args.verify_delivery:
+            effective["verification"] = True
         with self.lock():
             previous = read(self.file)
             if active(previous):
@@ -914,7 +959,9 @@ class Watch:
                          **choices.preference(args), pending=carry.get("pending", {}), taken=carry.get("taken", {}),
                          uncertain=carry.get("uncertain", {}), assistance=carry.get("assistance", {}), answered=carry.get("answered", {}),
                          reserved=self.retained(carry or dict(binding=binding)),
-                         branch=branch(wf), stage=wf.PR_STAGE, until=until, started=stamp(), scope=scope, session=holder,
+                         branch=branch(wf), stage=wf.PR_STAGE, until=until,
+                         # 面板按毫秒记下开会话的时刻。截到整秒会把同一秒内开出的班误认成上个会话。
+                         started=datetime.now().astimezone().isoformat(timespec="milliseconds"), scope=scope, session=holder,
                          seen={}, changes=[], policy=effective, notes=[], journal=[], gaps=[], last_ok=None, tasks={})
             if getattr(wf, "RUNTIME_ID", None):
                 shift["runtime_id"] = wf.RUNTIME_ID
@@ -938,7 +985,8 @@ class Watch:
         return {**known, **found}
 
     def scan(self, s, *, changes_only=False):
-        level = levels.current(self.wf.STATE)  # 先记等级再查表：查到一半切了，wait 对得出来，会再查一遍
+        grant = levels.load(self.wf.STATE)
+        level = grant["level"]  # 查表期间调整授权，旧快照不得进入 Work。
         try:
             # 只认查原行之前已交付的任务。查表期间刚交出的要等下一轮对账。
             running = jobs(self.wf)
@@ -1003,6 +1051,7 @@ class Watch:
             titles = {"需求": "需求", "bug": "原话", "待办": "标题", "调研": "题目", "沟通": "标题", "pr": "标题"}
             shift["queue"] = {k: dict(action=v["action"], reason=v["reason"], record=v["row"]["record_id"], kind=v["kind"],
                                     blockers=v.get("blockers", []), fingerprint=board.digest([v["row"]])[:20],
+                                    **({"category": v["category"], "source": v["work_key"]} if v.get("category") else {}),
                                     **({"desk": True} if v.get("desk") else {}),
                                     status=board.one(v["row"].get("状态")),
                                     title=self.wf.oneline(board.plain(v["row"].get(titles[v["kind"]])), 60),
@@ -1011,7 +1060,7 @@ class Watch:
             shift["order"] = levels.order(choices.visible(shift, work), level)
             follow_answers(shift, seen)
             shift.update(seen=seen, version=ver, landed=merged, last_ok=time.time(), next=time.time() + self.pace(), others=others, level=level,
-                         changes=changes, removed=removed, notes=notes, failures=0, failed=None,
+                         authorization=grant["revision"], changes=changes, removed=removed, notes=notes, failures=0, failed=None,
                          seq=shift.get("seq", 0) + 1, deliveries=deliveries,
                          tasks=history(shift, tasks))
             save(self.file, shift)
@@ -1087,7 +1136,8 @@ class Watch:
                 die("班号已变")
             if not active(s):
                 return self.told(s)
-            if not s.get("failed") and s.get("level") != levels.current(self.wf.STATE):
+            if not s.get("failed") and (s.get("level") != levels.current(self.wf.STATE)
+                                        or s.get("authorization", "") != levels.load(self.wf.STATE)["revision"]):
                 return self.scan(s, changes_only=True)
             if initial is None:
                 initial, began, read_at = len(s["journal"]), s["last_ok"] or time.time(), s["last_ok"]
@@ -1150,7 +1200,7 @@ class Watch:
         base, who, binding, _ = board.identity(self.wf)
         if binding != shift["binding"]:
             die("身份变化")
-        mark = f"{stamp()} 值守员 AI by {who} 依据代接授权接单（班号 {args.shift}）"
+        mark = f"{stamp()} 项目助理 AI by {who} 依据代接授权接单（班号 {args.shift}）"
         text = (board.plain(row.get("进度")) + "\n" + mark).lstrip("\n")
         rid = row["record_id"]
         change = {"状态": ["已确认"], "进度": text}
@@ -1236,7 +1286,7 @@ class Watch:
         base, who, binding, _ = board.identity(self.wf)
         if binding != s["binding"]:
             die("身份变化")
-        rid, mark = row["record_id"], f"（值守员 AI 代 {who} 回 · 班号 {a.shift}）"
+        rid, mark = row["record_id"], f"（项目助理 AI 代 {who} 回 · 班号 {a.shift}）"
         if [r for r in board.read(base, "沟通") if r["record_id"] == rid] != [row]:
             die("临写前原行已变，重新查表")
         with self.lock():
@@ -1300,7 +1350,7 @@ class Watch:
         ticket["origin"] = wf.repo.origin()
         ticket["repository"] = wf.repo.github(True)
         if not ticket["origin"] or not ticket["repository"]:
-            die("不能核实 GitHub 仓库和目标分支，值守员只交付到 PR，先不开工")
+            die("不能核实 GitHub 仓库和目标分支，项目助理只交付到 PR，先不开工")
         wf.repo.night_base(wf.target(s["branch"]), wf.PR_STAGE, ticket["dependencies"])
         with wf.lock("start"), self.lock():
             latest = self.reload(a.shift)
@@ -1329,10 +1379,10 @@ class Watch:
             save(self.file, latest)
 
     def choices_made(self, key, s, prd):
-        """这次开工里值守员替本人定的先后和补的活。这一级不许的当场拒，许的交回去记账，不靠它自己想起来写。"""
+        """这次开工里项目助理替本人定的先后和补的活。这一级不许的当场拒，许的交回去记账，不靠它自己想起来写。"""
         extra = [line.strip().lstrip("-*").strip() for line in self.wf.section(prd, "补的活").splitlines() if line.strip()]
-        if extra and (levels.current(self.wf.STATE) or 0) < levels.SPLIT:
-            die("PRD 里写了「补的活」，L4 起才能自己补。用 ask 问本人，点头了写进范围，不补就删掉这一节")
+        if extra:
+            die("PRD 里写了「补的活」，不能自行扩大已确认范围。用 ask 问本人，点头了写进范围，不补就删掉这一节")
         order = s.get("order", [])
         turn = [o["key"] for o in order]
         ahead = turn[:turn.index(key)] if key in turn else []
@@ -1340,7 +1390,7 @@ class Watch:
         if skipped := [k for k in ahead if k not in looked(s) and k not in started]:
             die(f"排在前面的还没判：{'、'.join(skipped)}。先做它，或用 note 记下为什么先跳过")
         why = [o["why"] for o in order if o["key"] == key and o["why"] and len(order) > 1]
-        return ["先做这件：" + line for line in why] + ["补进一件：" + line for line in extra]
+        return ["先做这件：" + line for line in why]
 
     def control(self, a):
         """只改本机交接状态。收回不等网络，放行先在锁外重读原件，锁内再核问题。"""
@@ -1516,6 +1566,8 @@ class Watch:
             if a.brief:
                 print(brief(summary))
                 return
+            if a.with_brief:
+                summary["brief"] = brief(summary)
             return summary
         if a.cmd in ("grant", "policy", "begin") or a.cmd == "scan" and not active(s):
             return self.open(a)
@@ -1524,7 +1576,7 @@ class Watch:
                 subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL)
             return self.wait(a.shift)
         if a.cmd == "scan":
-            if a.only or a.ids or a.mode or a.read_only or a.no_bugs or a.no_replies:
+            if a.only or a.ids or a.mode or a.read_only or a.no_bugs or a.no_replies or a.works:
                 die("已在值班，直接用 wf night scan 刷新本班范围。更改范围先交班")
             return self.scan(self.reload(s["shift"]))
         if a.cmd in ("mode", "ask", "answer", "takeover", "release", "restore-advice"):

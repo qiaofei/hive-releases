@@ -638,8 +638,11 @@ def bridge(expected, op, name=""):
                 if not safe:
                     raise
         key = current["id"]
-        path = root / "releases" / key / BRIDGE / "bridge.py"
-    os.execve(sys.executable, [sys.executable, "-IB", str(path)],
+        # Work is always owned by this plugin. For the original record use the same
+        # verified reader as the board, even if that release predates flow-source.
+        path = (SOURCE if op == "flow-source" else root / "releases" / key) / BRIDGE / "bridge.py"
+        extra = ["--work-source", root.name, key] if op == "flow-source" else []
+    os.execve(sys.executable, [sys.executable, "-IB", str(path), *extra],
               {**os.environ, "HIVE_RUNTIME_ID": key, "PYTHONDONTWRITEBYTECODE": "1"})
 
 

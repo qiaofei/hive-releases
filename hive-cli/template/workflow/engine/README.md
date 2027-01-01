@@ -18,7 +18,7 @@
 | 只查或维护用例 | `/hive 待办的用例够不够` 只给判断。`/hive 维护测试用例 档案` 按授权整理，不实测。见[测试覆盖与选测](tools/README.md#测试覆盖与选测)。 |
 | 接手项目或整理旧文档 | 从[项目知识库](manual.html#knowledge)找到原件。说 `/hive 检查项目知识库` 只做体检，说 `/hive 完善项目知识库` 交给助理协调。说 `/hive 维护项目知识库` 交文档管理员核对待办。见[团队规范、参考目录和维护流程](tools/knowledge.md)。 |
 | 整理飞书资料 | [文档管理员](manual.html#role-documents)查目录和引用，按授权发布定稿。 |
-| 审批 main PR | `/hive 批 PR` 先审再给建议，明确授权才提交审批。可请值守员只跟进 PR。见[审批与复审](manual.html#approve-pr)。 |
+| 审批 main PR | `/hive 批 PR` 先审再给建议，明确授权才提交审批。可请项目助理只跟进 PR。见[审批与复审](manual.html#approve-pr)。 |
 | 只问交到了哪 | `/hive 进度 NO.037` 只读查[交付与签收](manual.html#delivery)。先看[工程报告](manual.html#report)，核合入和安装版本。 |
 | 跟团队配合 | [接入飞书](manual.html#setup-table)，用 `/hive` 看[个人清单](manual.html#today)，用 `/hive 排版本` 查[全队进度](manual.html#plan)。看[一次验收退回](manual.html#team-case)、[收版本](manual.html#close)和[复盘](manual.html#retro)。 |
 | 要离开一会儿 | `/hive 帮我值班`，选[协同或自动](manual.html#watch-mode)，一直值到你说停。也能直接说「协同值班，只看优化和 bug」。 |

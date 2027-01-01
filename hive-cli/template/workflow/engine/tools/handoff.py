@@ -11,7 +11,7 @@ import task_docs
 import team
 import team_roles
 
-TEAMS = {"dev": "开发", "test": "测试", "product": "产品", "watcher": "值守员"}
+TEAMS = {"dev": "开发", "test": "测试", "product": "产品", "assistant": "项目助理", "watcher": "项目助理"}
 PHASES = {"offered": "待接手", "charging": "扣次待核", "taken": "已接手", "withdrawn": "已收回",
           "verified": "已查证", "failed": "未通过", "missing": "缺证"}
 FINISHED = ("verified", "failed", "missing")
@@ -67,7 +67,8 @@ def parser():
             cmd.add_argument("--watch", type=line, nargs=3, metavar=("班号", "编号", "rev"),
                              help="无开发任务的值班查证须关联本班扫描记录")
         if name == "ask":
-            cmd.add_argument("--from", dest="sender", choices=TEAMS, required=True)
+            cmd.add_argument("--from", dest="sender", type=lambda key: "assistant" if key == "watcher" else key,
+                             choices=("dev", "test", "product", "assistant"), required=True)
             cmd.add_argument("--to", choices=("product", "dev", "test"), required=True)
             cmd.add_argument("--goal", type=line, required=True, help="只查什么")
             cmd.add_argument("--scope", type=line, required=True, help="依据、版本、身份和样本范围")
@@ -257,8 +258,8 @@ def check_deadline(row, at=None):
 
 def check_scope(wf, request, row, *, preview=False):
     check_deadline(row)
-    if row["sender"] == "watcher" and not row["version"].get("shift"):
-        raise ValueError("值守员只按本班任务交接，单独查证要带 --watch 班号 编号 rev")
+    if row["sender"] in ("assistant", "watcher") and not row["version"].get("shift"):
+        raise ValueError("当班项目助理只按本班任务交接，单独查证要带 --watch 班号 编号 rev")
     if row["version"] != version(wf, request, row["task"], row.get("watch"), preview=preview):
         raise ValueError("受测提交、班次或目标变化，旧结果留在原轮次，请核对后复验")
 
@@ -288,6 +289,8 @@ def mutate(wf, a):
                 raise ValueError("分工职责须与任务和接手方相符。候选验收独立于原有交付前必查项。")
             fields["role"] = a.role
         if row:
+            if row.get("sender") == "watcher" and a.sender == "assistant":
+                fields["sender"] = "watcher"  # Compare an old receipt without rewriting its identity.
             if row.get("role") != a.role or any(row.get(k) != v for k, v in fields.items()):
                 raise ValueError("同一事项已存在，不能用新内容覆盖原委托")
             return "已有请求，勿重派。" + result(row)

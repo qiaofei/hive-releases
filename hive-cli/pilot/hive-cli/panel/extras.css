@@ -25,6 +25,6 @@
 .extra-pane .extra-input[type=number] { width: 112px; text-align: right }
 .extra-pane .extra-options { max-height: 180px; overflow: auto; padding: 3px }
 .extra-pane .extra-options label { min-height: 26px }
-.extra-options input { width: auto; accent-color: var(--blue) }
+.extra-options input { width: auto; accent-color: var(--solid) }
 .extra-pane .finish { flex-wrap: wrap }
 .extra-pane .finish .link { margin-right: auto }

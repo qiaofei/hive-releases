@@ -39,6 +39,7 @@ BUILTIN = re.compile(r"builtin:[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
 CUSTOM = re.compile(r"custom:[0-9a-f]{32}")
 ROLE = re.compile(r"(?:card:)?[a-zA-Z0-9_-]{1,100}")
 RESERVED = {"claude", "codex", "gemini", "other", "default", "tiers", "strong", "top", "qa-inc"}
+RETIRED = {"watcher", "nightwatch", "patrol"}
 INVALID = "无法核实本机 Skill 库，请检查 .git/hive-cli/skills.json，原文件没有改动。"
 # Shipped with the engine, so a teammate has these after a pull. skills.json only keeps what
 # this machine changed: another mode, or "off" for a default taken away. The CLI looks for
@@ -46,7 +47,7 @@ INVALID = "无法核实本机 Skill 库，请检查 .git/hive-cli/skills.json，
 DEFAULTS = {
     "builtin:ambition-upgrade": {"pm": "manual"},
     "builtin:frontend-design": {"designer": "auto"},
-    "builtin:lark": {"assistant": "auto", "project-manager": "auto", "patrol": "auto", "documents": "auto"},
+    "builtin:lark": {"assistant": "auto", "project-manager": "auto", "documents": "auto"},
     "builtin:pr-review": {"reviewer": "manual", "approver": "manual"},
     "builtin:product-review": {"product-review": "manual"},
     "builtin:research-for-me": {"researcher": "auto"},
@@ -261,6 +262,10 @@ def overrides(root, teams, info, reserved):
     taken = {name.casefold() for name in reserved.keys() | roles.keys() | RESERVED}
     custom, disabled, issues = [], set(), []
     for key, change in changes.items():
+        if key in RETIRED:
+            # A project that used to rename or disable a shift role can keep
+            # that file. Neither its settings nor its permissions are inherited.
+            continue
         role = roles.get(key)
         try:
             require(isinstance(change, dict), "需要一个岗位配置表")
@@ -275,7 +280,8 @@ def overrides(root, teams, info, reserved):
             if name is not None:
                 require(isinstance(name, str) and NAME.fullmatch(name) and name.strip() == name,
                         "名称需要 1 至 64 个可读字符")
-                require(name.casefold() not in taken or role and role["label"] == name, "岗位名称已被占用")
+                old_label = role and key == "assistant" and name == "助理"
+                require(name.casefold() not in taken or role and role["label"] == name or old_label, "岗位名称已被占用")
             if job is not None:
                 require(isinstance(job, str) and job.isprintable() and 0 < len(job.strip()) <= 320, "职责须为一行简述")
             if role:
@@ -319,7 +325,9 @@ def catalog(folder, root, labels=None, ai=None):
     reads no executable project code, even when the directory is missing.
     """
     labels = labels or {}
-    files = sorted(folder.glob("*.md"))
+    # Upgraded checkouts can still contain old, locally edited manuals. They
+    # are preserved on disk but no longer advertise independent sessions.
+    files = sorted(p for p in folder.glob("*.md") if p.stem not in RETIRED)
     require(files and folder.resolve() == folder and all(p.resolve() == p and p.is_file() for p in files),
             "无法读取项目岗位卡。")
     meta = {p.stem: card_meta(p) for p in files}
@@ -342,7 +350,7 @@ def catalog(folder, root, labels=None, ai=None):
             kind = "manual" if card["kind"] == "manual" else "other"
             info[kind].append(dict(key=key, label=labels.get(key, key)))
     others = [c["key"] for c in info["manual"] + info["other"]]
-    reserved = dict.fromkeys((*meta, "pr-review", "pr review", "project", "ungrouped"))
+    reserved = dict.fromkeys((*meta, *RETIRED, "pr-review", "pr review", "project", "ungrouped"))
     info["teams"] = team_directory(folder.parent / "tools/team_roles.py", dev, others, labels, reserved)
     if not info["teams"]:
         # Legacy engines keep separate model rows but share stable Skill IDs.

@@ -50,7 +50,7 @@ def _accepted(store, g, revision):
 
 def _quote(text):
     # 缩进的单行 JSON 字符串可无损还原。转义额外换行符、方向控制符、附件和标记。
-    # 值守员会在整份 PRD 中搜索工单号，普通 Markdown 引用不能隔离它。
+    # 项目助理会在整份 PRD 中搜索工单号，普通 Markdown 引用不能隔离它。
     # “中文”/“Deutsch” 中的斜杠分隔两段文案。只在检查时略过该分隔符，仍检查引文内外的路径。
     check = re.sub(r'(“[^“”\r\n]+”)/(?=“[^“”\r\n]+”)', r'\1 ', text)
     if re.search(r"(?<![\w./])/(?![\s/])|/(?:Users|home|tmp|private|Volumes)/|file://|(?<!\w)[A-Za-z]:[\\/]|\\\\[^\\]+\\", check):

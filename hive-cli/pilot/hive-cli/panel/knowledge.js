@@ -1,7 +1,7 @@
 // The project owns the folder. Display text only, never execute HTML here or
 // fetch a linked resource just because someone opened the directory.
 const unsavedOverviews = new Map() // By project key. Settings are rebuilt each time they open.
-window.hiveKnowledge = ({ state, el, button, icon, external, request, busy, show, dialog, assist }) => {
+window.hiveKnowledge = ({ state, el, button, icon, external, request, busy, show, dialog, assist, memory }) => {
   const node = el('section', 'knowledge')
   node.setAttribute('data-pane', 'knowledge')
   const close = () => dialog.close()
@@ -446,13 +446,15 @@ window.hiveKnowledge = ({ state, el, button, icon, external, request, busy, show
       status, ...data.issues.map(text => el('p', 'warn', text)), error, progress,
       el('div', 'setting-list knowledge-list', data.standards.map(item => standard(item, error, progress))),
       el('div', 'setting-list knowledge-list',
+        memory && button('项目记忆', 'knowledge-item', memory, icon('file'),
+          el('strong', 'fill', '项目记忆'), el('small', '', '仅自己可见')),
         button('其他参考资料', 'knowledge-item', refs, icon('repo'),
           el('span', 'fill', el('strong', '', '其他参考资料'), el('small', 'knowledge-path', data.reference + '/')),
           el('small', '', '按需查看')),
         !data.readOnly && button('文档维护', 'knowledge-item', maintenance, icon('file'),
           el('strong', 'fill', '文档维护'), el('small', m.warning || m.pending.length ? 'warn' : '',
             m.warning ? '请检查' : m.pending.length ? m.pending.length + ' 项待核' : m.routine ? '日常维护' : '仅建议'))),
-      m.warning && el('p', 'warn', m.warning),
+      m.warning ? el('p', 'warn', m.warning) : '',
       el('div', 'knowledge-intro',
         data.overview && el('details', 'identity', el('summary', '', '项目概览'), el('p', '', data.overview)),
         el('div', 'tools', home && button('项目导航', 'link', () => preview(home, error, progress)),

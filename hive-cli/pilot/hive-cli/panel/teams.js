@@ -43,9 +43,23 @@ window.hiveTeams = ({ el, button, fold, cards, groups, model, selection, moved, 
   // Keep one Skill control per job, even if several cards or models belong to it.
   const withSkills = (entry, role) => {
     entry.append(skills.control(role, entry.querySelector('.pref-label')))
+    entry.querySelector(':scope > .role-description')?.remove()
+    entry.querySelector(':scope > .role-tools')?.remove()
+    const profile = role.workProfile
+    if (profile) {
+      if (role.job && entry.matches('.pref')) entry.querySelector('.role-skills').before(el('p', 'role-description', role.job))
+      const mode = profile.mode === 'special' ?
+        '仅从受控的专用入口执行。' : profile.mode === 'team' ? '由所属团队分派，跟随团队交件。' :
+          '负责交件时可以在 Work 里编排这些内置工具。'
+      entry.append(el('div', 'role-tools', el('strong', '', '工具'), el('p', 'hint', mode),
+        profile.tools.length > 0 && el('div', 'tools', profile.tools.map(tool => el('small', '', tool)))))
+    }
     return entry
   }
-  const teams = cards.teams || []
+  const teams = (cards.teams || []).slice()
+  // Keep the project's ordering within each group. The shared assistant is the first stop in works.
+  const assistant = teams.find(team => team.roles.some(role => role.cards.includes('assistant')))
+  if (assistant) teams.unshift(...teams.splice(teams.indexOf(assistant), 1))
   if (!teams.length) {
     // Older engines expose card identifiers but do not declare reporting lines.
     const result = []
@@ -63,40 +77,64 @@ window.hiveTeams = ({ el, button, fold, cards, groups, model, selection, moved, 
   picker.setAttribute('role', 'group')
   picker.setAttribute('aria-label', '筛选岗位')
   const panes = new Map()
+  const search = Object.assign(el('input', 'team-query'), { type: 'search', placeholder: '搜索岗位、职责或卡名', value: selection.query || '' })
+  search.setAttribute('aria-label', search.placeholder)
+  const empty = el('p', 'muted', '没找到匹配的岗位。试试中文名、职责或岗位卡名。')
+  empty.setAttribute('role', 'status')
+  function filter() {
+    selection.query = search.value
+    const query = search.value.trim().toLowerCase()
+    let found = 0
+    for (const [key, { tab, pane, entries, countLabel, availability }] of panes) {
+      const active = key === selection.team && !query
+      tab.setAttribute('aria-pressed', String(active))
+      for (const { node, text } of entries) node.hidden = !!query && !text.includes(query)
+      const count = entries.filter(e => !e.node.hidden).length
+      pane.hidden = query ? !count : !active
+      countLabel.textContent = query ? '匹配 ' + count + ' 个岗位' : availability
+      if (!pane.hidden) found++
+    }
+    empty.hidden = !!found
+  }
   function activate(id) {
     selection.team = id
-    for (const [key, { tab, pane }] of panes) {
-      const active = key === id
-      tab.setAttribute('aria-pressed', String(active))
-      pane.hidden = !active
-    }
+    search.value = ''
+    filter()
   }
+  search.oninput = filter
 
-  let total = 0, firstChanged
+  let total = 0
   for (const team of teams) {
-    const category = team.label === '助理团队' ? '协调与支持' : team.label.replace(/团队$/, '')
-    const count = team.roles.length + ' 个岗位'
-    total += team.roles.length
+    const category = team.label.replace(/团队$/, '')
+    const primary = team.roles
+    const count = primary.length + ' 个岗位'
+    total += primary.length
     const edits = role => role.cards.some(key => groups.get(key)?.some(item => !item.readonly))
-    const editable = team.roles.filter(edits).length
+    const editable = primary.filter(edits).length
     const having = test => team.roles.filter(role => role.cards.some(key => groups.get(key)?.some(test))).length
     const changed = having(moved)
     const mine = having(item => item.mine != null)
     const mark = changed ? '预设有更新' : mine > 0 && mine + ' 个已改'
-    if (changed) firstChanged ||= team.id
     const tab = button([category, count, mark].filter(Boolean).join('，'), 'team-choice', () => activate(team.id),
-      el('span', 'flex', el('strong', 'fill', category), el('small', '', count)),
-      mark && el('small', changed ? 'warn' : 'blue', mark))
+      el('strong', '', category), el('small', '', primary.length, el('span', 'team-unit', ' 个岗位')),
+      mark && el('small', 'team-mark ' + (changed ? 'warn' : 'blue'), mark))
+    if (mark) tab.title = mark
     tab.name = 'team-' + team.id
     picker.append(tab)
-    const roster = el('div', 'setting-list', team.roles.map(role => withSkills(roleInfo(role, team), role)))
-    const pane = el('div', 'form team-roster', el('h2', '', category,
-      el('small', '', editable ? editable + ' 个岗位可设置模型' : '沿用模型')),
-      el('p', 'hint', '点岗位查看职责、模型和 Skills。设置仅在本机生效。'), roster)
-    panes.set(team.id, { tab, pane })
+    const entries = primary.map(role => ({
+      node: withSkills(roleInfo(role, team), role),
+      text: [category, team.label, role.id, role.title, role.label, role.job, ...role.cards.map(key => key + '.md')].join(' ').toLowerCase()
+    }))
+    const roster = el('div', 'setting-list', entries.map(r => r.node))
+    const availability = editable ? editable + ' 个岗位可设置模型' : '沿用模型'
+    const countLabel = el('small', '', availability)
+    const pane = el('div', 'form team-roster', el('h2', '', category, countLabel), roster)
+    panes.set(team.id, { tab, pane, entries, changed, countLabel, availability })
   }
-  activate(panes.has(selection.team) ? selection.team : firstChanged || (panes.has('dev') ? 'dev' : teams[0].id))
+  if (!panes.has(selection.team)) selection.team = cards.teams.find(team => panes.get(team.id).changed)?.id || teams[0].id
+  filter()
   const overview = el('div', 'form', el('h2', '', '项目岗位库', el('small', '', total + ' 个岗位')),
-    el('p', 'hint', '分类方便查找。按任务选择岗位，具体操作仍需核对项目权限。'), picker)
+    el('p', 'hint', assistant ? '项目助理负责跟进。各岗位按步骤接手，换岗位不会扩大权限。' : '点岗位查看职责、模型、Skills 和工具。'),
+    search, picker, empty)
   return [overview, ...Array.from(panes.values(), entry => entry.pane)]
 }

@@ -71,7 +71,7 @@ def restrictions(work, item):
     if item["own"] or not item["author"] or item["author"].casefold() == item["actor"]["login"].casefold():
         stop.append("本人或作者不明")
     if item["url"].casefold() in urls or item["head"] in heads or item["branch"] in branches:
-        stop.append("本机开发或值守员代开发的 PR")
+        stop.append("本机开发或项目助理代开发的 PR")
     if item["permission"] not in ("ADMIN", "MAINTAIN", "WRITE"):
         stop.append("未核实写权限")
     if item["pending"]:

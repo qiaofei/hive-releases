@@ -2,7 +2,7 @@
   "bridge": [
     1
   ],
-  "engine": "15.32.0",
+  "engine": "15.35.11",
   "entry": [
     1
   ],
@@ -18,25 +18,25 @@
     {
       "executable": false,
       "path": "VERSION",
-      "sha256": "e40300f44744690ef4c42675bd89ad26081b57f762085146bed00cdbb4bdac4e",
+      "sha256": "be73325e90d173e4f9751e4d13e13a347069cbb3a5579e6923a4128dcfd25d90",
       "type": "file"
     },
     {
       "executable": false,
       "path": "pilot/hive-cli/board.py",
-      "sha256": "7d11af841d79818c08cdab2e42ea691dea82bd1d999bdee56210e8e414452361",
+      "sha256": "d63d7d4bac6c6c7b5103ab61dd523ec39a7344647a274bda7742425e79c14e29",
       "type": "file"
     },
     {
       "executable": false,
       "path": "pilot/hive-cli/bridge.py",
-      "sha256": "8b699cd8ebd9d04ff63bf2977b7a72c272f6e5bcdd384c3520a41cd27e889bb6",
+      "sha256": "d15b256ae17da6d76bf8f988568e5c44650ce98531f450f719e56ac11e607b26",
       "type": "file"
     },
     {
       "executable": false,
       "path": "pilot/hive-cli/duty.py",
-      "sha256": "144e1e5f4dd8b6ea973d8962dc82e2dc81c3d6b2e48781045a5724edc321ec8a",
+      "sha256": "d8aff9bfb9b26f56547de5c76c603ccedcf649b2cccb0920110af122773934d1",
       "type": "file"
     },
     {
@@ -48,13 +48,13 @@
     {
       "executable": false,
       "path": "pilot/hive-cli/goals.py",
-      "sha256": "2cf637a64855e9b606cb541c8f3a41e7266b603d4f655d10a05133fda588380a",
+      "sha256": "0b845e5d392b0a981ac2d8e0fada75aaaef2883296185c5965c2851426ba0c20",
       "type": "file"
     },
     {
       "executable": false,
       "path": "pilot/hive-cli/hive_runtime.py",
-      "sha256": "6865dad520ecd2b1ba6e3630a1fd5eabf53fec049422cd25275c090046c05208",
+      "sha256": "8b4e741a4fa461cfadb6cd93f44798c31eb44746963564e049e59686bcfb84ee",
       "type": "file"
     },
     {
@@ -66,13 +66,13 @@
     {
       "executable": false,
       "path": "pilot/hive-cli/prefs.py",
-      "sha256": "7143fdcbf2b8b11f0970c21056dd42bfb48013a2b2c0ef613d44ec56db3f6893",
+      "sha256": "9c00b9d0aebaf82425a4473f59117d7d6e4f12fc12ec7c35f80e750de6ccfc5d",
       "type": "file"
     },
     {
       "executable": false,
       "path": "pilot/hive-cli/role-defaults.toml",
-      "sha256": "26f58b2d6e58ab1d55935f4db0a2480c7cabe578f8160d96e057dc7f9c0660a7",
+      "sha256": "caf2d5792a1afdf8a33f88b232d016de43ac5a451aa5a8764da747cec5043137",
       "type": "file"
     },
     {
@@ -84,7 +84,7 @@
     {
       "executable": false,
       "path": "pilot/hive-cli/skill_roles.py",
-      "sha256": "8f865ebeef455465fa4578fcfa37753d5acb30e78094a0a5428dae69acd0f6ff",
+      "sha256": "6a92355921fdd32903fde1501d132c2bb2b25587e591d86a03b83501cf5b1ec1",
       "type": "file"
     },
     {
@@ -102,7 +102,7 @@
     {
       "executable": false,
       "path": "pilot/hive-cli/workbench.py",
-      "sha256": "64c0c7e47fff896fa779b4af61ac57f8c5bcbf2cb89b27f28498f69f073085d6",
+      "sha256": "ff792139005796f4ca6e3d0eb105ebd3a10a0c4ec6e80d454d4f5ba8d2cf91ee",
       "type": "file"
     },
     {
@@ -156,7 +156,7 @@
     {
       "executable": false,
       "path": "template/skills/pr-review/SKILL.md",
-      "sha256": "f64fd5c5b50687a4e1d44d9982dd4ff7ab734a53ab8d750835a32fabe75e001d",
+      "sha256": "f2361945b16475c19ac89c0eb7d9f7f5980e826309878b2ddaf780ecf9ea8439",
       "type": "file"
     },
     {
@@ -276,19 +276,19 @@
     {
       "executable": false,
       "path": "template/workflow/engine/README.md",
-      "sha256": "aed929d26f852ebb2408ba654e158205261b9c7547467f567a0ddaad273e276b",
+      "sha256": "90873660f778f6f1f8c4a11893fd348bd8d9a56f0c6b2377ce36045b8e99d06a",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/cards/approver.md",
-      "sha256": "d6575f69b24b8e24816bb7c9a6e9a526510774f4356d80beddf918e16723b291",
+      "sha256": "f5c9bb327de8e12118bd4d384fc279c99a709e9d091788226da29f3289c152c4",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/cards/assistant.md",
-      "sha256": "e5cf4d62425a5d608bcec1d34686a87219922c14082d647f4a3ce4abbc50ef36",
+      "sha256": "7781b8759eced569b6bb91a475e47e4570d8e79c2bd6ea11ccb8e2270f97cfd5",
       "type": "file"
     },
     {
@@ -306,7 +306,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/cards/documents.md",
-      "sha256": "2523040a78462fa7da67a658f44b84e101c3ab55bd9edf46d696ad362d391388",
+      "sha256": "859a9b47cd18cadd2decf7001894c579cf4376eb2b4dbf841e706888e467a687",
       "type": "file"
     },
     {
@@ -323,20 +323,8 @@
     },
     {
       "executable": false,
-      "path": "template/workflow/engine/cards/nightwatch.md",
-      "sha256": "b0bef101b1380f8f8e8d085ff074603ed4cbc940a001fdbd34884e9d96114b76",
-      "type": "file"
-    },
-    {
-      "executable": false,
       "path": "template/workflow/engine/cards/optimizer.md",
-      "sha256": "9f693443172797f382b82f12eae6d2ed5b81f89943804f3c973439f976cb05c5",
-      "type": "file"
-    },
-    {
-      "executable": false,
-      "path": "template/workflow/engine/cards/patrol.md",
-      "sha256": "2d156ca80cbc81b6485d7c2250c570bc2f7481838e948cceabed5ee0bce68cb7",
+      "sha256": "11bdcca8e83184e709c4e810f56f17a746d49ccbad7f4971fcecd3f248ecad95",
       "type": "file"
     },
     {
@@ -348,13 +336,13 @@
     {
       "executable": false,
       "path": "template/workflow/engine/cards/planner.md",
-      "sha256": "5c6908819a52adfc16ab8e3dd05f59b7753f18570d985a8430819302b6720b1f",
+      "sha256": "d21fe778ba4bfea6a5606f8d47a9f7a780f30621b031839818c921d696efa954",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/cards/pm.md",
-      "sha256": "abc6644a33d3f0f26a08a679e4813a288656fd0eb910e70265b639ad7a294ae1",
+      "sha256": "4c1f899955edcbeda0dd49710f11f9008a662f259bf8be77f5e380cc32945777",
       "type": "file"
     },
     {
@@ -366,7 +354,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/cards/project-manager.md",
-      "sha256": "9b1daa812076709ed1c56318254644abe3e030a4d82911c73da40184fb57907c",
+      "sha256": "80c4f1e878b4da6cbde856a596d401749465591095d225a164d63e3b8bd75d35",
       "type": "file"
     },
     {
@@ -450,25 +438,25 @@
     {
       "executable": false,
       "path": "template/workflow/engine/config.toml",
-      "sha256": "1aedf68834e38aa268e1d02e20b9faca4f368b522781d725ebf59b176df91845",
+      "sha256": "2c3fdb8429a617adc5eb07d1a89d310ae7b51cef5e1f00e6de5e4483bc5dab14",
       "type": "file"
     },
     {
       "executable": true,
       "path": "template/workflow/engine/install.sh",
-      "sha256": "df1dc259f8188215dd23b10aac29490e105a78483d566db0a63d028467985615",
+      "sha256": "67f4e1881c532b66b4be01763dfbb3b1213da5b04b71e6a57a155ca2d86ec265",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/manual.html",
-      "sha256": "51755c12f3beca102ef3b94614d09a584290b1686b8dd2e21cee484febfb8e00",
+      "sha256": "6e129460518e880f42d9595c035c26041ee845c54a220e044b0205359aaf126d",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/pm-delivery.md",
-      "sha256": "e1c84775b7c9709b9189ab731c5d030926cf025d2c0e16a489846da9e1d3384a",
+      "sha256": "3874ab0c4ae33600002fe8db4ef0755f7acb07197eb6f82ad89df5135b78118e",
       "type": "file"
     },
     {
@@ -504,13 +492,13 @@
     {
       "executable": false,
       "path": "template/workflow/engine/skills/hive/SKILL.md",
-      "sha256": "238927edfb55997df5d83e9ff4a128685777c9ad8e831c939a7c652aed038810",
+      "sha256": "fd70057114c7767d5db6932b92883e3bdb90033f18b62b645970cca084baf703",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/skills/qa-inc/SKILL.md",
-      "sha256": "db4ad7afe33a494d19f5021c03e5195d0ef4fb9eb2b1665e80d19f75c0bb3b33",
+      "sha256": "ad79c3f0d4c44c319e544035d5a939cfd6b5a850d724aa7cd9346dd0edc47484",
       "type": "file"
     },
     {
@@ -528,13 +516,13 @@
     {
       "executable": false,
       "path": "template/workflow/engine/skills/qa-inc/references/card-reviewer.md",
-      "sha256": "ae1fb00edc72104dcdbf44482db1fae0f58634391c8c3674ba55e0657bd022c9",
+      "sha256": "eecead7bf3b9193127501b99e0d2882a89642fc59e9b879cd7bc16cb61233a48",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/skills/qa-inc/references/cartographer.md",
-      "sha256": "dfa9e17a5d2db808466c45abdaa27ac7e5a31cc078e95a4e9bff681024184bf7",
+      "sha256": "c14eb466a6d52997d408e616fae5689a03b7d874105f042ccb08192d8f12f51e",
       "type": "file"
     },
     {
@@ -552,7 +540,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/skills/qa-inc/references/experience-tester.md",
-      "sha256": "ac274cc53f3adbf11851acb1261e29f872b0a943d314c868986093eccd1cb851",
+      "sha256": "3616d2f17b02129980bda593c07329967503630cd430389952c5a501839961d9",
       "type": "file"
     },
     {
@@ -564,7 +552,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/team.md",
-      "sha256": "ad4d3f8c66ce8de188e2c6c915269db331012b54f5102cf68e25886a98fbd98a",
+      "sha256": "d6ca0008aee67e9468b40b7fb666803daa7fa0604312f72fc29919940a6237c2",
       "type": "file"
     },
     {
@@ -654,25 +642,31 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/README.md",
-      "sha256": "b519f4293e3fecb20c012ee93f24a6bee1932136a764e3c8de5657fad3bb05fe",
+      "sha256": "fc8203c9405e07fdf9a4f6b4c4a51dc5b53695291ec6bf2d6b99f09f26442a1a",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/approver.md",
-      "sha256": "bede76799277d5c5cfba8f55be0a02d35b95e8e83be2a1b36236bfea698ac284",
+      "sha256": "bc20ac96e2142c0550b035d1dff21b4b6b9ec6654f80191e766054a550f80866",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/approver.py",
-      "sha256": "eef9f90e68a597978f0f95f26e31e592a66589213946b22246acb30ae9a422eb",
+      "sha256": "6c4623e91dc7b0a82032508440359d02b93e47896c45401b6a355f177261d480",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/assistant-duty.md",
+      "sha256": "2424c57227be1a1630bed1ba8fdcb8ff1b123cf739e41158e7740975a6cafa19",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/autonomy.py",
-      "sha256": "9dcdc1f9e11682f0e62f34669c15384994e0f2b8200d57360d5d7be8606f9402",
+      "sha256": "b1c694fccacbc9e30e25d5f16dd673523846d0e24a24c4c52a1704b85f0f3ae3",
       "type": "file"
     },
     {
@@ -762,7 +756,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/goal_plan.py",
-      "sha256": "440bc75358c0ea21cfbb682f76bb7e9e882627daa3492a857ad5aaefafbfc972",
+      "sha256": "df296757e1d077356bdc8a9a4d9c5c4a2bd6850c47b13f9b498046f514c18bae",
       "type": "file"
     },
     {
@@ -780,7 +774,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/handoff.py",
-      "sha256": "c0eb3a70a8de5db5ef3753797c54fd2c628170a25c96efb1409257e484f70101",
+      "sha256": "0e13823bd8cf58bd435f7304f5e28afda48f51335b84bc5b4e9fba4f90ec1cfd",
       "type": "file"
     },
     {
@@ -792,7 +786,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/hive_schema.py",
-      "sha256": "a1bc1c6485ed5b40493a25c55c6ba6e42b2a63fa34682f115f6a8edb81e9c5cd",
+      "sha256": "186c5acc17e821d5475ef1ad835d906430d6369cf0506df3e841e4033e00ea58",
       "type": "file"
     },
     {
@@ -804,7 +798,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/knowledge.py",
-      "sha256": "aa76f69205f3c5c59c3c4608c42b2e7a1edac4b6bf3ee5d968d29b73077cfdad",
+      "sha256": "f00841a52baa0d8514c02a4f13249cdb28ae962dac45315815764c3d4ae63c5e",
       "type": "file"
     },
     {
@@ -828,7 +822,7 @@
     {
       "executable": true,
       "path": "template/workflow/engine/tools/needs-lark.py",
-      "sha256": "e9e6d12fbd2ff958f7e504515b74d0c5420ccdaf2dbeea9258d8eb31b2ddc05e",
+      "sha256": "d49111dffcab18e727088c8827749e04c4ca6265fe4e4f82dec8947e764092cd",
       "type": "file"
     },
     {
@@ -840,7 +834,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/needs_identity.py",
-      "sha256": "0f37984632a23cac8fb7d5cc0bdf9c12decd371fa611d3e2dd0ff2a54a826ceb",
+      "sha256": "2fd947548c82e3946d864c95d4a32758ff9361b4b7f2d905f7a52ce6da4476db",
       "type": "file"
     },
     {
@@ -864,19 +858,19 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/night_assist.py",
-      "sha256": "9c14ba17df1458db18d9aac42b974b2a53c899adcae8db339db9deeb65d4231e",
+      "sha256": "89406c73241de4c889f7b6cae05b0c69aff816d344e9102d888603498606607a",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/night_board.py",
-      "sha256": "19eb721c7dbbb7914a7ae3b3d7fa2490b2050f945d634f5eaa26e871ef4a0ea0",
+      "sha256": "612ced152c3cf70903a5b30d319b6f49f1821de17376f7ce846da0633d80760a",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/night_choices.py",
-      "sha256": "a6615b326252dbbc011407c375cfad9217e4251a440e04b40268ccdbe8ad921a",
+      "sha256": "d888be714178e4de268d53d61d2e2cec9ead70fd5b8a0d6f131a6cc2a5807e27",
       "type": "file"
     },
     {
@@ -888,25 +882,31 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/night_level.py",
-      "sha256": "6db076daf0a1730a44a8d89fabe9f7ab771e234fe3486bc10d822a75eff8191c",
+      "sha256": "53bd9b937781e0a216a161314f1278f0ece6345b75b903eb5883891146469d82",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/night_pr.py",
-      "sha256": "256a99fe8e8f5165c6a2a86e1979b990908a8ab86006eca74265d5fa02d5c1e5",
+      "sha256": "22f588eed12cb11badc9511a19bfdd076fa423f56f5525433e5098b179267647",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/nightwatch.md",
-      "sha256": "702ce0cc7eb1b9f71ffd024cc55e3b62de7b37ba4cc22d1aa2cd9479cb656257",
+      "sha256": "3dea525b443fd2635bde0a285b20c7c6c1129bd887c648b5a2b79b35224bbf00",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/nightwatch.py",
-      "sha256": "4c8f3e71109b6ef66e7079969973b2548f629cfda0efb7fa8a30101a20d62ed2",
+      "sha256": "521dadb99b915a58fa83a189e0849a852e55ddd07d808bb88bc614d542c9418e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/patrol.md",
+      "sha256": "4d956f1d17d7f281456974f5c58b771e6969348f7270853d7f9fd70d8d2429b9",
       "type": "file"
     },
     {
@@ -924,7 +924,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/pr_github.py",
-      "sha256": "e6ac37da443790ace2a8eb28d985ce62fc620aca6079e3d5f1d68f382bf85cb9",
+      "sha256": "c71afc6f4955a341fe1290115c5c74dfe16ae3509c6ad7b801a00dd60a136940",
       "type": "file"
     },
     {
@@ -942,13 +942,13 @@
     {
       "executable": true,
       "path": "template/workflow/engine/tools/qa-hand",
-      "sha256": "bf40ef26c3f0f7ea6a341e0fade3e956c231b6745c1a13e20c1c6416d4a34b0d",
+      "sha256": "0a56e33b953a74ef2280d9e1a363632cb333d753bc14bd819910e3238c57e453",
       "type": "file"
     },
     {
       "executable": true,
       "path": "template/workflow/engine/tools/qa-inc.py",
-      "sha256": "0e12d4973b7c74eafd2872c3293c3905f216175fd65e9385be04b2fcab91bf09",
+      "sha256": "b3b8ed509c75255587e15a4dff662d251eed5b577da814e532c7aeba0303e2b9",
       "type": "file"
     },
     {
@@ -1032,7 +1032,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/role_skills.py",
-      "sha256": "fd183e135ad30c81b2eae2bf953d077e42f437ee80a2eb977c809abdb0df3cec",
+      "sha256": "61822992a22af9ddbc6c41c1e463c63bf50a8d32e26393fd170858ce590d0dd1",
       "type": "file"
     },
     {
@@ -1068,7 +1068,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/team-handoff.md",
-      "sha256": "f41f700ab2cc94115aee09a2f75948941927e0e4055176fb3fea34442bbcee07",
+      "sha256": "5fcbb2c300e05dd9f8e9f6beac076db643bddf79a7fbc89c7a9e5ddb6c2780be",
       "type": "file"
     },
     {
@@ -1080,7 +1080,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/team_roles.py",
-      "sha256": "af6a043bbb9298de0f29a18fb8bd2901154b4bfa0fe8c0728e6424e09e732d0e",
+      "sha256": "af08484b831ea0cfc4d3caa7629d64a5d418ea4c1a6ca2181a30733950f20607",
       "type": "file"
     },
     {
@@ -1116,19 +1116,37 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/work.md",
-      "sha256": "85835cc6762476adde4e5d74f1f96d308ca96b769b8a32bffac988e144089e91",
+      "sha256": "4f34c92129499d12816ee8e132983793c06682e7af88845a0ff338407751f2b0",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/work.py",
-      "sha256": "fbc5f923722899284d44b8c4118a795bf7a357bc8c6a92cab1ea4137af8d01b5",
+      "sha256": "ded4067e37b2d7a42c24db1eefd56d4f49b8a096b237e5a6e15154d12b1cb748",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/work_dispatch.py",
-      "sha256": "c07906b836aaa1f662e6fedd76e36a318d235afaa9b8d31263492c8e4e8dc040",
+      "sha256": "ab1ab0f2cda1e840097fe90746f11ba4ab9c574cbe13f15d1ef0b76e90597763",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_flow.py",
+      "sha256": "cc3d35b84ca700646da7d30d2d3aa9a7e587cfa8f62a3f6a87f11fe438fe5145",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_links.py",
+      "sha256": "d420c5751880c1ca19f8ee4c6dcb8acdeb80d591ba58c794833a4b8612e460f0",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_plan.py",
+      "sha256": "fe9d94dfc5141c6138bef475afdaa42c2396a090afe3a51199f7d332cd9794ca",
       "type": "file"
     },
     {
@@ -1140,13 +1158,19 @@
     {
       "executable": false,
       "path": "template/workflow/engine/tools/work_records.py",
-      "sha256": "ab5f40a2839da6938035f7a036a077fc988bfa695a223c707f6c957361ac658f",
+      "sha256": "6a3a113f59737d923ca2b1780bc5d83f03eac2c8030fa4b45284426e2a3ac886",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_roles.py",
+      "sha256": "bfd333e0502dfba16145f1befbb36281b84946ba8b047ed9a7496ad7a29ea10a",
       "type": "file"
     },
     {
       "executable": false,
       "path": "template/workflow/engine/tools/work_sources.py",
-      "sha256": "20ce04d6b2d48271b6ec02f5e998b53585f253fe00a635527404159c17c9118b",
+      "sha256": "5ad6320e374575014585177136fa6a17fe3b202570874e8bb3dc9169916fdcab",
       "type": "file"
     },
     {
@@ -1156,9 +1180,27 @@
       "type": "file"
     },
     {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_store.py",
+      "sha256": "dba9d823792773089dd42af82b40194bd34690965d7d683eac577524e73cbb4e",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_templates.py",
+      "sha256": "f2242d6f4ac1a064d8cbc575171da9a315f5aab073625f97d72f669037ace5c4",
+      "type": "file"
+    },
+    {
+      "executable": false,
+      "path": "template/workflow/engine/tools/work_tools.py",
+      "sha256": "f57be37a5bbafe017104a4f4c9dc6ded1416eec85d90d598ad96b15fd275e18d",
+      "type": "file"
+    },
+    {
       "executable": true,
       "path": "template/workflow/engine/wf",
-      "sha256": "8b3a8cf316e3864ed9b0e1119c152a658c2168b92d88057c250bc7801b8ea587",
+      "sha256": "aa90c89554f3ad3d7f8143e704023887eeed8df6bf7b130fc990d8d609e3be23",
       "type": "file"
     },
     {
@@ -1170,7 +1212,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/wf_baseline.py",
-      "sha256": "f3d105069c0da5c6b7880b7120feaf5b2d9e64c2588eab04c81b8616dab842e2",
+      "sha256": "f972884b227636f0f4915d5f87b60b4c5ccd0a51026abf51d5242c30c63559c4",
       "type": "file"
     },
     {
@@ -1182,7 +1224,7 @@
     {
       "executable": false,
       "path": "template/workflow/engine/wf_delivery.py",
-      "sha256": "46650c925fa9622df7b9d8978694887d4fc4564b411fc1e06ef06e54415c4073",
+      "sha256": "e512cd38dc0e97871a67907ee30e25c430eeb48e656dc2dd08d405158f726f8e",
       "type": "file"
     },
     {

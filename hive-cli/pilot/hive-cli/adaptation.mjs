@@ -38,7 +38,7 @@ export function workRow(row) {
   return { id: 'upgrade:' + row.id, upgrade: row.id, kind: row.audit ? '文档适配' : '引擎升级',
     title: (row.automatic ? '升级后适配文档 · Hive ' : row.audit ? '核对项目文档 · Hive ' : '升级 Hive 至 ') + row.version + ' · ' + row.branch,
     updated: row.updated, status: row.status, summary: row.text, responsible: '助理', handler: row.handler,
-    phase: row.state === 'decision' ? 'decision' : row.closed ? 'delivered' : 'upgrade',
+    phase: row.state === 'decision' ? 'decision' : row.state === 'cancelled' ? 'cancelled' : row.closed ? 'delivered' : 'upgrade',
     closed: row.closed, attention: !row.running && !row.closed, next: row.running ? '插件会跟进本次委托' : '' }
 }
 
@@ -100,7 +100,8 @@ function parse(text, ticket) {
 }
 
 /** The desk serializes these operations with every other write, including the final installer. */
-export function adaptations({ storage, home, binding, preview, launch, read, visit, apply, schedule, clock = Date.now }) {
+export function adaptations({ storage, home, binding, preview, launch, read, visit, apply, schedule,
+  paused = async () => false, notify, clock = Date.now }) {
   const all = async () => structuredClone((await storage.get(key)) || [])
   const at = () => new Date(clock()).toISOString()
   async function save(job) {
@@ -110,6 +111,11 @@ export function adaptations({ storage, home, binding, preview, launch, read, vis
     const next = { ...job, rev: job.rev + 1, updated: at() }
     await storage.set(key, [...list.filter(x => x !== old), next])
     Object.assign(job, next)
+    // A receipt has already committed. A temporarily unavailable Work must
+    // never cause a second upgrade or turn a successful install into an error.
+    if (notify && old && !['starting', 'applying'].includes(job.state)) {
+      try { await notify(job.project, workRow(summary(job)), job.freshKey) } catch { /* polled again independently */ }
+    }
     return summary(job)
   }
   function log(job, who, text) {
@@ -247,8 +253,23 @@ export function adaptations({ storage, home, binding, preview, launch, read, vis
 
   async function poll() {
     const list = await all()
-    const job = list.find(waiting)
+    // A desk pause is serialized with this poll. Keep the exact ticket, skip
+    // paused repos, and don't time out a chat while its reply is intentionally unread.
+    let job
+    for (const candidate of list.filter(waiting)) {
+      if (candidate.state === 'running' && await paused(candidate.project)) {
+        if (candidate.suspended == null) {
+          candidate.suspended = clock()
+          await save(candidate)
+        }
+      } else if (!job) job = candidate
+    }
     if (!job) return
+    if (job.suspended != null) {
+      job.started += Math.max(0, clock() - job.suspended)
+      delete job.suspended
+      await save(job)
+    }
     if (job.state !== 'running') {
       await stop(job, new Error(job.state === 'applying' ? '写入结果待核，请检查本地版本和文件，勿重复升级。' : pending))
     } else {

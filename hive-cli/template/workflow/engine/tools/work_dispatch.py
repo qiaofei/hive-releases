@@ -152,7 +152,63 @@ def existing(wf, data, number, rid, checks, advice, reserved, key=""):
         checks.append(("原单记着有任务在做，这台电脑上没找到，可能在别处做。", fingerprint(linked)))
 
 
+def offers(wf, shift):
+    """Candidates are not claims. Every field will be checked again at the handover."""
+    night = wf.night()
+    grant = night_level.profile(wf.STATE)
+    if (not night.active(shift) or shift.get("mode") != "autonomous" or shift.get("failed")
+            or shift.get("home") != str(wf.ROOT) or not grant["scope"] or grant["broken"]
+            or shift.get("authorization") != grant["revision"] or shift["scope"]["readonly"]
+            or not shift.get("policy", {}).get("auto")):
+        return
+    for key, row in shift["queue"].items():
+        category = row.get("category")
+        if (row["action"] != "enqueue" or category not in grant["scope"] or row.get("desk")
+                or night.choices.barrier(shift, key, row["record"]) or key in shift["uncertain"]
+                or any(t["record"] == row["record"] for t in shift.get("assistance", {}).values())):
+            continue
+        yield dict(shift=shift["shift"], key=key, record=row["record"], category=category,
+                   source=row["source"], version=row["fingerprint"], rev=shift["seen"][key],
+                   authorization=grant["revision"])
+
+
+def queue(wf):
+    import work_store
+    shift = wf.night().read(wf.STATE / ".nightwatch" / "shift.json")
+    if not wf.night().active(shift) or shift.get("home") != str(wf.ROOT):
+        return dict(active=False, candidates=[])
+    candidates = list(offers(wf, shift))
+    if candidates:
+        with work_store.connect(wf.STATE) as db:
+            if db:
+                work_store.check(db, work_store.identity(wf))
+                candidates = [c for c in candidates if not db.execute(
+                    "SELECT 1 FROM work WHERE source=? LIMIT 1", (c["source"],)).fetchone()]
+    return dict(active=True, candidates=candidates[:8])
+
+
+def verify_offer(wf, data, *, fresh=False):
+    offer = data["flow"]["automatic"]
+    night = wf.night()
+    shift = night.read(wf.STATE / ".nightwatch" / "shift.json")
+    if (offer not in offers(wf, shift) or data.get("rid") != offer["record"]
+            or data["version"] != offer["version"] or data.get("mode") != "work"
+            or data["flow"]["authorization"] != offer["authorization"]
+            or data.get("review") or data["action"] != "handle"):
+        raise ValueError("值守范围、原单或本人决定已变化，暂停接单。")
+    night.require_home(wf, shift)
+    if fresh:
+        # Read the board, version, account and ownership without holding a dispatch lock.
+        item = night.check_item(wf, shift, offer["key"], offer["rev"], "enqueue")
+        if (item["work_key"] != offer["source"] or item.get("category") != offer["category"]
+                or night.board.digest([item["row"]])[:20] != offer["version"]):
+            raise ValueError("原件归属或接单条件变化，等待下次巡查。")
+    return offer
+
+
 def needs_project(wf, data):
+    if data.get("op") == "reserve" and "automatic" in data.get("flow", {}):
+        return True
     if (data.get("op") == "reserve" and data.get("action") == "develop"
             and night_level.load(wf.STATE).get("project")):
         autonomy.operator(wf)
@@ -169,6 +225,12 @@ def reserve(wf, data, *, project=False):
     local = table == "local"
     source = ("本机开发" if local else table) + " " + records.text(ref, 96)
     number = "bug:" + ref.removeprefix("#") if table == "Bug与优化" else ref
+    automatic = "automatic" in data.get("flow", {})
+    if automatic:
+        if not project:
+            raise ValueError("请在原项目核对值守授权。")
+        verify_offer(wf, data, fresh=True)
+        project = False
     if project:
         # Use the same reader as chat and CLI for the real row, its prerequisites
         # and the local profile. No remote work while holding dispatch locks.
@@ -182,6 +244,11 @@ def reserve(wf, data, *, project=False):
                 or item["key"] != key or item["row"] != row_key):
             raise ValueError("原件、来源或修订有变，请刷新后再交办。")
     with records.lock(wf.STATE / "start.lock"), records.lock(wf.STATE / "nightwatch.lock"):
+        if "flow" in data and data["flow"].get("op") == "refresh-source":
+            import work_flow
+            return work_flow.operate(wf, data["flow"], source=dict(
+                sourceKey=key, workRow=row_key, source=dict(ref=ref, table=table, version=data["version"],
+                    title=data.get("title", ""), mode=data.get("mode", "follow"), advice="已核对新原单，沿用本次交办范围。")))
         if claim := records.Desk(wf.STATE).claim(key, row_key):
             raise ValueError(f"已有委托 job:{claim['key']}，请查「进行中」，勿重复交办。")
         checks, advice = [], []
@@ -212,6 +279,28 @@ def reserve(wf, data, *, project=False):
                 if data.get("review") != review:
                     return dict(review=review, warning="".join(message for message, _ in checks))
                 advice.append("本人已核对可能重叠的工作，先查现有结果，勿重复执行。")
+        if "flow" in data:
+            import work_flow
+            if local or project or action != "handle" or data["flow"].get("op") != "create":
+                raise ValueError("仅可从当前飞书原件交办本机跟进。")
+            extra = {}
+            if automatic:
+                offer = verify_offer(wf, data)
+                if checks or advice or offer["source"] != key or offer["key"] != number or reserved:
+                    raise ValueError("存在先前交办或值守记录，需手动核对。")
+                goal = {"bug": "核实复现与原行为，只做本版局部可逆修复，交本机候选和回归结果。",
+                        "todo": "按原单的期望交付整理本机成果，附依据与待确认部分。",
+                        "question": "核实后起草给我的提问的回复，只交草稿，不发送、不置已读。"}[offer["category"]]
+                data["flow"]["spec"] = dict(goal=f"{ref} {data['title']} · {goal}", responsible="assistant",
+                                            boundaries="只交本机结果，不对外发送、写表、签收、推送或发布。")
+                if offer["category"] == "bug":
+                    data["flow"]["spec"]["template"] = "fix"
+                extra["automatic"] = offer
+            return work_flow.operate(wf, data["flow"], source=dict(
+                **extra, sourceKey=key, workRow=row_key, compatibility=data.get("compatibility") is True,
+                source=dict(ref=ref, table=table, version=data["version"],
+                                                          title=data.get("title", ""), mode=data.get("mode", "follow"),
+                                                          advice="".join(advice))))
         return dict(booking=records.begin(wf, key, f"{verb} · {source}", owner, "等岗位核对原单并接手",
                                           action=action, source=source, version=data.get("version", ""), row_key=row_key,
                                           project=grant, number=ref, record=rid), advice="".join(advice), project=bool(decision))

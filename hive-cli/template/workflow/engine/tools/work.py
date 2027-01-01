@@ -10,7 +10,7 @@ import work_records as records
 import work_sources as sources
 
 LIMITS = "仅本机同仓。未自动纳入自由会话、独立圆桌、旧测试轮次、同步迁移及其他机器。"
-PRIVATE = ("details", "chat", "terminal", "home", "agent", "resume", "reopened", "stamp", "evidence", "ask", "stage")
+PRIVATE = ("details", "chat", "terminal", "home", "agent", "resume", "reopened", "stamp", "evidence", "ask", "stage", "ticket")
 CAUTION = "记录只供核对。先查原授权、版本、原件、在途执行者和回执，结果不明不重做。"
 
 
@@ -31,7 +31,18 @@ def parser():
     read.add_argument("--desk", action="store_true", help=argparse.SUPPRESS)  # Adds what only the workbench needs.
     show = command("show", "按完整编号查看交接单，例如 dev:filter")
     show.add_argument("id")
-    begin = command("begin", "登记独立长任务，开发任务已有记录")
+    draft = command("create", "创建可在工作台继续的 Work 草稿，不启动岗位")
+    draft.add_argument("--goal", required=True)
+    draft.add_argument("--material", action="append", default=[], help="材料或原件位置，可重复")
+    draft.add_argument("--done-when", default="", help="交付条件")
+    draft.add_argument("--level", type=int, choices=(1, 2, 3))
+    draft.add_argument("--record", help="接入既有执行记录，例如 dev:filter，只核对同一轮回执")
+    flow = command("flow", "本轮 Orca 会话接手 Work 或登记进度，交件由工作台按原请求收取")
+    flow.add_argument("verb", choices=("accept", "progress"))
+    flow.add_argument("id")
+    flow.add_argument("--request", required=True)
+    flow.add_argument("--note", default="")
+    begin = command("begin", "兼容已有执行器，登记 job 回执。新交办请用 create")
     begin.add_argument("key", help="唯一短名")
     begin.add_argument("--goal", required=True)
     begin.add_argument("--owner", required=True)
@@ -73,7 +84,7 @@ def progress(item):
         parts.append("负责交回 " + item["responsible"])
     if item.get("handler"):
         parts.append("当前经办 " + item["handler"])
-    if not item["id"].startswith("job:"):
+    if not item["id"].startswith("job:") and item.get("owner") != item.get("responsible"):
         parts.append(item["owner"])
     return " · ".join([*parts, item["updated"]])
 
@@ -84,11 +95,20 @@ def document(item, *, full=True):
     # Untrusted excerpts stay literal even when the handover is pasted into Markdown.
     captured = datetime.now().astimezone().isoformat(timespec="seconds")
     heading = f"# Hive 工作交接单\n\n生成于 {captured}。{CAUTION}\n\n" if full else ""
-    return heading + "\n\n".join("    " + f for f in facts) + "\n"
+    return heading + "\n\n".join("    " + f.replace("\n", "\n    ") for f in facts) + "\n"
 
 
 def show(wf, args):
-    rows, warnings = sources.collect(wf)
+    key = getattr(args, "id", "")
+    rows, warnings = sources.collect(wf, with_duty=key.startswith("night:"), cycles={key: ""})
+    try:
+        import work_flow
+        rows.extend(work_flow.rows(wf, getattr(args, "id", None)))
+        rows.sort(key=lambda r: (not r["attention"], r["closed"], -datetime.fromisoformat(r["updated"]).timestamp(), r["id"]))
+    except records.ERRORS as exc:
+        if args.cmd == "show" and args.id.startswith("W-"):
+            raise
+        warnings.append("Work 库未能读全，请先核对本机记录。 " + str(exc)[:120])
     for path in (wf.ROOT / wf.CONF, wf.MAIN / wf.LOCAL):
         try:
             if path.exists():
@@ -106,6 +126,9 @@ def show(wf, args):
             print("\n    待核 · " + warning)
         return
     rows = [r for r in rows if "stageJob" not in r]
+    if not args.desk:
+        import work_links
+        rows = work_links.group(rows)
     rows = [r for r in rows if args.all or not r["closed"] or r["attention"] or
             args.desk and r.get("phase") == "dropped" or
             time.time() - datetime.fromisoformat(r["updated"]).timestamp() <= sources.RECENT]
@@ -137,6 +160,8 @@ def show(wf, args):
         print("\n    待核 · " + warning)
     for index, item in enumerate(rows, 1):
         if args.markdown:
+            if item.get("flow"):
+                item, = work_flow.rows(wf, item["id"])
             print(f"\n## 交接单 {index}\n")
             print(document(item, full=False), end="")
             continue
@@ -149,6 +174,19 @@ def show(wf, args):
 def execute(wf, args):
     if args.cmd in ("list", "show"):
         return show(wf, args)
+    if args.cmd == "create":
+        import work_flow
+        spec = dict(goal=args.goal, materials=args.material, doneWhen=args.done_when, draft=True)
+        if args.level is not None:
+            spec["level"] = args.level
+        if args.record:
+            spec["steps"] = [dict(kind="record", record=args.record)]
+        value = work_flow.operate(wf, dict(op="create", client=work_flow.token(), spec=spec, roles=["assistant"]),
+                                  source={"cliDraft": True})
+        return dict(item=value["item"])
+    if args.cmd == "flow":
+        import work_flow
+        return work_flow.cli(wf, args)
     if args.cmd == "begin":
         return records.begin(wf, args.key, args.goal, args.owner, args.next, evidence=args.evidence)
     key = args.key.removeprefix("job:")
@@ -179,9 +217,15 @@ def before_config(wf, argv):
 
 def command(wf, argv, pending=None):
     # Internal panel operations use the bundled engine in an isolated interpreter.
-    panel = argv == ["_panel"]
+    panel = argv in (["_panel"], ["_flow"])
     try:
-        if panel:
+        if argv == ["_flow"]:
+            import work_flow
+            import work_tools
+            data = json.load(sys.stdin)
+            result = (work_tools.run(wf, data) if data["op"] in work_tools.OPERATIONS
+                      else work_flow.operate(wf, data))
+        elif panel:
             import work_dispatch
             if pending is None:
                 data = json.load(sys.stdin)
@@ -194,8 +238,10 @@ def command(wf, argv, pending=None):
             args = parser().parse_args(argv or ["list"])
             result = execute(wf, args)
         if result is not None:
-            if panel or args.json:
+            if panel or args.json or args.cmd == "flow":
                 print(json.dumps(dict(schema=records.SCHEMA, **result), ensure_ascii=False))
+            elif args.cmd == "create":
+                print(f"已存草稿 {result['item']['id']} · 回原工作区在「最近讨论与草稿 → 草稿」核对后交办。")
             else:
                 print(f"已记 job:{result['key']} · 当前修订 {result['rev']}")
     except records.ERRORS as exc:

@@ -9,10 +9,12 @@ LEADS = {"product": "pm", "dev": "tech-lead", "test": "test-lead", "shared": "as
 ALIASES = {
     "pr审批人": "approver",
     "共用岗位": "shared", "协作支持组": "shared", "助理组": "shared", "support": "shared",
-    "值班员": "watcher", "守望者": "watcher", "守夜人": "watcher", "值班协调员": "watcher", "duty coordinator": "watcher",
-    "交付助理": "watcher", "delivery assistant": "watcher",
+    "值班员": "assistant", "守望者": "assistant", "守夜人": "assistant", "值班协调员": "assistant", "duty coordinator": "assistant",
+    "交付助理": "assistant", "delivery assistant": "assistant",
     "测试数据与环境工程师": "test-preparer", "test data & environment engineer": "test-preparer",
-    "巡视": "patrol", "催办": "patrol",
+    "巡视": "assistant", "催办": "assistant", "巡视员": "assistant", "patrol": "assistant",
+    "值守": "assistant", "值班": "assistant", "值守员": "assistant", "watcher": "assistant", "nightwatch": "assistant",
+    "助理": "assistant",
 }
 
 # 角色名只标识职责。兼任或换卡都不增加派工额度和权限。
@@ -30,7 +32,7 @@ ROLES = {
         ("developer", "开发工程师", "Developer", "实现、修复、自测与回归", "runner"),
         ("qa", "开发实测员", "Development QA", "在开发提交补交互实证，不接管正式验收", "qa"),
         ("reviewer", "代码审查员", "Code Reviewer", "独立审查代码与返修", "reviewer"),
-        ("approver", "PR 审批人", "PR Approver", "仅接本人或值守员委托，独立审 main PR，另获授权才提交，不合并", "approver"),
+        ("approver", "PR 审批人", "PR Approver", "仅接本人或当班项目助理委托，独立审 main PR，另获授权才提交，不合并", "approver"),
         ("integrator", "集成工程师", "Integration Engineer", "版本差异、分支同步和冲突", "integrator"),
         ("reporter", "交付报告员", "Reporter", "核提交和证据，维护工程报告", "reporter"),
     ],
@@ -44,10 +46,8 @@ ROLES = {
         ("performance-tester", "性能与可靠性专家", "Performance & Reliability Tester", "按需评估性能、容量、稳定性和恢复", "performance-tester"),
     ],
     "shared": [
-        ("assistant", "助理", "Assistant", "接成员委托，按需直接找专业岗位，在本人授权内跟进结果", "assistant"),
+        ("assistant", "项目助理", "Assistant", "接手 Work，按项目授权值守和巡视，协调专业岗位并交回结果。催办或外发另行确认", "assistant"),
         ("project-manager", "项目经理", "Project Manager", "与 Leader 推演范围、工期和验证窗口，按需咨询专业岗位，确认后维护共同规划", "project-manager"),
-        ("watcher", "值守员", "Watcher", "协同值班报重点，小修直接做、有取舍先问。自动值班按授权修到 PR。能自己做多少看等级 L1 到 L5，一直值到你叫停", "nightwatch"),
-        ("patrol", "巡视员", "Patrol", "人叫了才看派出去的活卡在谁手上，到期、提问没回、派了没认、做完没验收的发催办，同一件不重复催", "patrol"),
         ("documents", "文档管理员", "Documentation Coordinator", "体检项目知识库、维护目录和引用，获准后发布飞书文档", "documents"),
         ("retro", "复盘分析员", "Retrospective Analyst", "分析返工和漏检，跟进改进效果", "optimizer"),
     ],

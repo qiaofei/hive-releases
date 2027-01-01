@@ -42,11 +42,9 @@ RECOMMENDATIONS: dict[str, tuple[str, ...]] = {
     "security-tester": ("principle-test-behavior-not-implementation", "principle-prove-it-works"),
     "performance-tester": ("benchmark-checklist", "principle-prove-it-works"),
 
-    # 助理。巡视员仅需飞书背景，发送与去重仍由岗位卡指定的 patrol 工具处理。
+    # 项目助理按需巡视。催办仍须明确授权，交由 patrol 工具去重。
     "assistant": ("lark", "handoff", "sharpen"),
     "project-manager": ("handoff", "to-questionnaire", "grilling", "lark"),
-    "watcher": ("handoff", "principle-prove-it-works"),
-    "patrol": ("lark",),
     "documents": ("technical-writing", "lark", "unslop"),
     "retro": ("correct", "principle-attack-the-premise"),
 }

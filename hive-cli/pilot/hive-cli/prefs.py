@@ -21,7 +21,7 @@ from types import SimpleNamespace
 
 import extras
 from board import digest
-from template.workflow.engine.tools import role_skills, work_process
+from template.workflow.engine.tools import role_skills, work_process, work_roles
 
 from template.workflow.engine.tools.hive_paths import engine as engine_path
 
@@ -34,8 +34,8 @@ LABELS = {
     "default": "默认档", "strong": "强档", "top": "最高档",
     "planner": "技术负责人", "runner": "开发工程师", "reviewer": "代码审查员", "reporter": "交付报告员",
     "qa": "开发实测员", "spec-writer": "技术分析师", "integrator": "集成工程师",
-    "approver": "PR 审批人", "assistant": "助理", "designer": "交互设计师", "documents": "文档管理员",
-    "manager": "探索与版本", "nightwatch": "值守员", "optimizer": "复盘分析员", "patrol": "巡视员",
+    "approver": "PR 审批人", "assistant": "项目助理", "designer": "交互设计师", "documents": "文档管理员",
+    "manager": "探索与版本", "optimizer": "复盘分析员",
     "pm": "产品经理", "product-review": "产品评审员", "project-manager": "项目经理", "requirements": "需求分析师",
     "researcher": "产品研究员", "setup": "环境配置", "tester": "测试负责人", "business-analyst": "测试分析师",
     "performance-tester": "性能与可靠性专家", "quality-reviewer": "测试复核员", "security-tester": "安全测试专家",
@@ -46,7 +46,7 @@ HEAD = "# 这台机器的个人配置，不进 git。没写的照 workflow/confi
 # These values come only from the selected checkout's config.toml. Defaults match wf and wf_check.
 # The PR stage has no numeric default: omitting it selects the engine's legacy delivery policy.
 PROJECT = {
-    "pr_stage": ("PR 等级", None, "档"),
+    "pr_stage": ("PR 合并策略", None, "档"),
     "task_max_hours": ("任务时长上限", 6, "小时"),
     "session_idle_min": ("闲置超时", 45, "分钟"),
     "max_resumes": ("自动续跑", 6, "次"),
@@ -311,6 +311,12 @@ def view(ai, main, texts, parsed):
     items = [dict(id="order", team=order(ai, merged(ai, shared, {})), mine=now if changed else None, now=now),
              dict(id="parallel", team=shared.get("parallel", 4), mine=mine.get("parallel"), now=cfg.get("parallel", 4))]
     rows, cards = model_items(ai, shared, mine, cfg, now)
+    direct = {card for row in rows if row.get("kind") == "session" and not row.get("delegated")
+              for card in row["cards"] if card not in work_roles.EXCLUDED}
+    for team in cards.get("teams", []):
+        for job in team["roles"]:
+            if not job.get("custom"):
+                job["workProfile"] = work_roles.profile(job["cards"], direct)
     return dict(stamp=digest(*texts), file=str(main / LOCAL), third=hasattr(ai, "order"), items=items + rows,
                 cards=cards, project=project_rules(shared),
                 vendors=[dict(id=v, name=NAMES[v], installed=bool(shutil.which(ai.CLI[v])),

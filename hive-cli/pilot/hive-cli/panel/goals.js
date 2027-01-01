@@ -1,5 +1,6 @@
 // A local view of the same goal as wf. Never parse model output as markup or an action.
-window.hiveGoals = ({ state, el, request, show, dialog, select, changed }) => {
+window.hiveGoals = ({ state, el, request, show, dialog, select, changed, follow = () => '' }) => {
+  const title = () => state.board?.flowPolicy ? '本机目标' : '本机跟进'
   const labels = { ready: '准备中', working: '推进中', waiting: '待新证据', paused: '已暂停', exhausted: '已到上限',
     blocked: '需核对', uncertain: '回执待核对', stopped: '已停止', met: '已达标', stale: '历史结论', closed: '已结束' }
   const steps = { working: '核验中', accepted: '独立复核通过', cancelled: '已取消', blocked: '未通过',
@@ -29,7 +30,7 @@ window.hiveGoals = ({ state, el, request, show, dialog, select, changed }) => {
     const main = el('div', 'goal-body', small('正在读取本机目标…'))
     const error = el('div', 'bad')
     error.setAttribute('role', 'alert')
-    const box = el('div', 'goals', el('div', 'tools', el('h2', 'fill', '本机跟进'),
+    const box = el('div', 'goals', el('div', 'tools', el('h2', 'fill', title()),
       button('刷新', () => load()), button('返回', () => dialog.close(), 'link')),
     small(name + ' · ' + branch), error, main)
     show(box)
@@ -78,7 +79,7 @@ window.hiveGoals = ({ state, el, request, show, dialog, select, changed }) => {
         if (op === 'goal-show') return evidence(target, reply.turn)
         if (op === 'goal-plan') return target.replaceChildren(prose(reply.plan))
         if (op !== 'goal-start' && expected && expected !== reply.goal.id) {
-          main.replaceChildren(small('这条跟进已更换。请返回「进行中」核对最新记录。'))
+          main.replaceChildren(small('这条跟进已更换。请返回「助理在办」核对最新记录。'))
           data = undefined
           return
         }
@@ -271,6 +272,7 @@ window.hiveGoals = ({ state, el, request, show, dialog, select, changed }) => {
       if (g.phase === 'paused') tools.append(limited('恢复', () => load('goal-resume'), 'primary'))
       if (live || g.phase === 'uncertain') tools.append(button('暂停', () => load('goal-pause')))
       if (!g.running && (live || g.phase === 'uncertain')) tools.append(limited('核对并继续', () => load('goal-run')))
+      if (g.phase !== 'closed') tools.append(follow(g))
       if (g.phase === 'closed') tools.append(button('提出新目标', () => compose(), 'primary'))
       else tools.append(button(responsible ? '结束职责' : '结束目标', () => {
         tools.replaceChildren(small('结束后停止跟进，已有记录仍保留。'),
@@ -302,7 +304,7 @@ window.hiveGoals = ({ state, el, request, show, dialog, select, changed }) => {
   }
 
   function entry() {
-    const b = button('本机跟进', () => open(), 'link')
+    const b = button(title(), () => open(), 'link')
     b.dataset.free = ''
     return b
   }

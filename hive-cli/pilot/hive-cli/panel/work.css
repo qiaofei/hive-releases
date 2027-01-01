@@ -1,5 +1,16 @@
 .work-bar { margin-top: 11px; font-size: 12px; gap: 8px }
 .work-bar svg { width: 13px; height: 13px }
+.work-bar.flow-toolbar { margin-top: 3px; column-gap: 5px }
+@media (max-width: 350px) {
+  .work-bar.flow-toolbar .link { padding-inline: 0; gap: 3px }
+  .work-bar.flow-toolbar svg { display: none }
+  .work-bar.flow-toolbar small { margin-left: 0 }
+}
+.work-scope-row { justify-content: space-between; font-size: 12px; align-items: baseline }
+.work-scope-row > button { flex: none }
+.group .group-name small.work-reminder { color: var(--orange); font-weight: 500 }
+.details > .work-strip { align-items: center; gap: 5px; padding-block: 2px 9px }
+.details > .work-strip .work-summary { flex: 1 1 115px; margin: 0 }
 .work-scope { color: var(--muted); font-size: 11px; line-height: 17px }
 .work-scope p { margin: 5px 0 }
 .work-alert { margin: 6px 0; font-size: 12px; line-height: 18px }

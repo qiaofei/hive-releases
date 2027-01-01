@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import fcntl
+from hashlib import sha256
 import json
 import os
 import re
@@ -231,6 +232,8 @@ def development(wf, name, st, queued, modified, listed=False):
         tip = f"分支和文件都在，要接着做用 wf start {name}"
     return row("dev", name, name, "开发团队", state, summary, tip, at, attention=attention,
                closed=gone or phase == "merged", details=details, phase=phase, trial=trial, home=home,
+               cycle=str(st.get("seq") or ""), evidence=clean(st.get("pr") or st.get("pushed") or
+                   (str(report) if report.exists() else ""), 500),
                about=clean(about[1], 160) if about else "", answer=ask, ask=(questions or said).strip()[:1500] if ask else "",
                drop=not trial and not st.get("night") and "stage" not in st and phase in ("stopped", "stuck", "need_human"),
                workId="job:" + records.identity("", "local", name, "") if len(name) <= 96 else "",
@@ -262,10 +265,36 @@ def handoff_row(request, key, item):
     return row("team", f"{request}/{key}", item["goal"], item.get("by") or handoff.TEAMS[item["to"]],
                status, reply.get("result") or f"第 {item['round']} 轮 · {request}/{key}", tip,
                item.get("ended") or item.get("taken") or item["created"], details=details,
-               attention=attention, closed=phase in ("verified", "withdrawn"))
+               evidence=clean(reply.get("evidence", ""), 500),
+               attention=attention, closed=phase in ("verified", "withdrawn"), phase=phase, cycle=str(item["round"]))
 
 
-def shift_row(wf, data, at):
+def assistance(data, at, on):
+    """Only accepted tickets in the current verified scope. Carry the original shift across handoffs."""
+    for key, ticket in data.get("assistance", {}).items():
+        item = data.get("queue", {}).get(key, {})
+        origin = ticket.get("shift", "")
+        if (not re.fullmatch(r"D[BY]-\d+", key) or not re.fullmatch("[0-9a-f]{16}", origin)
+                or not ticket.get("rev") or not ticket.get("record") or item.get("record") != ticket["record"]):
+            continue
+        result = ticket.get("result")
+        question = data.get("pending", {}).get(key, {}).get("question")
+        taken = key in data.get("taken", {}) and not result
+        changed = data.get("seen", {}).get(key) != ticket["rev"]
+        attention = bool(question or changed or not on and not result)
+        status = ("已接回" if taken else "原单已变" if changed else "等本人决定" if question else
+                  "助理已交回" if result else "项目助理办理中" if on else "等下次值班")
+        tip = question or ("请核对值班交件和原单版本" if changed else "请到值班记录核实本次交接")
+        evidence = ticket.get("evidence") or ticket.get("basis") or ""
+        cycle = sha256(json.dumps([origin, key, ticket["record"], ticket["rev"]]).encode()).hexdigest()
+        yield row("night", origin + "/" + key, f'{key} · {item.get("title") or "值班交件"}', "项目助理", status,
+                  result or ticket.get("basis") or status, tip, at, attention=attention, closed=bool(result or taken),
+                  cycle=cycle, phase="reclaimed" if taken else "delivered" if result else "decision" if question else "doing",
+                  ref=key, fingerprint=item.get("fingerprint", ""), home=data.get("home", ""), evidence=clean(evidence, 500),
+                  details=[f"原接手班次 · {origin}", "值班原件 · wf night status", f"依据 · {evidence}"])
+
+
+def shift_row(wf, data, at, receipts=None):
     shift = records.label(data["shift"])
     details = ["核原件 · wf night status --brief"]
     pending, uncertain = data.get("pending", {}), data.get("uncertain", {})
@@ -281,19 +310,23 @@ def shift_row(wf, data, at):
         active_jobs += int(not ticket.get("result") and key not in data.get("taken", {}))
         details.append(f"{key} · 助理 · {result}")
     on = wf.night().active(data)
+    tickets = list(assistance(data, at, on))
+    if receipts is not None:
+        receipts.extend(tickets)
     # 有题没答是平常事，「自动值守」那行有数。只有结果不明、没读到表、断在半路才算要核对。
     alert = bool(uncertain or data.get("failed") or not on and not data.get("ended"))
     status = "值班期内" if on else "已交班" if data.get("ended") else "值班已断或到期"
     if data.get("failed"):
         status = "最近查表失败"
     details.append("上次成功查表 · " + (stamp(data["last_ok"]) if data.get("last_ok") else "未知"))
-    return row("night", shift, "值班交接", "值守员", status,
+    return row("night", shift, "值班交接", "项目助理", status,
                f"待答 {len(pending)} · 结果待核 {len(uncertain)} · 助理在办 {active_jobs}",
                "", at,
-               attention=alert, closed=not on and not alert, details=details)
+               attention=alert, closed=not on and not alert, details=details, home=data.get("home", ""),
+               receipts=[{k: t[k] for k in ("id", "ref", "title", "cycle", "fingerprint", "closed")} for t in tickets])
 
 
-def inspection(directory):
+def inspection(directory, cycle=""):
     lock = records.regular(directory / "run.lock")
     busy = False
     if lock.exists():
@@ -307,6 +340,10 @@ def inspection(directory):
                 return
     runs = [p for p in paths(directory / "runs") if "-check" not in p.name and p.is_dir()]
     # The native names only contain month and day. A December run can precede a January run.
+    if cycle:
+        runs = [p for p in runs if p.name == cycle]
+        if not runs:
+            return
     last = max(map(task_docs.regular_path, runs), key=lambda p: p.stat().st_mtime, default=None)
     health = records.regular(directory / "health.json")
     issues = [key for key, value in json.loads(records.read(health)).items() if value] if health.exists() else []
@@ -327,7 +364,9 @@ def inspection(directory):
     status = "轮次锁占用中" if busy else "有异常" if issues else "已有报告" if has_report else "轮次待核"
     return row("qa", "latest", "增量质检", "测试团队", status, "最近轮次 · " + (last.name if last else "未发现"),
                "核对定时任务、游标和分项报告，勿重复开测", (report if has_report else last or directory).stat().st_mtime,
-               attention=bool(issues or not busy and not has_report), details=details)
+               attention=bool(issues or not busy and not has_report), details=details, cycle=last.name if last else "",
+               evidence=str(report) if has_report else "",
+               closed=bool(last and not busy and has_report and (last / "closed").exists()))
 
 
 def test_round(path):
@@ -347,24 +386,47 @@ def test_round(path):
         tip = "先查原表、原轮报告和回执。结果不明，勿重复写表"
     return row("test", data["id"], title, "测试负责人", phase, data["counts"], tip,
                data["at"], closed=closed, attention=bool(data["issues"] or data.get("sync_pending")),
+               evidence=clean(data["folder"], 500),
                details=["上次登记目录 · " + data["folder"], "用 test_runs.py show 和 pending 查原件，不凭索引签收。"])
 
 
-def approval(path):
+def approval(path, expected=None):
     rows = json.loads(records.read(path, 8_000_000))
     if not isinstance(rows, list):
         raise ValueError("审批历史异常")
-    if not rows or not rows[-1].get("sending"):
+    if not rows or expected is None and not rows[-1].get("sending"):
         return
-    current = rows[-1]
+    def cycle(entry):
+        request = entry.get("sending") or entry.get("sent") or entry.get("rejected") or {}
+        # GitHub's receipt replaces the send time. The provider's marker and
+        # the actual reviewed head, not the time or just the PR number, survive.
+        key = [entry["item"]["head"], request.get("marker") or request.get("at"), request.get("action")]
+        return sha256(json.dumps(key).encode()).hexdigest()
+
+    current = next((entry for entry in reversed(rows) if cycle(entry) == expected), None) if expected else rows[-1]
+    if not current:
+        return
     number = current["item"]["number"]
     if str(number) != path.stem or not path.stem.isdecimal():
         raise ValueError("审批编号不符")
+    identifier = f"{path.parent.name}/{path.stem}"
+    head = current["item"]["head"]
+    if expected is not None and not current.get("sending"):
+        sent = current.get("sent")
+        if sent and sent.get("id") and sent.get("url", "").startswith("https://") and sent.get("marker"):
+            return row("pr", identifier, f"PR #{number}", "审批人", "审批已有回执",
+                       "已核实审批记录 · " + sent["action"], "请核对原提交与审批意见", sent["at"],
+                       closed=True, phase="delivered", cycle=cycle(current), evidence=clean(sent["url"], 500),
+                       details=["原提交 · " + head, "审批回执 · " + sent["url"]])
+        if failed := current.get("rejected"):
+            return row("pr", identifier, f"PR #{number}", "审批人", "原提交未发出", "审批人已记录拒绝",
+                       "请回原审批记录核实", failed["at"], closed=True, phase="refused", cycle=cycle(current))
+        return
     if not current["sending"]["at"]:
         raise ValueError("审批时间缺失")
-    return row("pr", f"{path.parent.name}/{path.stem}", f"PR #{number}", "审批人", "提交结果待核",
+    return row("pr", identifier, f"PR #{number}", "审批人", "提交结果待核",
                "未收到审批回执", "先核对原仓、账号与提交，然后查回执，勿重复审批", current["sending"]["at"],
-               attention=True, details=["原提交 · " + current["item"]["head"], f"核对后用 approver.py reconcile {number}"])
+               attention=True, cycle=cycle(current), details=["原提交 · " + head, f"核对后用 approver.py reconcile {number}"])
 
 
 def followup(wf):
@@ -413,7 +475,12 @@ def paths(directory):
     return sorted(folder.iterdir()) if folder.exists() else []
 
 
-def collect(wf):
+def collect(wf, *, with_duty=False, cycles=None, kinds=None):
+    # A background observer only reads the providers it is actually waiting
+    # for. Interactive lists and first-time linking still see the whole desk.
+    if kinds is None:
+        kinds = TYPES
+    cycles = cycles or {}
     rows, warnings = [], []
     def add(label, fn, *args):
         try:
@@ -425,7 +492,16 @@ def collect(wf):
     def jobs():
         for path in paths(wf.STATE / ".work"):
             if path.suffix == ".json":
-                add(path.stem, lambda: job(records.load(wf.STATE, path.stem), wf))
+                add(path.stem, read_job, path.stem)
+
+    def read_job(key):
+        data = records.load(wf.STATE, key)
+        if pointer := data.get("flowRef"):
+            import work_store
+            if work_store.claims(wf.STATE).get(key) == pointer:
+                return None
+            warnings.append(f"请核对旧版指引 {pointer}，勿重复交办。")
+        return job(data, wf)
 
     def queue():
         path = records.regular(wf.SHARED / "queue.md")
@@ -468,22 +544,42 @@ def collect(wf):
             if directory.is_dir():
                 for path in paths(directory):
                     if path.suffix == ".json":
-                        add(f"审批 {path.stem}", approval, path)
+                        add(f"审批 {path.stem}", approval, path, cycles.get(f"pr:{directory.name}/{path.stem}"))
 
     scheduled = task_docs.Queue()
-    add("开发队列", queue)
-    add("开发任务", tasks)
-    add("本机委托", jobs)
-    add("本机跟进", followup, wf)
-    add("跨队交接", teams)
+    if "dev" in kinds:
+        add("开发队列", queue)
+        add("开发任务", tasks)
+    if "job" in kinds:
+        add("本机委托", jobs)
+    if "goal" in kinds:
+        add("本机跟进", followup, wf)
+    if "team" in kinds:
+        add("跨队交接", teams)
     shift = wf.STATE / ".nightwatch" / "shift.json"
-    if shift.exists():
-        add("值班", lambda: shift_row(wf, json.loads(records.read(shift, 16_000_000)), shift.stat().st_mtime))
+    if "night" in kinds and shift.exists():
+        add("值班", lambda: shift_row(wf, json.loads(records.read(shift, 16_000_000)), shift.stat().st_mtime,
+                                     rows if with_duty else None))
+
+    def archived_shift(name):
+        # A completed shift can rotate before the next poll. The archive is
+        # authoritative only for the whole shift, never for a carried ticket.
+        archive = shift.with_name(name + ".json")
+        if archive.exists():
+            data = json.loads(records.read(archive, 16_000_000))
+            if data.get("shift") == name and data.get("ended"):
+                return shift_row(wf, data, archive.stat().st_mtime)
+
+    for key in cycles:
+        if re.fullmatch("night:[0-9a-f]{16}", key) and not any(r["id"] == key for r in rows):
+            add("已交班", archived_shift, key[6:])
     qa = wf.STATE / "qa-inc"
-    if qa.is_dir():
-        add("增量质检", lambda: inspection(qa))
-    add("测试轮次", others)
-    add("审批", approvals)
+    if "qa" in kinds and qa.is_dir():
+        add("增量质检", lambda: inspection(qa, cycles.get("qa:latest", "")))
+    if "test" in kinds:
+        add("测试轮次", others)
+    if "pr" in kinds:
+        add("审批", approvals)
     if any("stage" in row for row in rows):
         import stage_view
         stage_view.connect(rows)

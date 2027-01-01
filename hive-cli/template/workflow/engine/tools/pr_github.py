@@ -35,7 +35,7 @@ AUTHORS = QUERY % (", $number:Int!, $cursor:String", """pullRequest(number:$numb
     nodes { commit { authors(first:10) { totalCount nodes { user { id } } } committer { user { id } } } }
   }
 }""")
-# 值守员默认只列点名给本人的：请他审（含他所在的 team，CODEOWNERS 自动请的也算）、他审过的、指派给他的。team 由 GitHub 搜索自己算。
+# 项目助理默认只列点名给本人的：请他审（含他所在的 team，CODEOWNERS 自动请的也算）、他审过的、指派给他的。team 由 GitHub 搜索自己算。
 NAMED = {"asked": "review-requested:@me", "reviewed": "reviewed-by:@me", "assigned": "assignee:@me"}
 MINE = "query(%s) { viewer { login } %s }" % (
     ", ".join(f"${k}:String!" for k in NAMED),

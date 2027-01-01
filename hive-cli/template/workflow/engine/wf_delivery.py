@@ -286,7 +286,7 @@ class Repository:
             return "need_human", "自主委托只交本机候选，不推送、不合并。"
         into, branch = st["into"], st["branch"]
         if st.get("night") and (not gh_repo or st.get("pr_stage") not in (1, 3)):
-            return "need_human", "值守员只允许向核实的仓库提 PR"
+            return "need_human", "值守时项目助理只允许向核实的仓库提 PR"
         manual = manual_pr(st.get("pr_stage"), into)
         if manual and not gh_repo:
             gh_repo = self.github(True)  # 旧项目 main/master 的手合也必须认准 origin。

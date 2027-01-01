@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import datetime
 from urllib.parse import urlencode
 
-from template.workflow.engine.tools.hive_schema import BUG, CHAIN, NEEDS, REQUIRED, SOURCES, STUDY, TALK, TITLE, TODO
+from template.workflow.engine.tools.hive_schema import BUG, CHAIN, HANDED_IN, NEEDS, REQUIRED, SOURCES, STUDY, TALK, TITLE, TODO
 
 DONE = {"已验收", "不做", "已完成", "已取消", "关了", "已修", "不修", "有结论", "不查了", "做成"}
 # Only show these fields. Extra project columns, screenshots and user profiles stay out of the frame.
@@ -18,8 +18,6 @@ REF = {"版本": r"NO\.\d+", "需求池": r"NO\.\d+", TODO: r"DB-\d+", TALK: r"R
 
 
 BUG_STATES = ("新", "已排", "待验收", "重开", "已修", "不修")
-# Colleagues also write 待验收 on a 待办. It means the same: handed in, waiting for the one who asked.
-HANDED_IN = ("待确认", "待验收")
 RANK = {"高": 0, "中": 1, "低": 2}
 # A requirement in these is under way. The engine takes it to a later version only after it is back to 已确认.
 UNDER_WAY = ("进行中", "阻塞", "待测试", "验收未过")
@@ -33,6 +31,11 @@ CHASE = re.compile(r"(?:请跟进 )?(#\d+|(?:DB-|NO\.|R-)\d+)(?!\d)")
 
 def digest(*values):
     return hashlib.sha256(json.dumps(values, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def chain_version(raw):
+    # Inserting a requirement changes the reverse link. That is not a change of identity or scope.
+    return digest(*(raw.get(k) for k in ("record_id", "编号", "链路", "模块", "牵头人", "阶段")))[:20]
 
 
 def row_key(base, table, rid):
@@ -120,18 +123,17 @@ def next_states(table, state, cell, own, made):
     own: it is theirs to do. made: they asked for it. The engine checks each change again."""
     to = {}
     if table == TODO and state in DONE:
-        to["进行中"] = not own
+        to["进行中"] = False  # Reopening a closed item is different from rejecting a delivery.
     elif table == TODO and (own or made):
-        given = bool(cell("交付结果"))
         if state in HANDED_IN:
             to["进行中"] = not own
         elif own:
             to["进行中" if state == "待办" else "待办"] = False
             if not made:
-                to["待确认"] = not given
+                to["待确认"] = not cell("交付结果")
         if made:  # The one who asked decides that it is done, whatever the other side has filled in.
-            to["已完成"] = not given
-        to["已取消"] = True
+            to["已完成"] = False
+        to["已取消"] = False
     elif table == TALK:
         if own and cell("类型") == "提问" and state == "开着":  # also when it was reopened after a reply
             to["已回"] = True
@@ -140,7 +142,7 @@ def next_states(table, state, cell, own, made):
         if made or own and cell("类型") != "提问":
             to["关了"] = False
     elif table == BUG and state in DONE:
-        to["重开"] = True
+        to["重开"] = False
     elif table == BUG:
         # The one who fixed it does not call it fixed. The one who reported it may.
         if state in ("新", "重开"):
@@ -196,6 +198,7 @@ def project_rows(project, tables, warnings):
     scened = {"已确认", *(new for new, cells in cli.NEEDS.items() if "验收场景" in cells)}
     later = sorted({cli.plain(r.get("版本")).strip() for r in tables.get("版本", [])
                     if cli.plain(r.get("排期")).strip() == "后续"} - {"", version})
+    homes = {r["record_id"]: cli.plain(r.get("版本")).strip() for r in tables.get("版本", [])}
     members = {name.casefold() for name in project.owners or project.people}
     state_of = lambda table, raw: (cli.plain(raw.get("处理状态")).strip() or "新") if table == BUG else cli.state(table, raw)
     number = lambda table, raw: ("#" if table == BUG else "") + cli.plain(raw.get("编号")).strip()
@@ -206,8 +209,10 @@ def project_rows(project, tables, warnings):
         if (asked := chase(cli, raw)) and cli.author(cli.plain(raw.get("提出人"))) == actor:
             chased[asked] = max([chased.get(asked, ""), day(raw.get("日期"), project.zone),
                                  *re.findall(r"\d{4}-\d{2}-\d{2}", cli.plain(raw.get("备注")))])
-    rows, tied = [], linked(tables.values())
+    rows, history, tied = [], [], linked(tables.values())
     for table, records in tables.items():
+        # The requester determines whether the same delivery button closes a todo or asks for confirmation.
+        basis = ("提出人", "交付结果") if table == TODO else ("验收场景", "交付结果", "验收证据", "回复")
         for raw in records:
             def cell(key):
                 return cli.plain(raw.get(key)).strip()
@@ -233,6 +238,12 @@ def project_rows(project, tables, warnings):
                     table == BUG and bool(version and cell("所属版本") == version) or
                     table == TODO and any(isinstance(x, dict) and x.get("id") in current
                                           for x in raw.get("版本里的需求") or []))
+            category = "想法" if table == STUDY and cell("类型") == "提案" else kind
+            if state in DONE and (own or made) and not node and table != CHAIN:
+                # A receipt is read-only. It must never put an old action back on the live board.
+                history.append(dict(key=row_key(project.base, table, rid), ref=("#" if table == BUG else "") + ref,
+                                    kind=kind, category=category, state=state, title=title[:180], owner=owner, history=True,
+                                    url=project.url + "?" + urlencode({"table": project.ids[table], "record": rid})))
             if not this and (node or state in DONE):
                 continue
             past = table == "版本" and cell("排期") == "往期"
@@ -434,6 +445,11 @@ def project_rows(project, tables, warnings):
                     else:
                         handling = "follow"
                     intents = ["discuss", "handle", "inspect", *intents]
+            # A requirement of a later version is folded away, once it is known which one is the current. A 待办 never is:
+            # most are due well before the version they prepare.
+            shelf = place if version and groups.get("mine") == "以后的需求" and note != HALF else ""
+            serves = "、".join(sorted({homes.get(x.get("id")) for x in raw.get("版本里的需求") or [] if isinstance(x, dict)}
+                                     - {None, ""})) if table == TODO else ""
             fields = []
             for label in DETAILS:
                 if label == "还差什么" and state == "已验收":
@@ -453,10 +469,10 @@ def project_rows(project, tables, warnings):
             if not actions:
                 states, moves = {}, []
             scene = [x for x in states if x in scened] if table in NEEDS and not cell("验收场景") else []
-            rows.append(dict(key=row_key(project.base, table, rid), kind=kind, title=title[:180],
-                             fingerprint=digest(raw)[:20], linked=bool(cell("任务")),
+            rows.append(dict(key=row_key(project.base, table, rid), kind=kind, title=title[:180], category=category,
+                             fingerprint=digest(raw)[:20], chainVersion=chain_version(raw) if table == CHAIN else "", linked=bool(cell("任务")),
                              # What a person goes by when they sign off, answer or send back.
-                             basis=digest(*map(cell, ("验收场景", "交付结果", "验收证据", "回复")))[:12],
+                             basis=digest(*map(cell, basis))[:12],
                              ref=("#" if table == BUG else "") + ref, state=state, owner=owner, by=cell("提出人"),
                              due=due, late=late, role=role, note=note, groups=groups, actions=actions, intents=intents, handling=handling,
                              url=project.url + "?" + urlencode({"table": project.ids[table], "record": rid}),
@@ -464,10 +480,11 @@ def project_rows(project, tables, warnings):
                              states=[x for x in dict.fromkeys([*([] if state in order else [state]), *order])
                                      if x == state or x in states] if states else [],
                              must=[x for x, reason in states.items() if reason or x in scene], scene=scene,
-                             dated=dated, waiting=waiting, place=place, moves=moves,
+                             dated=dated, waiting=waiting, place=place, shelf=shelf, serves=serves, moves=moves,
                              assign=live and table in (*NEEDS, TODO, BUG), asker=asker, hint=hint, level=cell("优先级") or cell("严重度"),
                              since=day(raw.get("日期"), project.zone) if table == TALK else "", chased=last,
+                             optionalDelivery="deliver" in actions and (made or bool(cell("交付结果"))),
                              given=table == TODO and state == "进行中" and bool(cell("交付结果"))))
     rows.sort(key=lambda r: (not r["late"], r["due"] or r["since"] or "9999", RANK.get(r["level"], len(RANK)),
                              int(re.sub(r"\D", "", r["ref"]) or 0)))
-    return dict(version=version, later=later, rows=rows)
+    return dict(version=version, later=later, rows=rows, history=history[::-1])

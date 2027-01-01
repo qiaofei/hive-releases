@@ -18,7 +18,7 @@ function clearStoppedHandler(item, live) {
   return previous
 }
 
-/** How each chat is doing right now. Neither its id nor any of its words go to the panel. */
+/** How each chat is doing right now. Its id never goes to the panel. Of its words, only the title does. */
 export async function presence(work, recents, look) {
   const rows = work?.rows || []
   const recorded = new Set(rows.map(row => row.chat))
@@ -32,8 +32,9 @@ export async function presence(work, recents, look) {
       clearStoppedHandler(row, row.live)
     })
   ])
-  return chats.filter(item => item.live !== 'closed').map(({ id, title, kind, about, at, live, job, unsure, chat, terminal }) =>
-    ({ id, title, kind, about, at, live, job, unsure, reach: !!(chat || terminal) }))
+  // A closed tab linked to a Work can still be revealed from Orca history.
+  return chats.filter(item => item.live !== 'closed' || item.currentWork).map(({ id, title, kind, about, at, live, job, unsure, blank, chat, terminal, currentWork }) =>
+    ({ id, title, kind, about, at, live, job, unsure, ...(blank && { blank }), ...(currentWork && { currentWork }), reach: !!(chat || terminal) }))
 }
 
 // A chat gets its own tab back, open or closed. Orca refuses to resume one in a terminal while it keeps that chat.
@@ -116,7 +117,7 @@ export async function workView(input, { execute, look, visit, verify, recents, s
   return { message: '已收起。原单没有动。' }
 }
 
-const lookFirst = '先看「进行中」和 Orca 里有没有新会话，别重复交办。'
+const lookFirst = '先看「助理在办」和 Orca 里有没有新会话，别重复交办。'
 export async function launchOnce({ booking, free, execute, verify, start }) {
   let launched, marker, checking = false, checked = false, attempted = false
   const send = (status, locator) => execute({ op: 'work-receipt', booking, status, locator, checked })
@@ -152,7 +153,7 @@ export async function launchOnce({ booking, free, execute, verify, start }) {
     try {
       await send('sent', { chat: clean(launched.chat), terminal: clean(launched.terminal), operation: clean(launched.operation) })
     } catch {
-      throw Object.assign(new Error('会话开了，没记进「进行中」。去 Orca 里看那个会话，别重复交办。'), { unsure: true })
+      throw Object.assign(new Error('会话开了，没记进「助理在办」。去 Orca 里看那个会话，别重复交办。'), { unsure: true })
     }
   }
   return launched.chat

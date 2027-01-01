@@ -1,4 +1,4 @@
-"""把 GitHub main PR 作为值守员的独立来源，沿用原班号、范围、请示、接管和交班。"""
+"""把 GitHub main PR 作为项目助理的独立来源，沿用原班号、范围、请示、接管和交班。"""
 import argparse
 import os
 import re

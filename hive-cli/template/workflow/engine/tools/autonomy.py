@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-TAKE, WAY, SPLIT, ORDER = 2, 3, 4, 5
+TAKE, WAY = 2, 3
 ENTRIES = ("chat", "desk", "cli", "watch")
 BLOCKS = {
     "refused": "已拒绝、退回或接回，保留原决定。",
@@ -20,15 +20,13 @@ BLOCKS = {
 }
 ACTIONS = {
     "inspect": "只查证，等明确点名。",
-    "plan": "L2 只给这条需求的方案。认可做法不改变等级，不启动开发，不主动要求给整个项目升档。",
+    "plan": "L2 先给方案，等本人确认。认可做法不改变等级，不启动开发，不主动要求给整个项目升档。",
     "repair": "有复现和原行为依据，可做局部可逆修复。",
     "candidate": "按已确认需求自行选做法，独立检查后只交本机候选。",
     "triage": "归类，核对是否值得建议。",
     "suggest": "核实后给建议，尚未确认开发。",
     "record": "保留线索，不扩范围。",
     "research": "查证线索，暂不改变方向。",
-    "propose": "建议方向内的选题，暂不自动立项。",
-    "compare": "建议对比方向，暂不自动改目标。",
 }
 
 
@@ -37,22 +35,24 @@ def substantive(value):
 
 
 def options(context):
-    """Pure. Only candidate can enter the new execution path. L4/L5 are previews."""
+    """Pure. A grade never grants permission to send, enrol or change scope."""
     level = context.get("level")
-    if type(level) is not int or not 1 <= level <= 5 or context.get("entry") not in ENTRIES:
+    if type(level) is not int or not 1 <= level <= WAY or context.get("entry") not in ENTRIES:
         return dict(action="missing", reason=BLOCKS["missing"], run=False)
     for flag, why in BLOCKS.items():
         if context.get(flag):
             return dict(action=flag, reason=why, run=False)
     kind = context.get("kind")
     if kind == "bug":
-        action = "repair" if level >= TAKE and context.get("reproduced") and context.get("reversible") else "inspect"
+        action = "inspect"
+        if level >= TAKE and context.get("reproduced") and context.get("reversible"):
+            action = "repair" if level == WAY else "plan"
     elif kind == "confirmed":
         action = "candidate" if level >= WAY else "plan" if level >= TAKE else "inspect"
     elif kind == "suggestion":
-        action = "propose" if level >= SPLIT else "suggest" if level >= TAKE else "triage"
+        action = "suggest" if level >= TAKE else "triage"
     elif kind == "outside":
-        action = "compare" if level >= ORDER else "research" if level >= TAKE else "record"
+        action = "research" if level >= TAKE else "record"
     else:
         return dict(action="missing", reason=BLOCKS["missing"], run=False)
     return dict(action=action, reason=ACTIONS[action],
@@ -61,11 +61,13 @@ def options(context):
 
 def shift_policy(policy, level):
     """Keep existing shift limits, including item-specific grants and channel vetoes."""
-    if level is None:
-        return policy
-    if level < TAKE:
+    # A shift is never an implicit grant to send, start development or claim
+    # another person's work. Old tickets retain their own item-level evidence.
+    if type(level) is not int or not 1 <= level <= WAY:
+        level = 1
+    if level < WAY:
         return dict(tiers=1, no_bugs=True, no_replies=True, allowed=policy.get("allowed", {}), level=level)
-    return {**policy, "needs": level >= WAY, "level": level}
+    return {**policy, "level": level}
 
 
 def digest(value):

@@ -125,7 +125,7 @@ window.hiveSync = ({ state, el, button, glyph, request, show, dialog, renewed, b
     const message = el('div', 'sync-feedback', feedback(), status(p, true))
     message.setAttribute('role', 'status')
     const active = !checked && jobs()
-    if (active) message.append(el('p', 'warn', '「进行中」还有 ' + active + ' 件没办完。先看看有没有会话还在跑，再同步。'))
+    if (active) message.append(el('p', 'warn', '「助理在办」还有 ' + active + ' 件没办完。先看看有没有会话还在跑，再同步。'))
     const mine = state.project
     // Main is ahead of the branch in use, which goes on running its own copy.
     const waits = p && p.id !== mine?.id && mine?.version && p.version &&

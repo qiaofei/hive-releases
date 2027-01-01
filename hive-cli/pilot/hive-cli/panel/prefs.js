@@ -174,7 +174,7 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, repair
         field('审查', 'order-1', options([]).map(([id, name]) => [id, id === order[0] ? name + '（独立会话）' : name]), order[1],
           id => put(1, id)),
         ...(third ? [field('备用', 'order-2', options([['', '不用']]), order[2], id => put(2, id))] : []),
-        el('p', 'hint', third ? '审查不可用时自动换用备用工具。开发额度用完时，可在「进行中」切换。'
+        el('p', 'hint', third ? '审查不可用时自动换用备用工具。开发额度用完时，可在「助理在办」切换。'
           : '升级项目的 Hive 引擎后可设置备用工具。'),
         ...(absent.length ? [el('p', 'hint', '这台机器没装 ' + absent.join('、') + '，装好登录后可选。')] : []),
         ...missing.map(id => modelFields(id, rows[id] ||= { base: '', effort: '' }, 'new-' + id)))
@@ -275,7 +275,7 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, repair
         : '用于工作台新建的岗位会话。' + (item.cards.length > 1 ? item.cards.join('、') + ' 共用此设置。' : ''))
       : role && el('p', 'hint', origin && origin + ' · ', item.key + '.md', item.review && ' · 用于独立审查', item.tiers?.length > 0 &&
         ' · 可按需使用' + item.tiers.map(t => tiers[t]).join('和') + '。固定后仅用所选模型和强度。')
-    return el('div', 'form pref-edit', profile?.job && el('p', '', profile.job),
+    return el('div', 'form pref-edit', profile?.job && !profile.workProfile && el('p', '', profile.job),
       profile?.note && el('p', 'hint', profile.note), note, fields.box, error, el('div', 'tools finish', button('取消', 'secondary', done),
       button(item.kind === 'session' ? '保存到本机' : role && !item.fixed ? '固定到本机' : '保存', 'primary', go)))
   }
@@ -283,8 +283,8 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, repair
   /** Keep a team edit separate from a local override, even when both are visible. */
   function projectSettings(rules, saved) {
     const stage = rules.find(rule => rule.id === 'pr_stage')
-    const stages = [['1', '1 · 起始分支，手动合并'], ['2', '2 · 起始分支，自动合并'],
-      ['3', '3 · main，手动合并'], ['4', '4 · main，自动合并']]
+    const stages = [['1', '起始分支，手动合并'], ['2', '起始分支，自动合并'],
+      ['3', 'main，手动合并'], ['4', 'main，自动合并']]
     const fields = []
     const list = el('div', 'setting-list')
     const info = el('p', 'hint')
@@ -325,7 +325,7 @@ window.hivePrefs = ({ state, el, button, select, request, busy, teamForm, repair
         2: '新任务自动合回起始分支。main、master 和值守任务仍需手动合并。',
         3: '新任务从 origin/main 开始，向 main 提交 PR，等待手动合并。',
         4: '新任务从 origin/main 开始，自动合入 main。值守任务仍需手动合并。'
-      })[selected] || (stage ? '选择等级后，新任务将按该规则交付。' : '当前引擎不支持 PR 等级。')
+      })[selected] || (stage ? '选择合并方式后，新任务将按该规则交付。' : '当前引擎不支持设置 PR 合并策略。')
       info.classList.toggle('warn', selected === '4' || selected === '2')
     }
     if (stage) {

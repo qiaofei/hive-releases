@@ -52,9 +52,10 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
     const confirm = button('移除', 'secondary bad', async () => {
       await saveProjects('forget', { key: record.key })
       for (const key of drafts.keys()) if (key.startsWith(record.repo + '\n')) drafts.delete(key)
+      try { window.hiveDrafts?.(state).forget(record.repo) }
+      catch { tell('项目已移除，无法核实本机草稿是否已清除。', 'warn') }
       store()
       if (state.project?.repo === record.repo) clearSelection()
-      tell('')
       if (saved.length) management()
       else catalogue()
     })
@@ -192,11 +193,12 @@ window.hiveProjects = ({ state, el, button, glyph, icon, select, request, tell, 
     if (state.board.unread) return // Lark did not answer. That is no reason to set the project up again.
     const local = !state.board.scope
     if ((!local && !first) || state.tab !== 'mine' || state.query || state.stale) return
+    if (local) return el('div', 'tools local-setup', button('项目知识库', 'link', openKnowledge),
+      button('配环境与飞书', 'link', setup))
     const card = el('section', 'start',
-      el('div', 'flex', el('h2', 'fill', local ? '本地项目已接入' : '项目已添加'),
-        !local && glyph('收起接入提示', 'close', () => { welcome = null; card.remove() })),
-      el('p', 'hint', local ? '可以先整理项目资料。要读取飞书原单，请核对团队、账号和飞书配置。' :
-        '先检查已有资料和缺项，也可以让技术负责人核对开发环境。'),
+      el('div', 'flex', el('h2', 'fill', '项目已添加'),
+        glyph('收起接入提示', 'close', () => { welcome = null; card.remove() })),
+      el('p', 'hint', '先检查已有资料和缺项，也可以让技术负责人核对开发环境。'),
       el('div', 'tools', button('项目知识库', 'primary', openKnowledge), button('配环境与飞书', 'secondary', setup)))
     return card
   }

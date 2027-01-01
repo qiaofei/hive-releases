@@ -82,8 +82,9 @@ DEFAULTS = {"desktop_start": "", "desktop_stop": "", "electron": "", "url": "", 
             "base_trees": "workflow/qa-trees", "samples_dir": "workflow/samples", "personas_file": "", "review_base": "", "review_pass": False, "record_video": False, "allow_words": [], "modules": [], "carto_ai": "", "review_ai": "", "blackbox_ai": "", "fallback_ai": None, "pool_rulers": ["runtime"], "error_logs": [], "i18n_catalog": "", "cant_words": [], "reset_dirs": [], "ui_paths": [], "bases": [], "experience": [], "min_stamp_rate": 1.0, "keep_runs_days": 14, "daemon_env": [], "dry_run": False,
             "ro_words": ["删除", "移除", "撤销", "撤回", "归档", "发出", "发送", "提交", "保存", "清空", "作废", "delete", "remove", "undo", "revert", "archive", "send", "submit", "save", "discard",
                          "löschen", "entfernen", "rückgängig", "widerrufen", "archivieren", "senden", "absenden", "einreichen", "speichern", "verwerfen"],
-            "hours": 24, "poll_minutes": 15, "daily_at": "07:30", "session_max_min": 120, "full_steps_per_cell": 12, "needs": {}, "needs_timeout_s": 60, "sheet": {}, "app": {}, "data": {}, "public_topics": [],
+            "hours": 24, "poll_minutes": 15, "daily_at": "07:30", "session_max_min": 120, "full_steps_per_cell": 12, "inc_steps_per_cell": 8, "inc_max_steps_per_cell": 12, "needs": {}, "needs_timeout_s": 60, "sheet": {}, "app": {}, "data": {}, "public_topics": [],
             "probe": True, "probe_hours": 24, "probe_max_min": 15, "accounts_file": ""}
+LEAF_MAX, RESERVE = 12, 4  # 跟 qa-hand 的一致：没另给上限时一格最多几步 · 给后面没走的格各留几步
 ACCT = None  # run --accounts / [blackbox] accounts_file 给的测试账号（accounts() 给的）：口令只交给手。没给 = 照 personas_file 的老办法
 INSTALLED = None  # run / check 带了 --app：装好的那个桌面端 app（installed() 给的）；没带 = 照配置自己起应用
 LINK = ""  # sync-review / check 带的 --sheet：这一次同步到哪张表格的哪一页（不记下来）；空 = 照 [blackbox.sheet] url
@@ -1509,6 +1510,8 @@ def cartograph(rd, prs, wt, only=(), full=False, size=None, fresh=False, fixed=F
                    "只填上面给的名字，保留下划线等原有字符。依赖这些服务的功能照常画，服务通不通由执行前的检查判定。")
     if not INSTALLED and qa_data.settings(BB):  # 只看配没配，不看这一轮备不备得成：只出卡跟真跑要用同一套卡
         system += "\n\n" + (qa_data.WRITER if qa_data.settings(BB)["when"] == "always" else qa_data.WRITER.rpartition("\n")[0])  # 最后一条是「拿不准的不标缺」：只看标了缺的那种备法，不标就没人去核
+    if tuned := tuned_steps(full):  # 进了制图规矩，也就进了卡的指纹：改了步数，不拿照旧步数画的卡接着用
+        system += f"\n\n本轮增量另配了步数：每格预算 {tuned['每格预算']} 步，单格上限 {tuned['单格上限']} 步。照这两个数画，不照上面写的默认值。"
     plain = [git("rev-parse", "HEAD", cwd=wt), [[p["number"], p["sha"], p["base"]] for p in prs], names, full, window, system, sources, env_path]
     if full:
         plain.append(qa_card_review.digest(materials))  # 版本、整库、规则或实测环境有变，不能拿旧卡对新资料
@@ -1578,6 +1581,7 @@ def cartograph(rd, prs, wt, only=(), full=False, size=None, fresh=False, fixed=F
     materials["提供测试角色文件"] = bool(ACCT or BB["personas_file"] and (wt / BB["personas_file"]).is_file())
     if roles:
         materials["测试账号"] = roles
+    materials.update(tuned)
     key["review"] = qa_card_review.digest([materials, [ref(f"card-{x}.md") for x in ("brief", "research", "reviewer")], qa_card_review.SCHEMA, config["model"], config["effort"]])
     kept = bool(was) and book["key"]["review"] == key["review"]  # 材料、提示词、模型都没变：审过的结论一起沿用
     rest = kept and (book["why"] or book["lost"] or not book["go"] and qa_card_review.ROUND in book["issues"])  # 还有没过的格、没写出来的卡，或者全 SKIP 而整轮没过
@@ -2068,9 +2072,11 @@ def untested(book, last, proof, leaves):
 ENV_WHYS = ("缺账号", "缺权限", "缺数据", "缺服务", "缺版本")  # 盖 partial / blocked 时写的原因类别里，算环境缺口的那几类
 SORTS = ("通过", "有问题", OPEN, "环境缺口", "疑似产品问题", "卡有误", "手做不了", "步数不够", "熔断", "没走到", "审卡淘汰", "前置连带", "其他")  # 每一格的去向：一格只归一个，合起来是卡上全部格
 
+SHORT = ("单格用满", "整组用完", "给后面预留", "补测用满", "会话自报")  # 步数不够撞上的是哪一道：前四种是手记的（qa-hand 的 spent）；最后一种是盖章时手上还有步数，会话自己说不够
+
 
 def tally(leaves, last, proof, book, hand, envinfo=None):
-    """每一格归到一个去向，再照去向算各个口径 → {sorts {格号: 去向} · buckets {去向: 几格} · metrics [{name, num, den, rate, rule}] · needs 要补的条件 · swaps 换了数据走的 · retested 补测过的}。
+    """每一格归到一个去向，再照去向算各个口径 → {sorts {格号: 去向} · buckets {去向: 几格} · short 步数不够的格撞上了哪一道 {哪一道: [格号]} · metrics [{name, num, den, rate, rule}] · needs 要补的条件 · swaps 换了数据走的 · retested 补测过的}。
     全量口径照旧：没过审、连带去掉、缺环境的格都在分母里。别的口径是另算的，分子分母都写明，不替它，也不改「测没测完」怎么判。
     盖了 partial / blocked、原因写的是缺环境，可这一格报过问题、量到过运行时错误的：不算环境缺口，单列「疑似产品问题」——应用坏了不能记成环境不够。"""
     buggy = {r.get("leaf") for r in jlines(hand / "bugs.jsonl")} | {r.get("leaf") for r in jlines(hand / "alarms.jsonl") if r.get("ruler") == "runtime"}
@@ -2099,6 +2105,9 @@ def tally(leaves, last, proof, book, hand, envinfo=None):
             ("环境阻塞率", n["环境缺口"], total, "环境缺口的格（制卡时标的 + 实测时判的）÷ 全部格"),
             ("审卡淘汰率", n["审卡淘汰"], total, "没过审、规则没定被去掉的格 ÷ 全部格"),
             ("前置依赖连带失效率", n["前置连带"], total, "（因前置没测被连带去掉的格 + 实测时前置没成的格）÷ 全部格"))
+    short = collections.defaultdict(list)  # 步数不够的格，分开是撞上了哪一道
+    for k in qa_card_review.order(k for k in leaves if sorts[k] == "步数不够"):
+        short[proof.get(k, {}).get("spent") or SHORT[-1]].append(k)
     needs = collections.defaultdict(list)  # 要补的条件 → 哪几格等着它
     for k, (kind, what) in book.get("gap", {}).items():
         needs[f"{kind}：{what}"].append(k)
@@ -2107,7 +2116,7 @@ def tally(leaves, last, proof, book, hand, envinfo=None):
             needs[f"{proof[k]['why'][1:]}：{cut(hush(proof[k].get('note') or '没写缺什么'), 60)}"].append(k)
     for g in (envinfo or {}).get("gaps", []):
         needs[f"{g['need']}：{g['what']}" + (f"（{g['detail']}）" if g["detail"] else "")] += []
-    return {"sorts": sorts, "buckets": {x: n[x] for x in SORTS if n[x]}, "needs": [{"缺": what, "格": qa_card_review.order(ks)} for what, ks in needs.items()],
+    return {"sorts": sorts, "buckets": {x: n[x] for x in SORTS if n[x]}, "short": {x: short[x] for x in SHORT if x in short}, "needs": [{"缺": what, "格": qa_card_review.order(ks)} for what, ks in needs.items()],
             "metrics": [{"name": name, "num": num, "den": den, "rate": round(num / den, 4) if den > 0 else None, "rule": rule} for name, num, den, rule in rows],
             "swaps": [{"格": k, "换了": cut(hush(r["swap"]), 200), "结论": last.get(k, ""), "截图": r.get("截图", "")} for k, r in proof.items() if r.get("swap")],
             "retested": [{"格": r["leaf"], "原来": r.get("was", ""), "现在": last.get(r["leaf"], "")} for r in jlines(hand / "leaves.jsonl") if r.get("result") == "reopen" and r.get("leaf") in leaves]}
@@ -2130,7 +2139,7 @@ def tally_note(t):
             + (f"；要补的条件 {len(t['needs'])} 样" if t["needs"] else "") + (f"；换了数据走的 {len(t['swaps'])} 格" if t["swaps"] else "") + (f"；补测 {len(t['retested'])} 格" if t["retested"] else ""))
 
 
-def round_report(rd, head, t, last, proof, book, found, envinfo):
+def round_report(rd, head, t, last, proof, book, found, envinfo, budgeted=""):
     """这一轮的分项报告（轮目录的 report.md）：各个口径的分子分母，再按「下一步该谁动手」分开列——修产品、定规则、补环境、改卡、补驱动。
     数都从 tally() 来，跟 coverage.json、通知是同一份。"""
     short = lambda v, most=100: cut(hush(" ".join(str(v or "").split())), most)
@@ -2140,6 +2149,7 @@ def round_report(rd, head, t, last, proof, book, found, envinfo):
     out = [f"# qa-inc 分项报告 · {rd.name}\n", head, "\n## 口径\n", "| 指标 | 分子 / 分母 | 怎么算 |", "|---|---|---|"]
     out += [f"| {m['name']} | {ratio(m)} | {m['rule']} |" for m in t["metrics"]]
     out += ["", f"卡上全部 {len(t['sorts'])} 格，每格只归一个去向：" + " · ".join(f"{x} {k}" for x, k in t["buckets"].items()) + "。"]
+    out += ["", f"{budgeted}。" + (f"步数不够的 {t['buckets']['步数不够']} 格：" + " · ".join(f"{x} {len(ks)}" for x, ks in t["short"].items()) + "。" if t["short"] else "")] * bool(budgeted)
     if "library" in t:
         out.append("\n" + qa_full.render(t["library"]))
     out += part("产品问题", [f"- {k}：{said(k)}" for k in of("有问题")] + [f"- 待审：〔{r.get('模块')}〕{short(r.get('原话'), 80)}" for r in found[:40]] + ([f"- 待审的还有 {len(found) - 40} 条没列在这里，见 pool.json"] if len(found) > 40 else [])
@@ -2153,7 +2163,7 @@ def round_report(rd, head, t, last, proof, book, found, envinfo):
         out += part("服务检查与恢复", qa_services.report(t["services"]))
     out += part("需要补充的账号、角色、权限和测试材料", [f"- {x['缺']}" + (f"（等着它的格：{'、'.join(x['格'])}）" if x["格"] else "（摸底时看到的）") for x in t["needs"]])
     out += part("测试卡设计问题", [f"- {k}：{said(k)}" for k in of("卡有误", "审卡淘汰")])
-    out += part("步数不够", [f"- {k}（已用 {proof[k].get('steps', '?')} 步）：{said(k)}" for k in of("步数不够")])
+    out += part("步数不够", [f"- {k}（{x}，已用 {proof[k].get('steps', '?')} 步）：{said(k)}" for x, ks in t["short"].items() for k in ks])
     out += part("自动化驱动能力不足", [f"- {k}（{t['sorts'][k]}）：{said(k)}" for k in of("手做不了", "熔断", "没走到")])
     out += part("前置依赖连带", [f"- {k}：{said(k)}" for k in of("前置连带")])
     out += part("其他没走完的", [f"- {k}：{said(k)}" for k in of("其他")])
@@ -2866,6 +2876,39 @@ def switched_round(rd, cards, wt, env, full, data, on, tag, gate=None):
     return noise, hidden, audit(sub, vendor_of("blackbox")[0])
 
 
+def step_budget(full):
+    """正式走格的步数预算 → (每格平均几步, 单格最多几步)。全量只有每格预算可配，单格上限不变；摸底、备料、补测不照它。"""
+    return (BB["full_steps_per_cell"], LEAF_MAX) if full else (BB["inc_steps_per_cell"], BB["inc_max_steps_per_cell"])
+
+
+def tuned_steps(full):
+    """增量的步数配得跟默认不一样时，给制图和审卡的那两个数；全量（另有「每格预算」）、没配、配的就是默认值返回空：给会话的字不变，审过的卡照旧沿用。"""
+    got = step_budget(full)
+    return {} if full or got == (DEFAULTS["inc_steps_per_cell"], DEFAULTS["inc_max_steps_per_cell"]) else dict(zip(("每格预算", "单格上限"), got))
+
+
+def budget_problem(bb):
+    """增量的两个步数写得对不对 → 一句话；没配或写对了返回空。两个一起核：只写了一个的，另一个照默认值比。"""
+    names = ("inc_steps_per_cell", "inc_max_steps_per_cell")
+    per, most = (bb[k] for k in names)
+    if bad := [k for k in names if type(bb[k]) is not int]:
+        return f"[blackbox] {'、'.join(bad)} 要填整数（增量测试每格平均几步、单格最多几步），现在是 {'、'.join(repr(bb[k]) for k in bad)}"
+    if per < RESERVE:
+        return f"[blackbox] inc_steps_per_cell = {per} 太小：给后面每格要留 {RESERVE} 步，平均每格不能少于 {RESERVE} 步"
+    if per > most:
+        return (f"[blackbox] inc_steps_per_cell = {per} 超过了单格上限 inc_max_steps_per_cell = {most}：平均每格不能多过单格最多走的步数，把上限一起调高，或者把平均调低"
+                f"（没写的照默认：平均 {DEFAULTS[names[0]]}、上限 {DEFAULTS[names[1]]}）")
+    return ""
+
+
+def budget_line(full, groups):
+    """这一轮实际用的步数预算，说成一句。groups：起一回应用走一趟的卡各一份（要开测试开关另起的那几场各算各的）。每组总数的算法跟手的 tree_cap 一样。"""
+    per, most = step_budget(full)
+    trees = [collections.Counter(k.split(".")[0] for k in leaves_of(cards)) for cards in groups if cards]
+    totals = "；另起的一趟 ".join("、".join(f"{t} 组 {n} 格 {max(n * per, most)} 步" for t, n in sorted(tree.items())) for tree in trees if tree)
+    return f"步数预算：每格平均 {per} 步，单格最多 {most} 步，给后面没走的格各留 {RESERVE} 步；每组总数 {totals}"
+
+
 def per_session():
     """黑盒一场最多放出几格：session_max_min 里一格按 CELL_MIN 分钟排，封顶 SESSION_CELLS；时限写得再短也放一格。"""
     return max(1, min(SESSION_CELLS, int(BB["session_max_min"] // CELL_MIN)))
@@ -3169,7 +3212,7 @@ def blackbox(rd, cards, wt, env, probe=False, full=False, gate=None, data=None):
     aliases = [x["alias"] for x in ACCT["list"]] if ACCT else []
     data.begin(hand) if prep else jsave(hand / "state.json", {"trees": trees, "cross": cards[-1].name[:2] if cards[-1].stem.endswith("cross-flows") else "", "leaves": leaves, "deny": list(BB["ro_words"]),
                                 **({"review_pass": True} if BB.get("review_pass") is True and not probe else {}),
-                                **({"steps_per_cell": BB["full_steps_per_cell"]} if full and not probe else {}),
+                                **({} if probe else {"steps_per_cell": BB["full_steps_per_cell"]} if full else dict(zip(("steps_per_cell", "max_steps_per_cell"), step_budget(False)))),
                                 **({"probe": True} if probe else {}), **({"accounts": aliases + (given.aliases() if given else [])} if ACCT or given else {})})
     (tmp := base / "app-tmp").mkdir()
     env = {**env, "PORT": str(port), "APP_TMP": os.path.realpath(tmp), "QA_HAND_DIR": str(hand), "QA_SAMPLES": str(room / "samples"), "QA_SHOTS": str(room / "shots"), "QA_VIEWPORT": BB["viewport"],
@@ -4072,6 +4115,8 @@ def cmd_run(a):
         sys.exit("✗ --ver 只跟 --full 一起用，请给目标版本名")
     if a.full and (type(BB["full_steps_per_cell"]) is not int or not 4 <= BB["full_steps_per_cell"] <= 12):
         sys.exit("✗ [blackbox] full_steps_per_cell 要填 4～12 的整数（给后面的格各留 4 步，单格最多 12 步）")
+    if not a.full and (bad := budget_problem(BB)):
+        sys.exit(f"✗ {bad}")
     if a.again and not a.since_cursor:
         sys.exit("✗ --again 只跟 --since-cursor 一起用（清掉那个范围连挂的记录再试一轮）")
     only = [m for x in a.module or [] for m in re.split(r"[,，\s]+", x) if m] or ([] if a.pr else list(BB["modules"]))  # 人点了名的 PR：配置里的 [blackbox] modules 不收窄它
@@ -4307,7 +4352,9 @@ def one_round(a, branch, only):
         version = f"（{INSTALLED['label']}）" if INSTALLED else f"（{sha[:7]}）"  # 测的是装好的包：记包（名字 版本 · 包的时间）。同一个包再测出来不算回归；换了包又出现的照回归进池，但带一句待核（包可能打在修复之前）
         session_error, breach = "", ""
         gates, (first, second) = [], split_cards(rd, cards, data)
-        (told := sized(first, *(some for _, some in second))) and say(told.strip())  # 开测前先说规模：起头一场黑盒（连同问服务回来没有的那几回）以前
+        walks = (first, *(some for _, some in second))
+        (told := sized(*walks)) and say(told.strip())  # 开测前先说规模：起头一场黑盒（连同问服务回来没有的那几回）以前
+        say(budgeted := budget_line(a.full, walks))
 
         def gated(some, on=None):
             """起一回应用，它靠的服务就从头核一回，各记各的账。"""
@@ -4445,7 +4492,7 @@ def one_round(a, branch, only):
             split["ready"] = {"told": [*data.told, *filter(None, [data.after])], "at": str(data.base / "readiness.md")}
             with tolerate("顶替了卡上点名数据的格没列进报告"):
                 split["swaps"] += [x for x in data.swaps(last) if x["格"] not in {y["格"] for y in split["swaps"]}]
-        each(lambda: round_report(rd, f"{who}（{sha[:7]}" + (f"，装好的 app {INSTALLED['label']}" if INSTALLED else "") + f"）：卡上 {total} 格，走完 {walked} 格。", split, last, proof, book, found, envinfo))
+        each(lambda: round_report(rd, f"{who}（{sha[:7]}" + (f"，装好的 app {INSTALLED['label']}" if INSTALLED else "") + f"）：卡上 {total} 格，走完 {walked} 格。", split, last, proof, book, found, envinfo, budgeted))
         if session_error:
             sys.exit(f"{session_error}。已有发现保存在 {rd / 'pool.json'}")
         if not last and not (isolated and not leaves):  # 一格都没盖：这一轮算没跑完。它量到 / 报的上面已经先进了池，不跟着丢
@@ -4675,7 +4722,7 @@ def only_in_main():
 
 SHARED = ("blackbox", "setup", "app", "test", "owners")  # 跟着仓走的项目配置：别人拉下来，读的是团队那条线上提交的那份
 PERSONAL = ("review_base", "review_pass", "record_video", "review_codex", "carto_ai", "review_ai", "blackbox_ai", "fallback_ai", "modules", "dry_run", "daemon_env", "poll_minutes", "daily_at", "hours", "keep_runs_days", "session_max_min", "max_cells", "full_steps_per_cell",
-            "accounts_file", "probe_hours", "probe_max_min")  # [blackbox] 里因人因机器而异的：本来就该各写各的 config.local.toml（[blackbox.app] 只有 path 算，见 unshared）
+            "inc_steps_per_cell", "inc_max_steps_per_cell", "accounts_file", "probe_hours", "probe_max_min")  # [blackbox] 里因人因机器而异的：本来就该各写各的 config.local.toml（[blackbox.app] 只有 path 算，见 unshared）
 
 
 def table(cfg, name):
@@ -4933,7 +4980,7 @@ def for_others(base, installed=False):
         app, _ = qa_services.source_config(theirs, bb)
     except SystemExit as exc:
         return engine + [str(exc)]
-    return engine + [p for _, p in unready(bb, app, has, lambda: electron_pkg(rev), installed)]
+    return engine + [p for _, p in unready(bb, app, has, lambda: electron_pkg(rev), installed)] + list(filter(None, [budget_problem(bb)]))
 
 
 def shared_note(installed=False):
@@ -5166,7 +5213,7 @@ def cmd_check(a):
         u["behind"] and at and line(None, f"{rev} 上的配置比这份检出新（{' · '.join(u['behind'])}）：这份检出读的是旧的，更新一下再跑")
 
     def machine():
-        here = [p + (only_in_main() if w else "") for w, p in unready({**BB, "sheet": sheet_conf()}, APP, on_disk, electron_pkg, a.app is not None)]
+        here = [p + (only_in_main() if w else "") for w, p in unready({**BB, "sheet": sheet_conf()}, APP, on_disk, electron_pkg, a.app is not None)] + list(filter(None, [budget_problem(BB)]))
         for p in here:
             line(False, p)
         here or line(True, "受测窗口配了，[blackbox] 点名的文件都在" if a.app is None else "[blackbox] 点名的文件都在（测装好的 app，不看受测窗口配没配）")

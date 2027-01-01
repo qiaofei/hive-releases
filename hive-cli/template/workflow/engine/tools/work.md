@@ -1,6 +1,6 @@
 # 同仓工作进展与交接单
 
-在项目根运行。下文的 `wf` 都是 `workflow/engine/wf`。Hive CLI 里打开「进行中」，点「刷新进展」看本机快照，点某一条看交接单。断网时也能用命令行。只查不会派工、催办、写表、签收或新建工作目录。
+在项目根运行。下文的 `wf` 都是 `workflow/engine/wf`。Hive CLI 里打开「助理在办」，点「刷新」看本机快照，点某一条看交接单。断网时也能用命令行。只查不会派工、催办、写表、签收或新建工作目录。
 
 ```sh
 workflow/engine/wf work list
@@ -15,6 +15,59 @@ workflow/engine/wf work show job:review-brief
 默认先列需核对的记录，再列在办和近七天交件。按完整编号查单条不限日期。看见「原件异常」先查那一项，别把别的条目当成全部工作。时间按查看者本机时区显示。一小时没有新节点只提示核对，长测试也可能仍在跑。
 
 `goal:<编号>` 是原检出的[本机跟进](goal.md)，包括旧目标和持续职责。交接摘要只列状态、岗位和用量。回原会话用 `wf goal status` 核对编号再读原件、暂停或结束。无需另建 `job:`，也不要把原话、个人答复或样本复制到交接单。
+
+<a id="work"></a>
+
+## W- 委托的接手与交件
+
+工作台点「＋ Work」或在原单点「交给助理」。主检出旁的 `<仓名>.wt/.state/work.sqlite3` 保存约定、步骤、决策与事件。旧的 `job:`、`dev:`、值班和目标沿用各自的原件。清单和交接单可以跨工作区读取，操作回原发起工作区进行。
+
+在命令行准备新委托时，先查清单，已有编号就回原件。需要留一份新草稿再交给工作台时用 `create`，只需要目标。材料可重复传入。`--record` 用于关联一份已有执行回执。回到发起工作区，在「最近讨论与草稿 → 草稿」核对已编号草稿并接入工作台，确认交办后才能推进。
+
+```sh
+workflow/engine/wf work create --goal '核对小屏布局' --done-when '交回窄屏截图' --material docs/design.md
+workflow/engine/wf work create --goal '等开发交回' --record dev:date-filter
+```
+
+`wf work list` 将已关联的同一轮回执归到 Work 下。`wf work show dev:date-filter` 等原编号仍可查详情。`begin` 与 `note` 供已经在独立办理的执行者登记进度。收到 Work 编号、本轮请求或既有执行编号时沿用它，不为交接另起一份。
+
+接手时按工作台给出的实际命令、编号和本轮请求号核对。工作台可能明确指定插件内置引擎，尤其是旧检出。这时沿用指定命令。下面只示意参数。
+
+```sh
+workflow/engine/wf work show "$work_id" --json
+workflow/engine/wf work flow accept "$work_id" --request "$request"
+workflow/engine/wf work flow progress "$work_id" --request "$request" --note '已经核对两份材料，第三份缺失'
+```
+
+只有本轮登记的 Orca 会话能接手、留进展。其他会话只能查阅。接手失败、原约定已变、结果不明时先核实，不开始工作、不自行重试。当前步骤、历史决策和前置交件放在同一份交接单里。普通进度用一句短事实，等材料、提问题或交回时结束这轮会话，由引擎保存回执并决定如何接续。
+
+最后一条只交一个完整 JSON 对象，`request` 原样带回。确认接手后填写 `accepted: true`。不要输出完整聊天、客户样本、临时登录信息或密钥。交件摘要写做完了什么、实际看到什么。没有附件和缺口就给空数组。
+
+```json
+{
+  "request": "本轮请求号",
+  "accepted": true,
+  "kind": "return",
+  "summary": "两份访谈均提到需要保留筛选条件。",
+  "artifacts": [{"title":"对照稿","ref":"docs/interviews.md","type":"document"}],
+  "verification": {"summary":"逐项核对前两份原文","evidence":"对照稿第 2 节"},
+  "gaps": ["第三份访谈尚未收到"]
+}
+```
+
+| 当前情况 | 交回字段 |
+| --- | --- |
+| 已完成本步 | `kind=return`。交付物可提供可共享的 HTTPS 地址、本机路径、版本和适用范围。项目内 Markdown、文本和小截图支持预览。文件版本为实际 SHA-256 时工作台会复核。 |
+| 需要人决定 | `kind=ask`，填 `question`，可附 `options`、`suggestion` 和 `summary`。只停依赖这次答复的步骤。 |
+| 等材料或约定时间 | `kind=wait`，填 `summary` 和项目内相对路径 `path` 或带时区的 `at`。 |
+| 获准编排 | `kind=plan`，填 `summary` 和 `steps`，每步用 `id`、`target`、`goal`。默认顺序交接，`requires` 可引用前面的步骤。提前的问题放在 `decisions`，用 `before` 指明需答复的步骤编号数组。L2 等人确认才执行。 |
+| 结果不明 | `kind=uncertain`，在 `summary` 写清需要核实的回执。不得当作已完成或无人处理。 |
+
+工作台只把指定步骤交给当前可用的岗位，不能在本轮绕开编排再派人。固定的工具步骤用 `kind=tool`，`target` 可选 `inspect`（同仓巡视）、`file`（等文件并核对）、`timer`（到时复查）、`document`（汇编交件为新 Markdown 并读回）。跟进和核对交付只读。归本人的本机办理受原授权限制。原单修改、发布、合并和签收分别核权。
+
+本人可在编排时用 `kind=record` 绑定已存在的执行编号。引擎只核实同一轮回执，不借此启动、重试或审批。需要答复时由原执行工具核实决定。原件丢失、换了轮次或启动不明时先核实。本人接回、明确未启动和撤回都会终止这次跟进。交件后若要补核，`checkOnly` 步骤只读原记录并逐项交代证据与缺口。
+
+每一步都要保留核验依据和缺口。最终交件要求附件时，附实际可读的项目相对路径或明确核实过的 HTTPS 链接。引擎按交回时的文件内容复核本机原件，不自动访问外部地址。原单、交件或交付条件有变化时等本人核实。
 
 ## 一条已确认的需求
 
@@ -119,7 +172,7 @@ wf work note job:invite --rev '<最新修订>' --state delivered \
 - **修后重新验。** 用 `wf team retest invite check-test --round 1 --reason '复验重发入口'` 交原执行者复验新候选，其他已验项也逐一复验。旧轮只留历史。完成门失败、结果不明或越界时先查 `dev:invite-build` 和门日志，禁止凭状态推断成功。
 - **收回前先查停。** 用 `wf stop invite-build` 停仍在跑的开发，核清在途查证，必要时按原事项 `withdraw`。本人再用工作台「本人接回」或 `wf work reclaim`。回退前停新派工，在途委托用开工版本收尾。交回、接回都保留原件，不会代签、合入、推送或发布。
 
-在「进行中」展开「分工与回执」。也可直接用 `wf work show dev:invite-build`、`wf work show team:invite/check-test` 和 `wf work show test:<轮次号>` 查各自原件。版本、来源或关联无法核实时分开显示。
+在「助理在办」打开交接单，展开「分工与回执」。也可直接用 `wf work show dev:invite-build`、`wf work show team:invite/check-test` 和 `wf work show test:<轮次号>` 查各自原件。版本、来源或关联无法核实时分开显示。
 
 ## 断线后接什么
 

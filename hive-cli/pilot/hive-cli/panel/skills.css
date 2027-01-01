@@ -16,7 +16,7 @@
 .skill-doc .skill-error { margin: 0 12px 8px }
 .skill-doc .counter { flex: none }
 .skill-doc .skill-delete { margin-left: auto; color: var(--red) }
-button.primary.skill-delete { background: #b83232 }
+button.primary.skill-delete { background: #b83232; color: white }
 .skill-sheet pre {
   white-space: pre-wrap; overflow-wrap: anywhere; margin: 0;
   font: 12px/1.6 ui-monospace, monospace; user-select: text;
@@ -27,7 +27,7 @@ button.primary.skill-delete { background: #b83232 }
 .skill-choice + .skill-choice { border-top: 1px solid var(--line) }
 .skill-choice p { margin-block: 3px 6px }
 .skill-choice select { width: auto; padding: 3px 5px }
-.skill-choice .secondary { flex: none; color: var(--blue) }
+.skill-choice .secondary { flex: none }
 .skill-count { color: var(--blue); font-weight: 500; margin-top: 2px }
 .pref-fold > summary .pref-label .skill-count { margin-left: 0 }
 .role-skills { display: grid; gap: 3px; font-size: 12px; min-width: 0 }
@@ -47,7 +47,7 @@ button.primary.skill-delete { background: #b83232 }
   border-bottom: 1px solid var(--line);
 }
 .skill-categories button { gap: 4px; padding: 3px 0 7px; white-space: nowrap; color: var(--muted); border-radius: 0 }
-.skill-categories button[aria-pressed=true] { font-weight: 600; box-shadow: inset 0 -2px var(--blue); color: var(--blue) }
+.skill-categories button[aria-pressed=true] { font-weight: 600; box-shadow: inset 0 -2px var(--solid); color: var(--ink) }
 .skill-categories small { color: inherit; font-size: 11px; font-variant-numeric: tabular-nums }
 .skill-bulk { font-size: 12px; color: var(--muted) }
 .skill-bulk button { flex: none }
@@ -57,7 +57,6 @@ button.primary.skill-delete { background: #b83232 }
 .skill-doc .skill-source { margin: 0 12px 6px }
 .skill-source { color: var(--muted); font-size: 12px; user-select: text }
 .skill-source span { white-space: nowrap }
-.skill-doc .secondary { background: var(--card); color: var(--blue) }
 .skill-preview { gap: 9px }
 .skill-preview pre { max-height: 34vh; background: var(--fill); padding: 10px; border-radius: 6px }
 .skill-preview:has(.skill-roles[open]) pre { max-height: 17vh }
@@ -67,7 +66,7 @@ button.primary.skill-delete { background: #b83232 }
 .skill-roles .link { margin-inline: 7px }
 .skill-checks { max-height: 25vh; overflow-y: auto; padding: 3px 10px 6px }
 .skill-checks label { font-size: 12px; min-height: 25px; cursor: pointer }
-.skill-checks input { width: auto; margin: 0; accent-color: var(--blue) }
+.skill-checks input { width: auto; margin: 0; accent-color: var(--solid) }
 @container (max-width: 265px) {
   .skill-categories button { font-size: 11px; gap: 3px }
   .skill-categories small { font-size: 10px }

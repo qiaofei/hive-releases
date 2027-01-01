@@ -22,7 +22,6 @@
 .knowledge-choice { display: flex; align-items: center; padding-right: 10px }
 .knowledge-choice ~ .knowledge-choice { border-top: 1px solid var(--line) }
 .knowledge-choice > :not(.knowledge-item) { flex: none }
-.knowledge-choice .secondary { background: var(--card); color: var(--blue) }
 .knowledge-item strong { font-weight: 550 }
 .knowledge-path { display: block; font-size: 12px; color: var(--muted); user-select: text; overflow-wrap: anywhere }
 .knowledge-item .knowledge-path { margin-top: 2px }

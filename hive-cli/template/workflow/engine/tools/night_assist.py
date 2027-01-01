@@ -12,7 +12,8 @@ LIMIT = "只交本地成果和依据，不写表、不代签、不对外发送�
 
 def policy(shift):
     # 升级前已开的班没有接手记录，仍照旧值守。
-    return {**shift["policy"], "assist": "assistance" in shift and shift.get("mode") == "autonomous"}
+    return {**shift["policy"], "assist": "assistance" in shift and shift.get("mode") == "autonomous",
+            "auto": shift.get("mode") == "autonomous" and shift["policy"].get("auto", False)}
 
 
 def screen(kind, row, key, unique, columns):

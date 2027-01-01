@@ -218,11 +218,44 @@ def active(state, key):
     return data if data and data["events"][-1]["phase"] not in CLOSED else None
 
 
+def compatibility_claim(wf, work, *, release=False):
+    """A pre-15.33 shift only understands job files. Give it a non-executable
+    pointer while the Work owns this source. Never take over an existing job."""
+    key, ref = label(work["sourceKey"]), work["id"]
+    with locked(wf.STATE, key):
+        old = load(wf.STATE, key)
+        if old and old.get("flowRef") == ref:
+            if (len(old["events"]) != 1 or old["events"][0]["phase"] != "doing"
+                    or old["receipt"] or old.get("session") or old.get("launching")):
+                raise ValueError("旧版占用记录有变化，请先核对原委托，勿重派。")
+            if release:
+                if prior := old.get("previous"):
+                    save(wf.STATE, validate(prior, key))
+                else:
+                    file(wf.STATE, key).unlink()
+            return
+        if release:
+            return
+        if old and (old["events"][-1]["phase"] not in CLOSED or
+                    any(k in old for k in ("flowRef", "project", "commission", "stage"))):
+            raise ValueError("旧引擎已有委托，请核实原执行者后再继续。")
+        name = "Work " + ref
+        pointer = dict(schema=SCHEMA, key=key, goal=name, action="handle", source=work["source"]["ref"],
+                       version=work["source"]["version"], home=work["home"], branch="Work", receipt={},
+                       events=[event(secrets.token_hex(6) + ".1", "doing", "工作台", name,
+                                     "在新版工作台查看。请勿从旧版接回、交件或重复派工。")],
+                       flowRef=ref, previous=old)
+        if row := work.get("workRow"):
+            pointer["row_key"] = row
+        save(wf.STATE, pointer)
+
+
 class Desk:
     """A short-lived lookup for a single scan or locked launch. Never reuse after a write."""
     def __init__(self, state):
         self.state = state
         self.rows = None
+        self.work_claims = None
         self.unknown = ""
 
     def _occupied(self, key):
@@ -234,7 +267,16 @@ class Desk:
         return None
 
     def claim(self, key, row_key=""):
+        # A professional booking remains the sole authority for its own execution.
+        # Its Work continues holding the source after the booking hands back.
         direct = self._occupied(key)
+        if direct and "flowRef" not in direct:
+            return direct
+        if self.work_claims is None:
+            import work_store
+            self.work_claims = work_store.claims(self.state)
+        if current := self.work_claims.get(key) or self.work_claims.get(row_key):
+            raise ValueError(f"已有 Work {current} 跟进这份原件，请先核对，勿重复交办。")
         if direct or not row_key:
             return direct
         if self.rows is None:
@@ -349,6 +391,8 @@ def note(state, key, rev, phase, summary, next_step, *, owner="", evidence="", w
         data = active(state, key)
         if not data or (last := data["events"][-1])["rev"] != rev:
             raise ValueError("工作已变化或本轮已结束，请重读交接单并核对原执行者。")
+        if "flowRef" in data:
+            raise ValueError("请从原 Work 办理，旧版指引不能单独操作。")
         if "project" in data and phase == "delivered":
             raise ValueError("交回项目候选需要原执行者核验。")
         if "commission" in data and phase not in ("decision", "blocked", "reclaimed", "uncertain"):

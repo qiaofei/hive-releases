@@ -1,4 +1,4 @@
-"""值守员的表快照。只有明确授权且完整核实的代接动作可以写表。"""
+"""当班助理的表快照。只有明确授权且完整核实的代接动作可以写表。"""
 from collections import Counter
 from functools import cache
 from hashlib import sha256
@@ -36,7 +36,7 @@ def digest(value):
 def identity(wf):
     test, owners, people = conf()
     if not test.get("base"):
-        die("值守员需要 workflow/config.toml 的 [test] base 和 [people]")
+        die("当班助理需要 workflow/config.toml 的 [test] base 和 [people]")
     who = person(owners, me(people))
     base = token(test["base"], "base", timeout=30)
     account, label = login(timeout=30)
@@ -143,18 +143,17 @@ def ends(wf, into):
 
 
 def decide(wf, kind, row, ver, policy, index, tip, remote, columns, me_key, blockers):
-    """没选等级时：查证、修 bug、回给本人的提问直接做；开发需求、代接、提交 Review 要本人批（长期授权或班中 allow）；合并、签收留给人。
-    选了等级的，policy 已由 night_level.limit 按级收放。同一个动作各级写同样的理由，切等级不会让在办的那条显得变了。"""
+    """先核独立操作授权。值守接 Work 另核范围，不能复用写表、代回或开发权限。"""
     allowed = policy.get("this")  # 本人在本班点名批过这一条
     level = policy.get("level") or 0
     if kind == "沟通":
         if state("沟通", row) != "开着" or one(row.get("类型")) != "提问" or folks(row.get("给谁")) != {me_key}:
             return "draft", "只看或对方已回，查证后拟跟进，不发送、不置已读"
-        if policy.get("no_replies") and not allowed:
+        if (policy.get("no_replies") or not policy.get("replies")) and not allowed:
             return "draft", "L1 只拟回复，本人点头才发" if level == 1 else "本人关了直接回，查证并拟回复"
         return "reply", "能用项目原件查实的直接回；要承诺、排期或取舍的拟草稿交本人批"
     if kind in ("待办", "调研"):
-        if 0 < level < levels.WAY and not allowed:
+        if not policy.get("personal") and not allowed:
             return "follow", "只列出来，本人点名才动手"
         return "prepare", "准备材料，保留待交付或待确认事项"
     if not ver:
@@ -162,7 +161,7 @@ def decide(wf, kind, row, ver, policy, index, tip, remote, columns, me_key, bloc
     if one(row.get("版本" if kind == "需求" else "所属版本")) != ver:
         return "hold", "不在本版"
     others = {v.casefold() for v in split_mods(plain(row.get("归属")))} - {me_key} if kind == "bug" else set()
-    if level >= levels.TAKE and not others and (step := levels.check(wf, kind, row, tip, remote, blockers)):
+    if policy.get("verification") and not others and (step := levels.check(wf, kind, row, tip, remote, blockers)):
         return step
     if plain(row.get("任务")).strip() or plain(row.get("PR")).strip():
         return "follow", "已有任务或 PR，查证进度，不重复开工"
@@ -171,8 +170,8 @@ def decide(wf, kind, row, ver, policy, index, tip, remote, columns, me_key, bloc
             return "follow", "只核进度或复测"
         if one(row.get("处理去向")) not in ("", "AI直接修") or not plain(row.get("原话")).strip():
             return "hold", "需核实修复范围或处理去向"
-        if policy.get("no_bugs") and not allowed:
-            return "inspect", "L1 只查证、复现，本人点名才修" if level == 1 else "仅查证、复现，本人关了直接修"
+        if (policy.get("no_bugs") or not policy.get("bugs")) and not allowed:
+            return "inspect", "仅查证、复现，本人点名才修"
         if others and not allowed:
             return "inspect", f"和 {'、'.join(sorted(others))} 共有归属，仅查证、复现；要修先请本人批"
         return "verify", "复现、找到原行为依据、确认只做局部可逆修复后才可开工"
@@ -191,7 +190,7 @@ def decide(wf, kind, row, ver, policy, index, tip, remote, columns, me_key, bloc
     # can narrow it and a separate one-item grant retains its original meaning.
     choice = autonomy.options(dict(entry="watch", level=level, kind="confirmed"))
     go = (policy.get("needs") and (not level or choice["action"] == "candidate")) or allowed
-    if not go and level < levels.TAKE:
+    if not go and not policy.get("project") and not policy.get("needs"):
         return "inspect", "已确认，未授权开发，要做先请本人批"
     blockers.extend(dependency_blockers(wf, row, index, tip))
     if blockers:
@@ -209,6 +208,26 @@ def decide(wf, kind, row, ver, policy, index, tip, remote, columns, me_key, bloc
     return "verify", "已确认，核实验收完整、交互取舍及可撤回性后可开工到 PR"
 
 
+def automatic(scope, kind, key, row, action, ver, fields, me_key):
+    """Only unambiguous, unstarted originals. This never grants an external action."""
+    if action in ("hold", "verify", "reply", "assist", "accept") or row.get("任务") or row.get("PR"):
+        return ""
+    if (kind == "待办" and "todo" in scope and
+            night_assist.screen(kind, row, key, True, fields[kind])[0] == "assist"):
+        return "todo"
+    if (kind == "沟通" and "question" in scope and re.fullmatch(r"R-\d+", key)
+            and state(kind, row) == "开着" and one(row.get("类型")) == "提问"
+            and folks(row.get("给谁")) == {me_key} and not row.get("回复")
+            and autonomy.substantive(plain(row.get("内容")))):
+        return "question"
+    if (kind == "bug" and "bug" in scope and action == "inspect" and ver
+            and one(row.get("所属版本")) == ver and one(row.get("处理状态")) == "新"
+            and one(row.get("处理去向")) == "AI直接修" and one(row.get("严重度")) == "低"
+            and not row.get("需求") and {v.casefold() for v in split_mods(plain(row.get("归属")))} == {me_key}):
+        return "bug"
+    return ""
+
+
 def snapshot(wf, binding, policy, scope, *, checking=None, kind=None, cached=False):
     """cached：定时查表用，没变的表沿用上次读到的。动手前复核、预览都不用。"""
     base, who, actual, account = identity(wf)
@@ -217,10 +236,17 @@ def snapshot(wf, binding, policy, scope, *, checking=None, kind=None, cached=Fal
     if "tiers" not in policy:  # 15.15.0 前开的班照旧：修 bug 要另授权，提问只拟草稿，不因升级扩权
         policy = {**policy, "no_bugs": not policy.get("bugs"), "no_replies": True}
     setting = levels.load(wf.STATE)
+    can_enqueue = (policy.get("auto") and not scope["readonly"] and setting["level"] in (2, 3)
+                   and not setting.get("broken") and setting["scope"])
+    scope_keys = set(setting["scope"]) if can_enqueue else set()
+    if policy.get("no_bugs"):
+        scope_keys.discard("bug")
     policy = levels.limit(policy, setting["level"])
     project = setting.get("project")
     if project:
         policy["project"] = True
+        if not policy.get("works") and setting["level"] == levels.WAY:
+            policy["needs"] = True
         if not checking and (not scope["only"] or "需求" in scope["only"]):
             import commission_source
             try:
@@ -285,8 +311,8 @@ def snapshot(wf, binding, policy, scope, *, checking=None, kind=None, cached=Fal
     for kind, rows in have.items():
         if kinds and kind not in kinds:
             continue
-        assist = kind in night_assist.FIELDS and policy.get("assist") and level >= levels.WAY
-        numbers = Counter(plain(r.get("编号")).strip() for r in rows) if assist or kind == "bug" else {}
+        assist = kind in night_assist.FIELDS and policy.get("assist") and policy.get("personal") and level == levels.WAY
+        numbers = Counter(plain(r.get("编号")).strip() for r in rows) if assist or scope_keys or kind == "bug" else {}
         blank = 0
         for r in rows:
             if kind == "需求" and (r.get("节点") or one(r.get("排期")) != "本版" or one(r.get("状态")) in ("已验收", "不做")):
@@ -328,8 +354,15 @@ def snapshot(wf, binding, policy, scope, *, checking=None, kind=None, cached=Fal
             delegated = kind == "bug" and number.isdecimal() and int(number) in linked
             if delegated:
                 action, reason = "follow", "已有需求接手这条 bug，先核实原委托"
+            category = ""
             if scope["readonly"]:
                 action, reason = "inspect", "本班只读"
+            elif scope_keys and not delegated and mine is policy and numbers[number] == 1:
+                category = automatic(scope_keys, kind, key, r, action, ver, fields, me_key)
+                if category:
+                    action = "enqueue"
+                    reason = "交给项目助理先拟方案，等本人确认" if level == 2 else "交给项目助理在授权范围内办理"
+
             deps = [index.get(ref) for ref in references(r.get("前置"))] if kind == "需求" else []
             # 沟通、待办、调研不看本版，动手前也只重读自己那张表。把本版算进去，查全表的班一条都回不出去。
             evidence = [kind, r, deps, action, reason, ver if kind in ("需求", "bug") else ""]
@@ -341,6 +374,8 @@ def snapshot(wf, binding, policy, scope, *, checking=None, kind=None, cached=Fal
             work[key] = dict(kind=kind, rev=revision, action=action, reason=reason, row=r,
                              work_row=work_records.row_identity(base, tables[kind], r["record_id"]),
                              work_key=work_records.identity(base, tables[kind], key, r["record_id"]))
+            if category:
+                work[key]["category"] = category
             if delegated:
                 work[key]["linked"] = True
             if blockers:

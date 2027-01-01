@@ -41,7 +41,7 @@
 }
 .project-item { width: 100%; justify-content: flex-start; text-align: left; padding: 6px; gap: 8px; font-size: 13px }
 .project-item small { max-width: 40%; font-size: 12px }
-.project-item .tick { flex: none; width: 16px; color: var(--blue) }
+.project-item .tick { flex: none; width: 16px; color: var(--solid) }
 .project-item[aria-checked=true] .fill { font-weight: 600 }
 .project-item:focus-visible { background: var(--track); outline: 0 }
 .project-item[role=menuitem] { color: var(--blue) }
@@ -49,7 +49,7 @@
 .project-item + .add-project::before { content: ''; position: absolute; inset: -4px 5px auto; border-top: 1px solid var(--line) }
 .add-results { gap: 12px }
 .project-card .hint { font-size: 11px; padding: 0 }
-.project-card .secondary { flex: none; background: var(--card); color: var(--blue) }
+.project-card .secondary { flex: none }
 .project-card .link { padding-block: 0; min-height: 21px }
 .project-card .remove-project { color: var(--red) }
 .project-card .warn { display: block; margin-top: 5px }

@@ -183,7 +183,7 @@ def confirm_after(repo, st, after, args, root):
         raise SystemExit("没有匹配的前置复核，确认只对本次暂停有效。用 wf wait 看最新提示")
     if (os.environ.get("WF_TASK") or os.environ.get("WF_NIGHT") or st.get("night") or st.get("night_history")
             or str(root) != st["home"] or Path(repo.git("rev-parse", "--show-toplevel", cwd=Path.cwd())).resolve() != root):
-        raise SystemExit("请由原接单人在发起检出确认前置，任务副本和值守员不能代确认")
+        raise SystemExit("请由原接单人在发起检出确认前置，任务副本和值守中的项目助理不能代确认")
     if repo.origin() != pending["evidence"]["origin"]:
         raise SystemExit("远端仓库已变，原确认不适用。请核对 origin 的获取和推送地址")
     st["confirmed_after"] = pending["evidence"]

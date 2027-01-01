@@ -26,8 +26,6 @@ performance-tester = { model = "opus", effort = "xhigh" }
 # 助理团队。查记和巡视用常规档，规划和复盘要跨任务判断。
 assistant       = { model = "opus", effort = "medium" }
 project-manager = { model = "opus", effort = "xhigh" }
-nightwatch      = { model = "opus", effort = "high" }    # 持续核权和协调交付
-patrol          = { model = "opus", effort = "medium" }
 documents       = { model = "opus", effort = "high" }    # 核对引用、权限和发布范围
 optimizer       = { model = "opus", effort = "xhigh" }
 
@@ -51,7 +49,5 @@ performance-tester = { model = "gpt-6.3-astra", effort = "xhigh" }
 # 助理团队
 assistant       = { model = "gpt-6.2-sol",   effort = "medium" }
 project-manager = { model = "gpt-6.3-astra", effort = "xhigh" }
-nightwatch      = { model = "gpt-6.3-astra", effort = "high" }
-patrol          = { model = "gpt-6.2-sol",   effort = "medium" }
 documents       = { model = "gpt-6.3-astra", effort = "high" }
 optimizer       = { model = "gpt-6.3-astra", effort = "xhigh" }

@@ -1,4 +1,4 @@
-"""值守员的请示与交接。决定和接管只能收窄当班权限。"""
+"""项目助理的请示与交接。决定和接管只能收窄当班权限。"""
 import secrets
 
 import night_assist
@@ -10,7 +10,9 @@ CONTACTS = {"batch": "集中问", "immediate": "随时问", "handoff": "要问�
 
 def arguments(cmds, begin, scan):
     status = cmds.add_parser("status")
-    status.add_argument("--brief", action="store_true", help="直接读本机交接摘要")
+    output = status.add_mutually_exclusive_group()
+    output.add_argument("--brief", action="store_true", help="直接读本机交接摘要")
+    output.add_argument("--with-brief", action="store_true", help="在同一次状态读取中附上交接摘要")
     status.add_argument("--shift", help="按班号查看已归档的交接记录")
     for parser in (begin, scan):
         parser.add_argument("--mode", choices=MODES, help="assisted 协同值班，小修直接做，遇取舍先问。autonomous 自动值班，按授权修到 PR")

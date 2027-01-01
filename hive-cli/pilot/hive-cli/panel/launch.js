@@ -4,8 +4,8 @@ window.hiveLaunch = ({ state, el, select, button, named, sessionFields }) => {
   const commands = [
     // Specific queries and follow-ups take precedence over 开发, 验收 and role names.
     ['assistant', /^(?:查进度|进度|开发完了吗|能否开工|查岗位|谁负责值班|PR\s*审批人归谁管|看待办|记一下|DB-\d+|R-\d+)/i],
-    ['nightwatch', /^(?:(?:协同|自动|自主|一起|帮我)?值班|值守员|交付助理|守望者|守夜人|接班|停止值班|无人值守这个表|只值守\s*PR|Watcher|Delivery Assistant|Duty Coordinator)/i],
-    ['patrol', /^(?:巡视|催一下|催办|看看大家手上的活)/],
+    ['assistant', /^(?:(?:协同|自动|自主|一起|帮我)?值班|项目助理|值守|nightwatch|交付助理|守望者|守夜人|接班|停止值班|无人值守这个表|只值守\s*PR|Watcher|Delivery Assistant|Duty Coordinator)/i],
+    ['assistant', /^(?:巡视|patrol|催一下|催办|看看大家手上的活)/i],
     ['approver', /^(?:(?:批|审批|复审)\s*PR|PR\s*审批人|Approver|哪些 PR 等我批)/i],
     ['product-review', /^(?:产品评审|产品验收)/],
     ['researcher', /^产品研究员/], ['requirements', /^需求分析师/], ['designer', /^交互设计师/],
@@ -61,7 +61,8 @@ window.hiveLaunch = ({ state, el, select, button, named, sessionFields }) => {
       container.replaceChildren(...[note, line].filter(Boolean))
     }
     if (words && available.length) {
-      const menu = select('role-model', [['', '让 Hive 看着分'], ...available.map(item => [item.key, title(item)])],
+      const direct = available.filter(item => !['patrol', 'nightwatch', 'watcher'].includes(item.key))
+      const menu = select('role-model', [['', '让 Hive 看着分'], ...direct.map(item => [item.key, title(item)])],
         '', value => { chosen = value; preview() })
       menu.setAttribute('aria-label', '交给谁')
       form.append(el('label', '', '交给谁', menu))

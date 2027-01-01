@@ -53,6 +53,27 @@ if [ -f "$old_support_card" ] && [ ! -L "$old_support_card" ]; then
     "3162970758 1200"|"4086384017 1258"|"391012008 1255") rm -f "$old_support_card" ;;
   esac
 fi
+# 值守与巡视已归项目助理。仅清掉历史模板原卡，项目改过的副本保留。
+for name in nightwatch patrol; do
+  old="$dst/cards/$name.md"
+  if [ -f "$old" ] && [ ! -L "$old" ]; then
+    case "$name $(tr -d '\r' < "$old" | cksum)" in
+      "nightwatch 2678314410 12567"|"nightwatch 1748295589 12524"|"nightwatch 2178811972 12398"|\
+      "nightwatch 2341884106 11963"|"nightwatch 515593772 13263"|"nightwatch 4167832300 12624"|\
+      "nightwatch 1028088030 14226"|"nightwatch 2200261494 12763"|"nightwatch 4247759841 12757"|\
+      "nightwatch 4280246946 12742"|"nightwatch 2397605705 13186"|"nightwatch 1908186428 13237"|\
+      "nightwatch 1553381941 13230"|"nightwatch 135528597 13107"|"nightwatch 499006085 13441"|\
+      "nightwatch 3890560645 13439"|"nightwatch 914747048 13308"|"nightwatch 2220554853 13133"|\
+      "nightwatch 4074792491 13124"|"nightwatch 2094746474 12148"|"nightwatch 2503055811 12046"|\
+      "nightwatch 1893141202 11782"|"nightwatch 261675899 11571"|"nightwatch 3130903149 11565"|\
+      "nightwatch 719360967 11573"|"nightwatch 739263533 11500"|"nightwatch 594339582 11433"|\
+      "nightwatch 351617312 11257"|"nightwatch 3784175740 11217"|"nightwatch 3824168523 9901"|\
+      "nightwatch 3537488307 7452"|"nightwatch 727392420 7344"|\
+      "patrol 3034496802 2044"|"patrol 26952618 2026"|"patrol 2264635462 2026"|\
+      "patrol 3329721100 2020") rm -f "$old" ;;
+    esac
+  fi
+done
 rmdir "$dst/templates/spec" 2>/dev/null || true
 cp "$here"/tools/*.py "$here"/tools/*.mjs "$here/tools/qa-review.html" "$here"/tools/*.md "$here/tools/qa-hand" "$dst/tools/" && chmod +x "$dst"/tools/records-*.py "$dst/tools/needs-lark.py" "$dst/tools/qa-inc.py" "$dst/tools/qa-hand" "$dst/tools/role-log.py"
 # 岗位卡只读引擎内的材料。与可单独拷走的快捷入口共用一份源文件，不依赖项目同名 skill。

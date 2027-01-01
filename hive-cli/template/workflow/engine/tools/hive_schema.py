@@ -3,6 +3,8 @@ NEEDS = ("版本", "需求池")
 BUG = "Bug与优化"
 TALK = "沟通"
 TODO = "待办"
+# Both spellings occur on real todo sheets. In either case the requester is next to review the delivery.
+HANDED_IN = ("待确认", "待验收")
 CHAIN = "链路"
 STUDY = "调研"
 SOURCES = (*NEEDS, TODO, TALK, BUG, CHAIN, STUDY)

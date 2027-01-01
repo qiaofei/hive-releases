@@ -1,4 +1,4 @@
-"""The unattended switch, how often it looks and the five levels, through the project's own `wf night`.
+"""The unattended switch, how often it looks and the shared three levels, through the project's own `wf night`.
 
 Everything here is on this machine. The engine holds the shift and both settings and does the
 enforcing, so a click here and a sentence in a chat change the same thing. No Lark.
@@ -17,13 +17,13 @@ from template.workflow.engine.tools.hive_paths import engine as engine_path
 ENGINE = engine_path()
 SAID = "在 Orca 面板上点的"
 ANSWERED = "在 Orca 面板上答的："  # The words that open the shift tell the chat to take an answer marked so as the person's own.
-OFTEN = 5  # Minutes between looks until a project has its own, as the panel before this one had it.
+OFTEN = 15  # Same default as wf night.
 MONTH = timedelta(days=30)  # Engines before 15.21 need an end. The switch is what ends it.
 WORKING = ("starting", "setup", "slot", "running", "gating", "queued", "quota", "after")
 KINDS = {"NO.": "需求", "bug:": "bug", "DB-": "待办", "R-": "沟通", "DY-": "调研", "pr:": "pr"}
 NUMBER = re.compile(r"(?:[^·]{1,12} · )??((?:NO\.|bug:|DB-|R-|DY-|pr:)\d+)(?!\w)")
 WROTE = re.compile(r"写进\S{0,4}原[行单]|[并已]读回")  # What the shift changed in Lark on the person's word.
-ENTRY = re.compile(r"\d{4}-\d\d-\d\dT\S+ · (?:.*? · )??(值守员\S*|审批人|助理\S*|本人\S*)(?: · |$)")
+ENTRY = re.compile(r"\d{4}-\d\d-\d\dT\S+ · (?:.*? · )??(项目助理\S*|审批人|助理\S*|本人\S*)(?: · |$)")
 # Documents only: what the panel may open. The panel makes the same ones into links.
 FILE = re.compile(r"(?<![A-Za-z0-9_.~/-])(?:/|\.\./)[^\s，。；：、「」（）`]+\.(?:md|txt|html?|pdf|docx?|xlsx?|pptx?|csv|json|png|jpe?g)(?![\w.])", re.I)
 
@@ -81,7 +81,7 @@ def tidy(sections, now):
     for part in sections:
         items, waiting, asked = [], [], set()
         for item in split(part["lines"]):
-            item = [line.replace("……见报告", "……") for line in item]
+            item = [line.replace("……见报告", "……").replace(" · 值守员", " · 项目助理") for line in item]
             item[0] = re.sub(r" · 开发团队 · \S+ · 在跑：.*", " · 开发团队正在做", item[0])  # Step by step is on 进行中.
             item = [re.sub(r"^  原交件 · .*? · ", "  报告 · ", line) for line in item]
             key = (NUMBER.match(item[0]) or [None, None])[1]
@@ -91,9 +91,9 @@ def tidy(sections, now):
                 # wrote stays, and so does what it wrote to Lark, in a sentence or two.
                 if entry and entry[1].startswith("本人"):
                     continue
-                if (entry and entry[1] in ("值守员", "值守员问本人", "助理接手")
+                if (entry and entry[1] in ("项目助理", "项目助理问本人", "助理接手")
                         and not any(re.search(r"\.(?:tasks|wt)/", path) for path in FILE.findall("\n".join(item)))):
-                    if entry[1] != "值守员" or not WROTE.search(item[0]):
+                    if entry[1] != "项目助理" or not WROTE.search(item[0]):
                         continue
                     item = [item[0] if len(item[0]) <= 200 else (item[0][:200].rpartition("。")[0] or item[0][:200]) + "。"]
             elif part["title"] == "要你做的":
@@ -104,7 +104,7 @@ def tidy(sections, now):
                 elif key in unsure and key not in pending and item[0].startswith("待核实"):
                     waiting.append(key)
                     continue
-            item[0] = item[0].replace(" · 值守员 · 值守员", " · 值守员", 1)  # It tends to sign its notes itself.
+            item[0] = item[0].replace(" · 项目助理 · 项目助理", " · 项目助理", 1)  # It tends to sign its notes itself.
             items.append(item)
         items = [item for item in items  # One matter, one line: its question already says why it stopped.
                  if "问题号 " in "".join(item) or (NUMBER.match(item[0]) or [None, None])[1] not in asked]
@@ -132,9 +132,7 @@ def takes(now, level):
     """What the shift does by itself with a need that has just been confirmed: start it, plan it, or nothing."""
     if not now.get("active") or now.get("scope", {}).get("readonly"):
         return ""
-    if level:
-        return "start" if level > 2 else "plan" if level == 2 else ""
-    return "start" if now.get("policy", {}).get("needs") else ""
+    return "start" if level == 3 and now.get("policy", {}).get("needs") else ""
 
 
 def notes(now):
@@ -206,7 +204,7 @@ def decisions(now):
             ask, action = asked[key], "ask"
             label = "你答过了" if ask.get("said") else "原问题待重核" if any(b.get("expired") for b in item.get("blockers", [])) else "等你决定"
         elif key in running:
-            action, label, reason = "working", "开发团队正在做", "到「进行中」看进度。"
+            action, label, reason = "working", "开发团队正在做", "到「助理在办」看进度。"
         elif ticket.get("result"):  # Stays readable after the original, the mode or the level changes.
             action, label = "delivered", "助理已交成果" + ("，原单或授权后来变了" if ticket["rev"] != now["seen"].get(key) else "")
         elif not fresh or str(reason).startswith("待本人确认"):  # The row itself says that it waits to be confirmed.
@@ -315,11 +313,18 @@ def read():
     if not (ENGINE / "tools/nightwatch.py").is_file():
         return dict(duty=None)
     leveled = (ENGINE / "tools/night_level.py").is_file()
-    with ThreadPoolExecutor(3) as pool:
-        jobs = [pool.submit(night, "status"), pool.submit(night, "status", "--brief")]
-        level = pool.submit(night, "level") if leveled else None
-        now, brief = json.loads(jobs[0].result()), jobs[1].result()
-        level = json.loads(level.result()) if level else {}
+    level = json.loads(night("level")) if leveled else {}
+    unified = "revision" in level and len(level.get("levels", [])) == 3
+    if unified:
+        # Otherwise the first scan can finish between two processes and the
+        # switch can show a successful scan with the previous (empty) report.
+        now = json.loads(night("status", "--with-brief"))
+        brief = now.pop("brief")
+    else:
+        with ThreadPoolExecutor(2) as pool:
+            jobs = [pool.submit(night, "status"), pool.submit(night, "status", "--brief")]
+            now, brief = json.loads(jobs[0].result()), jobs[1].result()
+    grade = (level.get("level") or 1) if unified else None
     queue = now.get("queue", {})
     sections, confirmations = handover(now, brief) if now.get("shift") else ([], [])
     until = now.get("deadline") and now["until"]
@@ -335,20 +340,52 @@ def read():
         active=now["active"], until=until, next=now.get("next"),
         every=(now["every"] or (15 if now["active"] else OFTEN)) if leveled else None, began=now.get("started", ""), ended=now.get("ended", ""),
         why=now.get("reason", ""), mode=now.get("mode", ""), read=now.get("last_read"), failed=(now.get("failed") or "")[:240],
-        takes=takes(now, level.get("level")), level=level.get("level"), broken=level.get("broken", False), levels=level.get("levels"),
+        takes=takes(now, grade), level=grade, broken=level.get("broken", False),
+        levels=level.get("levels") if unified else None, unified=unified,
+        scope=level.get("scope", []) if unified else [], revision=level.get("revision", "") if unified else "",
+        acceptance=level.get("acceptance", True), discovery=level.get("discovery", False),
         projectDelivery=bool(level.get("project") or level.get("project_lost")),
         projectStale=bool(level.get("project_stale") or level.get("project_lost")),
         busy=sum(task["phase"] in WORKING for task in now.get("tasks", {}).values()),
-        order=[dict(key=o["key"], title=named(queue.get(o["key"], {})), why=o["why"]) for o in now.get("order", [])[:5]] if level.get("level") != 1 else [],
+        order=[dict(key=o["key"], title=named(queue.get(o["key"], {})), why=o["why"]) for o in now.get("order", [])[:5]] if grade in (2, 3) else [],
         todo=sum(not line.startswith("  ") for s in sections if s["title"] == "要你做的" for line in s["lines"]),
         report=sections))
 
 
 def level(req):
     value = req.get("level")
-    if type(value) is not int or not 1 <= value <= 5:
-        raise Refused("请选 L1 到 L5。")
-    night("level", f"L{value}", "--quote", SAID)
+    if type(value) is not int or not 1 <= value <= 3:
+        raise Refused("请选 L1 到 L3。")
+    args = []
+    if "scope" in req:
+        scope = req["scope"]
+        if (not isinstance(scope, list) or any(k not in ("todo", "bug", "question") for k in scope)
+                or len(set(scope)) != len(scope) or value == 1 and scope):
+            raise Refused("请核对自动接单范围。")
+        args.extend(["--scope", ",".join(scope) or "none"])
+    for key in ("discovery", "acceptance"):
+        if key in req:
+            if type(req[key]) is not bool:
+                raise Refused("请重新核对助理授权。")
+            args.append(("--" if req[key] else "--no-") + key)
+    if "every" in req:
+        if type(req["every"]) is not int or not 5 <= req["every"] <= 60:
+            raise Refused("请选多久看一次。")
+        args.extend(["--every", str(req["every"])])
+    if "expected" in req:
+        if not isinstance(req["expected"], str) or not re.fullmatch(r"(?:[0-9a-f]{32})?", req["expected"]):
+            raise Refused("请刷新后再调整助理授权。")
+        args.extend(["--expect", req["expected"]])
+    # Even a grade-only change must fail closed on an old five-level engine.
+    if "expected" not in req:
+        args.extend(["--expect", json.loads(night("level")).get("revision", "")])
+    reason = SAID
+    if req.get("watchOnly") is True:
+        if value != 1 or "expected" not in req or req.get("acceptance") is not True:
+            raise Refused("请核对原项目委托后退回 L1。")
+        args.append("--watch-only")
+        reason = "本人在 works 选择退出旧项目自主交付，按 L1 重新设置"
+    night("level", f"L{value}", "--quote", reason, *args)
     return read()
 
 
@@ -413,14 +450,10 @@ def begin(req):
         raise Refused("这个项目的 Hive 没有值班，请先升级。")
     if now["active"]:
         raise Refused("已经在值班了。")
-    how = f"到 {(datetime.now().astimezone() + MONTH).isoformat(timespec='minutes')} 交班。范围和授权照这个项目现在的设置。"
-    if now["levels"]:  # What the strip showed is what it goes by, written down. Without a level picked, the strictest.
-        if now["level"] is None:
-            night("level", "L1", "--quote", SAID)
-        night("every", str(now["every"]))
-        how = "一直值到我叫停。多久查一次表、范围、授权和等级照这个项目现在的设置。"
-    if now["assistant"]:
-        how += "照值守员卡逐条判断，遇到 assist 由助理核实后接手并交本地成果，需要本人决定就用 ask。"
+    if not now["unified"]:
+        raise Refused("请先升级项目引擎，再按三档授权开启值守。")
+    how = ("项目助理，请运行 wf night begin --works --mode autonomous，一直值到我叫停。"
+           "按当前助理授权巡查。enqueue 交给 works 自动接单，勿在值守会话里代办、派工或发送。")
     return dict(prompt=f"自动值班，{how}我不在电脑前，不用等我回话，直接开班。"
                        "要问我的用 ask 记着。我会来这个会话里回，也会在 Orca 面板上答。"
                        f"面板上答的，本班记录里写着「{ANSWERED.rstrip('：')}」，那就是我说的，照办。"

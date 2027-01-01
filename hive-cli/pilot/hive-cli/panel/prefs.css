@@ -60,22 +60,26 @@
   list-style: none; font-size: 12px; margin: 0; padding: 0 12px 12px;
 }
 
-/* Keep the full team directory in view as people switch between rosters. */
-.team-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+/* Team filters wrap at narrow widths, including project-defined groups. */
+.team-picker { display: flex; flex-wrap: wrap; gap: 4px }
 button.team-choice {
-  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
-  gap: 7px; border: 1px solid var(--line); padding: 9px 11px;
-  border-radius: 10px; background: var(--fill); text-align: left;
+  position: relative; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 30px; border-radius: 7px; background: transparent; padding: 5px 9px; color: var(--muted);
 }
-.team-choice strong { font-size: 13px; font-weight: 600 }
-.team-choice .pref-label { max-width: none; line-height: 17px }
-.team-choice[aria-pressed=true] {
-  border-color: var(--blue); background: color-mix(in srgb, var(--blue) 6%, var(--paper));
-  box-shadow: inset 0 0 0 .5px var(--blue);
+.team-choice strong { font-size: 13px; font-weight: 550 }
+.team-choice small { font-size: 11px; color: inherit }
+.team-choice .team-unit { display: none }
+.team-choice[aria-pressed=true] { background: color-mix(in srgb, var(--solid) 8%, var(--paper)); color: var(--ink) }
+.team-choice .team-mark {
+  position: absolute; inset: 1px 1px auto auto; width: 5px; height: 5px;
+  overflow: hidden; border-radius: 50%; background: currentColor; font-size: 0;
 }
-.team-choice[aria-pressed=true] strong { color: var(--blue) }
+.team-choice .team-mark.warn { color: var(--orange) }
+.team-choice .team-mark.blue { color: var(--blue) }
+.team-roster .setting-list > [hidden] { display: none }
 .team-roster .setting-list > .pref-fold + .setting-row { border-top: 1px solid var(--line) }
-.team-roster .pref-label { min-width: 0; font-weight: 500; max-width: 56% }
+.team-roster .pref-label { min-width: 0; max-width: 56%; font-size: 12px; font-weight: 400; color: var(--muted) }
+.team-roster .pref-label small:not(.skill-count) { order: -1; font-weight: 600; font-size: 13px; color: var(--ink) }
 .team-roster .role-info > summary .pref-label { max-width: none; flex: 1 }
 .team-roster .role-info > summary .pref-label small { margin-left: 0 }
 .role-info .role-use { flex: none; margin-right: 12px }
@@ -83,17 +87,14 @@ button.team-choice {
 .role-files { display: grid; gap: 3px; padding: 0 12px 10px }
 .role-names li small { display: block }
 @container (max-width: 290px) {
-  .team-picker { gap: 6px }
-  button.team-choice { padding-inline: 7px; gap: 4px }
+  .team-picker { gap: 2px }
+  button.team-choice { padding-inline: 5px; gap: 3px }
   .team-choice strong { font-size: 12px }
-  .team-choice .flex { gap: 3px }
-  .team-choice .flex small { font-size: 10px }
-  .team-choice .pref-label { font-size: 11px }
   .team-roster .setting-row, .team-roster .pref-fold > summary { padding-inline: 9px }
   .team-roster .pref-toggle, .team-roster .pref-fold > summary { gap: 7px }
   .team-roster .pref-value { font-size: 11px }
 }
-@container (max-width: 231px) {
-  .team-picker { grid-template-columns: minmax(0, 1fr) }
-  .team-choice .pref-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px }
+@container (max-width: 250px) {
+  .team-choice small:not(.team-mark) { display: none }
+  button.team-choice { padding-inline: 7px }
 }

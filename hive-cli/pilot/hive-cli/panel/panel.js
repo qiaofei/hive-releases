@@ -6,27 +6,31 @@
   const notice = document.querySelector('#notice')
   const footer = document.querySelector('#composer')
   const dialog = document.querySelector('#dialog')
-  const tabs = { mine: '等我处理', work: '进行中', sent: '派出去的', version: '项目版本' }
-  const mainTabs = ['mine', 'work', 'sent']
-  const priorities = {
-    mine: ['AI 等你回话', '有人在催', '到期和逾期', '受阻和退回', '等我回复', '等我看回复', '等我验收', '待补交付', '修好了，等你看', '待测试', '待复测', '待处理 Bug', '我的待办', '可开工', '待确认需求', '知会', '调研', '往期等我验收', '以后的需求', '待补内容'],
-    work: ['受阻和退回', '需求', 'Bug', '待办', '等对方确认', '等前置'],
-    sent: ['逾期', '等我确认', '待补交付', '待接手', '对方在办', '等对方回复', '我提的 Bug', '已发出', '待补内容'],
-    version: ['版本节点', '链路', '阻塞', '验收未过', '待确认', '已确认', '进行中', '待测试', '待验收', '本版 Bug', '关联待办', '已验收', '不做', '往期待验收']
-  }
+  const tabs = { mine: '待我处理', work: '助理在办', results: '已完成', drafts: '草稿', sent: '等同事', version: '项目版本' }
+  const mainTabs = ['mine', 'work']
+  const versions = ['版本节点', '链路', '阻塞', '验收未过', '待确认', '已确认', '进行中', '待测试', '待验收', '本版 Bug', '关联待办', '已验收', '不做', '往期待验收']
+  const categories = { 待办: 'todo', Bug: 'bug', 需求: 'need', 调研: 'research', 想法: 'idea', 沟通: 'question' }
+  const category = row => row.category || row.kind
+  const kindLabel = row => row.kind === '需求' ? row.place === '需求池' ? '需求池' : '版本需求' : category(row)
   const labels = { start: '开始做', deliver: '交付结果', accept: '确认通过', return: '退回', confirm: '认下需求',
     discuss: '和 AI 讨论', handle: '交给助理', explore: '请 Hive 探索',
     reply: '回复', ask: '追问', close: '关掉', nudge: '催一下', note: '备注', state: '改状态', later: '换版本', delete: '删掉', inspect: '查进度', develop: '交给 Hive 开发',
-    test: '请 Hive 复测', fix: '请 Hive 修复', chat: '新建 Hive 会话', todo: '记待办', question: '问同事', idea: '记想法', bug: '记 Bug' }
+    test: '请 Hive 复测', fix: '请 Hive 修复', chat: '新建 Hive 会话', todo: '记待办', question: '问同事', idea: '记想法', bug: '记 Bug', need: '记需求', research: '记调研' }
   const quickRecords = {
+    need: { table: '需求池', label: '需求', hint: '希望谁能做什么？' },
+    research: { table: '调研', label: '调研问题', hint: '想先弄清什么问题？' },
     idea: { table: '调研', label: '想法描述', hint: '有什么值得试试的想法？' },
     todo: { table: '待办', label: '待办事项', hint: '写下需要完成的事…' },
     bug: { table: 'Bug与优化', label: '问题描述', hint: '做了什么，出现了什么问题？' },
     question: { table: '沟通', label: '问题', hint: '想请同事确认什么？' }
   }
   const caption = (action, row) => row.kind === '节点' ? '改日期' : action === 'state' && row.dated ? '改状态或日期'
+    : action === 'deliver' && row.optionalDelivery ? row.states.includes('已完成') ? '完成待办' : '提交确认'
     : action === 'later' && halfway(row) ? '接着挪完'
+    : row.kind === 'Bug' && action === 'accept' ? '验证通过' : row.kind === 'Bug' && action === 'return' ? '退回修改'
     : action === 'test' && row.kind === '需求' ? '请 Hive 测试' : labels[action] // Only a fixed bug is tested a second time.
+  // On a row the button says it in two words. Its form, and a screen reader, have it in full.
+  const brief = { discuss: '讨论', handle: '交办' }
   const halfway = row => row.note === '从需求池挪了一半'
   // On this machine only, so a panel that was closed brings back an unsent line and what was folded away.
   const shelf = (() => {
@@ -47,13 +51,13 @@
       localStorage.setItem('hive-cli.desk', JSON.stringify({ drafts: pending, folds, handed: shelf.handed }))
     } catch { /* Without storage they last as long as the panel. */ }
   }
-  // Nothing in these is pressing. They start folded, and what starts folded is not in the number on its tab.
-  const folded = new Set(['mine/调研', 'mine/知会', 'mine/修好了，等你看', 'mine/往期等我验收', 'mine/以后的需求', 'version/本版 Bug', 'version/链路', 'version/已验收', 'version/不做', 'version/往期待验收', 'mine/待补内容', 'sent/待补内容', 'sent/已发出', 'work/近七天交件'])
-  const state = { project: null, board: null, tab: 'mine', dutyFilter: '', query: '', searching: false, session: null, agents: [],
+  const folded = new Set(['mine/等同事', 'results/其他结束记录', 'version/本版 Bug', 'version/链路', 'version/已验收', 'version/不做', 'version/往期待验收'])
+  const clearFilters = { kind: '', liveFilter: '', urgent: false }
+  const state = { project: null, board: null, tab: 'mine', ...clearFilters, query: '', searching: false, session: null, agents: [],
     busy: false, stale: false, loading: false, at: 0, tried: 0, page: 'desk' }
-  const opened = new Set(), facts = new Map() // Rows left open, by view and row, and what was read for them.
-  const openNow = row => [...opened].some(mark => mark.endsWith('/' + row))
-  const held = new Map() // An open row stays in its group while the page renews itself. A click of his own lets it go.
+  // Re-read recent originals with the board so a return visit never shows stale evidence.
+  // `opened` is what stands unfolded now, by view and record. `viewed` is what he opened lately, by record.
+  const opened = new Set(), viewed = new Set(), facts = new Map()
 
   const el = (tag, cls, ...children) => {
     const node = document.createElement(tag)
@@ -120,15 +124,17 @@
     b.dataset.free = ''
     return b
   }
+  /** At the end of what stands open, so he need not go back up to its title. */
+  const shut = go => free(glyph('收起这条', 'up', go))
   const glyph = (text, name, go) => button(text, 'icon', go, icon(name))
-  function external(name, url, compact = false) {
+  function external(name, url, compact = false, text = name) {
     const open = async () => {
       if (!url.startsWith('https://')) return
       const result = await window.orca.shell.openExternal(url)
       if (!result.opened) tell('未打开链接。', 'warn')
     }
     if (compact) return glyph(name, 'external', open)
-    const b = button(name, 'link', open, name, icon('out'))
+    const b = button(name, 'link', open, text, icon('out'))
     b.title = url
     return b
   }
@@ -142,25 +148,32 @@
   /** Where a record went after a change, unless it is still where he is looking. */
   function moved(before, now) {
     if (!now) return '，这里不再列出。'
-    if (now.groups[state.tab] && now.groups[state.tab] === before.groups[state.tab]) return '。'
+    if (now.groups[state.tab] && now.groups[state.tab] === before.groups[state.tab] && shelved(now) === shelved(before)) return '。'
     const tab = [state.tab, ...Object.keys(tabs)].find(id => now.groups[id])
-    return '，在「' + tabs[tab] + ' · ' + now.groups[tab] + '」里。'
+    return tab ? '，在「' + tabs[tab] + '」' + (tab === 'mine' && shelved(now) ? '底下的「以后的需求 · ' + shelved(now) + '」' : '') + '里。' : work.linked(now) ? '，助理在跟进。' : '。'
   }
   async function request(op, args = {}) {
     const key = state.project?.key || ''
-    const reply = await window.orca.plugin.request('hive.cli', {
-      op, id: state.project?.id || '', key, scope: state.board?.scope || '', ...args
-    }, { timeoutMs: 120000 }).catch(() => null)
+    // Orca refuses a whole request over one undefined field in it. Those are left out here, for every caller.
+    const payload = JSON.parse(JSON.stringify({ op, id: state.project?.id || '', key, scope: state.board?.scope || '', ...args }))
+    const send = () => window.orca.plugin.request('hive.cli', payload, { timeoutMs: 120000 }).catch(() => null)
+    // Serialize only competing original writes and snapshot handovers across webviews.
+    // A busy second window must recheck its revision, never queue an unseen edit.
+    const lock = navigator.locks && (op === 'note-save' || op === 'flow-create' && args.noteId)
+    const reply = lock ? await navigator.locks.request('hive-cli.notebook:' + key, { ifAvailable: true },
+      held => held ? send() : { ok: false, error: '另一窗口正在保存或交办，请稍后刷新核对。' }) : await send()
     if (reply?.ok) return reply
     const { error, unsure, recheck, changed, superseded, review } = reply || {}
     if (recheck && key === state.project?.key && (!args.key || args.key === key)) {
       state.stale = true
       setTimeout(lapse, 0, error) // Whoever asked has its say first. This line stays.
     }
-    const timeout = op === 'upgrade-apply' ? '未能确认升级结果。请重新检查版本和本地改动，避免重复操作。' :
+    const timeout = op === 'note-save' ? '未收到保存回执。请刷新核对本机记录。' :
+      op === 'upgrade-apply' ? '未能确认升级结果。请重新检查版本和本地改动，避免重复操作。' :
+      ['flow-create', 'flow-action'].includes(op) ? '未收到本机回执。请刷新核实这份 Work，勿重复交办。' :
       ['write', 'launch', 'work-answer', 'work-drop'].includes(op) ? '没等到回复，可能已经办成了。先看一眼飞书原单或 Orca 会话。' : '没等到回复，稍后再试一次。'
     throw Object.assign(new Error(error || timeout),
-      { sure: reply?.ok === false && !unsure, recheck, changed, superseded, review })
+      { sure: reply?.ok === false && !unsure, disconnected: !reply, recheck, changed, superseded, review })
   }
   /** The files this project was picked with have moved on. One line and one click, whichever part of the page noticed. */
   function lapse(text) {
@@ -171,22 +184,26 @@
   }
   const hum = () => {
     desk.setAttribute('aria-busy', String(state.busy || !!state.loading))
-    bar.querySelector('[aria-label="刷新"] svg')?.classList.toggle('spin', state.loading === true)
+    for (const svg of desk.querySelectorAll('.sync-time svg, .record-head [aria-label="刷新原单"] svg')) {
+      svg.classList.toggle('spin', state.loading === true)
+    }
   }
+  // A sheet can detach a button during a request and restore it later (e.g. Cancel edit).
+  // Unlock exactly the controls disabled here, even if they have left the document.
+  const locked = new Set()
   function busy(value) {
     state.busy = value
     hum()
-    for (const b of document.querySelectorAll('button, .settings-page :is(input, select, textarea)')) {
-      if (b.closest('.goals, [data-free]')) continue
-      if (value && !b.disabled) {
-        b.dataset.busy = '1'
-        b.disabled = true
-      } else if (!value && b.dataset.busy) {
-        delete b.dataset.busy
-        b.disabled = false
-      }
+    if (!value) {
+      for (const control of locked) control.disabled = false
+      locked.clear()
+      return ready()
     }
-    if (!value) ready()
+    for (const b of document.querySelectorAll('button, .settings-page :is(input, select, textarea)')) {
+      if (b.disabled || b.closest('.goals, [data-free]')) continue
+      locked.add(b)
+      b.disabled = true
+    }
   }
   function select(name, options, value, onChange) {
     const s = el('select')
@@ -256,10 +273,11 @@
       // Another branch of the same project stays on the page in view.
       const last = project.repo === p?.repo ? state.tab : drafts.get(draftKey(project))?.tab
       const tab = mainTabs.includes(last) ? last : 'mine'
-      held.clear()
-      Object.assign(state, { board: null, tab, dutyFilter: '', query: '', searching: false, stale: false, at: 0, agents: [], session: null })
+      Object.assign(state, { board: null, tab, ...clearFilters, query: '', searching: false, stale: false, at: 0, agents: [], session: null })
       opened.clear()
+      viewed.clear()
       facts.clear()
+      work.fold()
     }
     state.project = project
     sync.reset()
@@ -284,7 +302,7 @@
     lapse(project.name + ' 的 Hive 配置或版本变过，重新读取后接着用。')
   }
 
-  const blank = { ref: '', state: '', owner: '', by: '', due: '', since: '', role: '', note: '', hint: '', asker: '', level: '', place: '', chased: '',
+  const blank = { ref: '', state: '', owner: '', by: '', due: '', since: '', role: '', note: '', hint: '', asker: '', level: '', place: '', shelf: '', serves: '', chased: '',
     dated: '', actions: [], intents: [], states: [], must: [], scene: [], moves: [], waiting: [] } // What a row leaves out has nothing in it.
   let turn = 0
   /** A long list comes packed. One reply has a limit. */
@@ -310,14 +328,24 @@
     let reply, failed
     try {
       // Asked for by hand, every table is read. Otherwise only those that Lark says have changed.
-      reply = await request('board', { choose, quiet: !!quiet, full: !choose && !quiet && !message, open: [...new Set([...opened].map(mark => mark.split('/')[1]))] })
+      const read = () => request('board', { choose, quiet: !!quiet, full: !choose && !quiet && !message, open: [...viewed] })
+      try { reply = await read() } catch (error) {
+        // Orca can restart the worker while its new panel is reading the first page.
+        // Retry only that read, once. Never replay a launch, write, answer or switch to another project.
+        if (before || !error.disconnected || mine !== turn || message || changed || quiet) throw error
+        await new Promise(resolve => setTimeout(resolve, 750))
+        if (mine !== turn || state.project?.key !== key || state.stale || state.page !== 'desk') throw error
+        reply = await read()
+      }
       reply.rows = await unpack(reply.rows)
       reply.open ||= {}
       // One reply carries so much. What did not fit is read before anything is drawn, with any row he opened meanwhile,
       // so what is on screen is neither old nor blank. All in one request: Orca lets a panel make 120 in ten seconds.
-      for (let more; mine === turn && (more = reply.rows.map(row => row.key).filter(row => (openNow(row) || row === changed?.key) && !(row in reply.open))).length;) {
+      for (let more; mine === turn && (more = reply.rows.map(row => row.key).filter(row => (viewed.has(row) || row === changed?.key) && !(row in reply.open))).length;) {
         const { open } = await request('detail', { rows: more, scope: reply.scope }).catch(() => ({}))
-        Object.assign(reply.open, open || Object.fromEntries(more.map(row => [row, null])))
+        const received = Object.keys(open || {}).filter(key => more.includes(key))
+        if (!received.length) for (const key of more) reply.open[key] = null
+        else for (const key of received) reply.open[key] = open[key]
       }
     } catch (error) { failed = error }
     if (mine !== turn) return
@@ -346,18 +374,21 @@
     if (choose) library.remember(state.project)
     const { open, ...data } = reply
     data.rows = data.rows.map(row => ({ ...blank, ...row }))
+    // A personal save may have completed while a large Feishu response was being unpacked.
+    if (before?.notebook?.version > data.notebook?.version) data.notebook = before.notebook
     const face = b => JSON.stringify({ ...b, work: { ...b.work, captured: '' } })
     const old = quiet && before && face(before)
     // The same object, so a reply that is on its way still counts.
     state.board = Object.assign(before || {}, { unread: false, missing: [], light: false }, data)
     Object.assign(state, { agents: data.agents, session: data.session, stale: false, at: Date.now() })
-    if (!quiet) held.clear()
     work.settle()
     work.place()
     facts.clear()
     for (const [row, fields] of Object.entries(open)) if (fields) facts.set(row, fields)
     const same = quiet && old === face(state.board)
     const now = message && changed !== null && written(message, changed)
+    // What he has just dealt with goes to its next list folded.
+    if (now && changed?.groups[state.tab] && !now.groups[state.tab]) opened.delete(state.tab + '/' + now.key)
     if (!quiet) tell(message && changed ? message.replace(/。$/, '') + moved(changed, now) : message, 'good', (now || changed)?.url)
     else if (!same && !clock && notice.querySelector('.good')) steady(() => notice.replaceChildren(), true) // It is about the page as it was.
     if (state.page === 'desk' && !same) render(quiet)
@@ -377,7 +408,6 @@
       if (state.loading === 'clock') state.loading = 'quiet' // So is what is being read.
     }
     if (state.loading) return
-    for (const row of state.board.rows) if (row.groups[state.tab] && opened.has(state.tab + '/' + row.key)) held.set(row.key, row.groups[state.tab])
     if (back) work.quiet() // This computer answers at once. Lark takes a while.
     if (Date.now() - state.tried > 20000) refresh(false, '', undefined, back ? true : 'clock')
   }
@@ -389,10 +419,13 @@
     document.addEventListener(name, () => { hands = Date.now() }, true)
   }
   /** He is at it: a window open, an answer half written, words selected, or his hand here within ten seconds. */
-  const inHand = () => dialog.open || document.hasFocus() && !!document.activeElement.closest('#list .duty-answer') ||
+  const inHand = () => dialog.open || document.hasFocus() && !!document.activeElement.closest('#list .duty-answer, #list .work-fold :is(textarea, input, select)') ||
     Date.now() - hands < (getSelection().isCollapsed ? 10000 : 120000)
   setInterval(() => {
-    if (state.board?.light && Date.now() - state.tried > gap * 60000 - 5000 && !inHand()) glance()
+    const b = state.board
+    if (!b || state.loading || document.hidden || state.busy || dialog.open || state.page !== 'desk') return
+    if ((b.light || b.flowPolicy?.discovery) && Date.now() - state.tried > gap * 60000 - 5000 && !inHand()) glance()
+    else if (!inHand() && b.work?.rows?.some(r => r.flow && !r.closed && (r.inFlight || !r.attention))) work.quiet()
   }, 10000)
 
   /** The record a message is about: the one acted on, or a new one by its number. */
@@ -402,23 +435,50 @@
     return row ? rows.find(r => r.key === row.key || r.ref && r.ref === row.ref && r.kind === row.kind)
       : rows.filter(r => r.ref && message.includes(r.ref)).sort((a, b) => b.ref.length - a.ref.length)[0]
   }
+  // The bars float over the list, which scrolls under them. It keeps clear of both by as much as they are high now.
+  const above = document.querySelector('#above')
+  function clear() {
+    for (const [name, bar] of [['--above', above], ['--below', footer]]) {
+      const high = bar.offsetHeight + 'px'
+      if (desk.style.getPropertyValue(name) !== high) desk.style.setProperty(name, high)
+    }
+  }
+  if (window.ResizeObserver) for (const bar of [above, footer]) new ResizeObserver(clear).observe(bar)
+  /** The part of the list between the bars. */
+  function frame() {
+    clear()
+    const box = list.getBoundingClientRect(), top = box.top + above.offsetHeight, bottom = box.bottom - footer.offsetHeight
+    return { top, bottom, height: bottom - top }
+  }
   const inList = row => [...list.querySelectorAll('.item')].find(node => node.dataset.row === row.key)
   function inView(row) {
-    const box = inList(row)?.getBoundingClientRect(), frame = list.getBoundingClientRect()
-    return box?.height > 0 && box.top >= frame.top && box.top < frame.bottom - 20
+    const box = inList(row)?.getBoundingClientRect(), { top, bottom } = frame()
+    return box?.height > 0 && box.top >= top && box.top < bottom - 20
   }
   function reveal(row) {
-    state.dutyFilter = ''
-    if (!row.groups[state.tab]) state.tab = Object.keys(tabs).find(id => row.groups[id])
+    Object.assign(state, clearFilters)
+    if (!row.groups[state.tab]) {
+      const target = Object.keys(tabs).find(id => row.groups[id])
+      if (!target) {
+        const item = work.linked(row)
+        return item && work.open(item)
+      }
+      state.tab = target
+    }
     state.query = ''
     state.searching = false
-    opened.add(state.tab + '/' + row.key)
+    if (!row.history) {
+      opened.add(state.tab + '/' + row.key)
+      viewed.add(row.key)
+    }
     render()
     const item = inList(row)
     if (!item) return
-    if (item.closest('[hidden]')) item.closest('.group').querySelector('.group-name').click()
-    item.scrollIntoView({ block: 'center' })
-    item.querySelector('.summary').focus({ preventScroll: true })
+    for (let shut; (shut = item.closest('[hidden]'));) shut.closest('.group').querySelector('.group-name').click()
+    item.scrollIntoView({ block: item.offsetHeight > frame().height ? 'start' : 'center' })
+    const line = item.querySelector('.summary')
+    line.focus({ preventScroll: true })
+    if (row.history) line.click()
   }
 
   let block, restoreScroll = 0
@@ -449,11 +509,57 @@
   }
   const extras = window.hiveExtras({ el, button, select, teamForm })
   const prefs = window.hivePrefs({ state, el, button, select, request, busy, teamForm, repairForm, extras, show, dialog, renewed: project => renewed(project, true), changed: () => block?.repaint() })
-  const duty = window.hiveDuty({ state, el, icon, external, request, show, dialog, filter: dutyFilter, changed: dutyChanged })
+  function followRecord(record) {
+    if (!record || !state.board?.flowPolicy || state.stale || state.project?.taskCopy) return ''
+    const owner = state.board.work?.rows.find(w => w.flow && w.records?.includes(record.id) &&
+      (!w.closed || w.phase === 'delivered' && record.closed))
+    return owner ? button('查看 Work · ' + owner.id, 'link', () => work.open(owner)) :
+      button('用 Work 跟进 · ' + record.title, 'link', () => flow.create({ record }), '用 Work 跟进')
+  }
+  function shiftTicket(key, fingerprint) {
+    return fingerprint && state.board?.work?.rows.flatMap(r => r.receipts || [])
+      .find(r => r.ref === key && r.fingerprint === fingerprint)
+  }
+  const duty = window.hiveDuty({ state, el, icon, external, request, show, dialog, shut, configure: () => flow.configure(), patrol: async () => { if (state.page === 'settings') await closeSettings(); return flow.patrol() }, changed: dutyChanged,
+    follow: item => followRecord(shiftTicket(item.key, item.fingerprint)) })
   const environment = window.hiveEnvironment({ state, el, button, request, busy, tell, show, dialog, choose, settings,
     refresh: () => refresh(), discover: () => library.discover(true) })
-  const goals = window.hiveGoals({ state, el, request, show, dialog, select, changed: () => work.load() })
-  const work = window.hiveWork({ state, el, button, icon, group, hit, tooLong, request, show, dialog, busy, tell, render, taskTools, held, goals,
+  const goals = window.hiveGoals({ state, el, request, show, dialog, select, changed: () => work.load(),
+    follow: g => followRecord({ id: 'goal:' + g.id, title: (g.responsibility?.name || '项目目标') + ' · ' + g.id }) })
+  const notebook = window.hiveNotebook({ state, el, button, icon, select, request, busy, show, dialog, field, textField, tooLong,
+    categories, quickRecords, currentDraft, store, ready, discuss, linked: row => work.linked(row), openWork: item => work.open(item),
+    create: args => flow.create(args), useMemory: async material => {
+      await closeSettings()
+      return flow.create({ material })
+    },
+    changed: item => {
+      Object.assign(state, clearFilters, { query: '', searching: false })
+      const tab = item.closed ? 'results' : work.linked({ workRow: item.key }) ? 'work' : 'mine'
+      const group = item.closed ? '本机已完成' : '本机待处理'
+      delete folds[state.project.repo + '\nworks/' + tab + '/' + group]
+      turnTo(tab)
+    } })
+  const flow = window.hiveFlow({ state, notebook, el, button, icon, external, request, show, dialog, busy, tell, select, refresh,
+    openDrafts: message => {
+      state.query = ''
+      state.searching = false
+      turnTo('drafts')
+      if (message) tell(message)
+    },
+    pendingWork: () => work.attention(), duty, discuss: (...args) => discuss(...args), conversations: () => work.discussions(),
+    linked: row => work.linked(row) || shiftTicket(row.ref, row.fingerprint), openWork: item => work.open(item),
+    authorized: (row, text) => taskForm('handle', row, null, { text }),
+    changed: async (item, message) => {
+      if (state.page === 'settings') return settings()
+      if (item) { // Only to where he does not stand already.
+        state.query = ''
+        state.searching = false
+        Object.assign(state, clearFilters)
+        turnTo(item.closed ? 'results' : item.phase === 'draft' ? 'drafts' : 'work')
+      }
+      await work.load(message)
+    } })
+  const work = window.hiveWork({ state, list, shut, foldUp, makeRoom, steady, el, button, glyph, icon, group, hit, tooLong, request, show, dialog, busy, tell, render, taskTools, goals, flow, duty, shiftTicket,
     shelf, store, upgradeReport: id => upgrades.report(state.project.id, id), waiting: name => {
       const task = state.board.config?.waiting?.find(item => item.name === name)
       return task && prefs.waiting(task, switchForm, true)
@@ -553,8 +659,8 @@
       if (models.length) holder.append(row('模型', 'model', [['', '默认'], ...models.map(m => [m.id, m.name])]))
       if (efforts.length) holder.append(row('推理强度', 'effort', [['', '默认'], ...efforts.map(e => [e, e])]))
       hint.replaceChildren(el('p', 'hint', '会话工具管所有会话。' +
-        (models.length ? '模型和强度只管没设岗位的，比如右下角新开的。' : '') + '单子上的按钮按岗位用模型',
-      ...(roles.length ? ['，', button('去岗位管理改', 'link', () => top.querySelector('[data-target="models"]').click())] : []), '。'))
+        (models.length ? '模型和强度只管没设岗位的，比如未指定岗位的新会话。' : '') + '单子上的按钮按岗位用模型',
+      ...(roles.length ? ['，', button('去岗位管理改', 'link', () => list.querySelector('[data-target="models"]').click())] : []), '。'))
       if (roles.length && !roles.some(item => item.defaults[value.agent])) hint.append(el('p', 'warn hint',
         '这个工具没有岗位预设。没单独设过的岗位都用它自己的默认模型。'))
     }
@@ -581,7 +687,8 @@
           '保留原件与未提交工作，不代签、不删改旧稿、不提交、不发布、不写飞书。没有知识库工具时只给整理建议。')
     input.rows = 6
     if (readOnly || maintain) input.readOnly = true
-    finish(form, 'chat', { launch: true, preset: readOnly || maintain ? 'documents' : 'assistant',
+    finish(form, 'chat', { launch: true, knowledge: readOnly ? 'check' : maintain ? 'maintain' : 'fill',
+      preset: readOnly || maintain ? 'documents' : 'assistant',
       submit: readOnly ? '开始检查' : '确认交办' })
     input.setSelectionRange(0, 0)
     input.scrollTop = 0
@@ -590,11 +697,12 @@
 
   async function settings(initial) {
     const p = state.project, board = state.board
-    if (state.page !== 'upgrades') restoreScroll = atTop() ? 0 : list.scrollTop
+    if (state.page === 'desk') restoreScroll = atTop() ? 0 : list.scrollTop
     state.page = 'settings'
     footer.replaceChildren()
-    top.replaceChildren(el('div', 'bar', glyph('返回工作台', 'back', closeSettings),
-      el('h1', 'fill', '项目设置'), el('small', 'hive-version', 'Hive ' + state.pluginVersion)))
+    const back = button('返回工作台', 'link', () => leave(), icon('back'), tabs[state.tab])
+    const heading = el('h1', '', '项目设置')
+    top.replaceChildren(el('div', 'page-head', back, heading))
     const development = el('div', 'development', library.development(p))
     const name = el('div', 'setting-row', icon('repo'), el('strong', 'fill', p.name))
     name.title = p.path
@@ -602,8 +710,7 @@
     const project = el('section', 'form', el('div', 'setting-list', name, development, update,
       board && button('项目版本', 'setting-row manage-projects link', () => {
         block = null
-        Object.assign(state, { tab: 'version', query: '', searching: false, dutyFilter: '' })
-        held.clear()
+        Object.assign(state, { tab: 'version', query: '', searching: false, ...clearFilters })
         render()
         list.scrollTop = 0
         views.querySelector('button').focus()
@@ -618,42 +725,73 @@
         board?.account && el('div', 'setting-row', el('span', 'fill', '飞书账号'), board.account),
         board?.url && el('div', 'setting-row', el('span', 'fill', '项目版本 ' + (board.version || '未设置')), external('飞书原表', board.url))))
     block = board && prefs.section()
-    const knowledge = window.hiveKnowledge({ state, el, button, icon, external, request, busy, show, dialog, assist: knowledgeForm })
+    const knowledge = window.hiveKnowledge({ state, el, button, icon, external, request, busy, show, dialog, assist: knowledgeForm, memory: board && notebook.library })
     const legacy = !p.managed && el('details', 'identity', el('summary', '', '其他方式 · 同步到 main'), sync.section)
-    const page = el('div', 'settings-page', project, environment.section, legacy, block?.node, knowledge.node,
-      state.agents.length > 0 && sessionDefaults(), identity)
+    const panes = el('nav', 'settings-index')
+    panes.setAttribute('aria-label', '设置分类')
+    const defaults = state.agents.length > 0 && sessionDefaults()
+    if (defaults) defaults.classList.add('session-defaults')
+    const page = el('div', 'settings-page', panes, project, environment.section, legacy, block?.node, knowledge.node, defaults, identity)
     list.replaceChildren(page)
-    if (board) {
-      const panes = el('nav', 'segments settings-panes')
-      panes.setAttribute('aria-label', '设置分类')
-      let visited = !initial
-      const activate = async id => {
-        page.dataset.current = id
-        for (const b of panes.children) b.setAttribute('aria-pressed', String(b.dataset.target === id))
-        list.scrollTop = 0
-        if (id === 'knowledge') return knowledge.load()
-        if (!visited) {
-          visited = true
-          await loadSettings()
-          if (!page.isConnected || page.dataset.current !== id) return
-        }
-        if (id === 'models' || id === 'skills') return block.loadSkills()
-      }
-      for (const [id, label] of [['general', '常规'], ['knowledge', '知识库'], ['models', '岗位管理'], ['skills', 'Skills'], ['tools', '测试与协作']]) {
-        const b = button(label, '', () => activate(id))
-        b.dataset.target = id
-        panes.append(b)
-      }
-      top.append(panes)
-      if (initial) {
-        panes.querySelector('[data-target="' + initial + '"]').focus()
-        return activate(initial)
-      }
-      activate('general')
+    let visited = false
+    const sections = {
+      general: ['常规', '版本、环境、飞书和工作区', 'settings'],
+      knowledge: ['知识库', '项目规范、原型、记忆与资料', 'book'],
+      models: ['岗位管理', '职责、模型、派工与审查', 'user'],
+      sessions: ['新会话', state.session && named(state.session) || '会话工具与默认模型', 'question'],
+      skills: ['Skills', '推荐、已装和个人技能', 'spark'],
+      tools: ['测试与协作', '圆桌讨论、增量测试与项目接入', 'sliders']
     }
-    list.scrollTop = 0
-    top.querySelector('button').focus()
-    if (board) return loadSettings()
+    function menu(title, text, symbol, go) {
+      return button(title, 'menu-line', go, icon(symbol), el('div', 'fill',
+        el('strong', '', title), el('small', '', text)), icon('right'))
+    }
+    async function activate(id = 'index') {
+      const index = id === 'index'
+      page.dataset.current = id
+      heading.textContent = index ? '项目设置' : sections[id][0]
+      back.replaceChildren(icon('back'), index ? tabs[state.tab] : '返回')
+      back.setAttribute('aria-label', index ? '返回工作台' : '返回项目设置')
+      list.scrollTop = 0
+      back.focus()
+      if (!board || index) return
+      if (id === 'knowledge') return knowledge.load()
+      if (id === 'sessions') return
+      if (!visited) {
+        visited = true
+        await loadSettings()
+        if (!page.isConnected || page.dataset.current !== id) return
+      }
+      if (id === 'models' || id === 'skills') return block.loadSkills()
+    }
+    function leave() {
+      const id = page.dataset.current
+      if (!board || id === 'index') return closeSettings()
+      activate()
+      panes.querySelector('[data-target="' + id + '"]')?.focus()
+    }
+    if (!board) {
+      panes.hidden = true
+      return activate('general')
+    }
+    const projectLink = menu(p.name, [p.branch || '当前工作区', board.scope ? '飞书已连接' : '未连接飞书'].join(' · '), 'cube', library.manage)
+    projectLink.setAttribute('aria-label', '管理项目')
+    projectLink.classList.add('project-link')
+    const policy = board.flowPolicy
+    const grade = ['', 'L1 按指令办', 'L2 先确认方案', 'L3 自主交付'][policy?.level || 1]
+    panes.append(projectLink, el('h2', '', '项目助理'),
+      menu('值守与授权', [duty.status(), policy?.unified ? grade : '需升级引擎', policy?.paused && '已暂停'].filter(Boolean).join(' · '), 'sliders', duty.settings),
+      menu('办理模板', '调整项目助理可选的办理步骤', 'sheets', flow.templates),
+      el('h2', '', '项目与团队'))
+    for (const [id, values] of Object.entries(sections)) {
+      if (id === 'sessions' && !defaults) continue
+      const b = menu(...values, () => activate(id))
+      b.dataset.target = id
+      panes.append(b)
+    }
+    if (state.pluginVersion) panes.append(el('small', 'hive-version', 'Hive ' + state.pluginVersion))
+    return activate(initial && sections[initial] ? initial : 'index')
+
     async function loadSettings() {
       busy(true)
       try {
@@ -677,7 +815,7 @@
   }
 
   // The lines above the list keep their nodes, so a redraw takes neither the cursor nor half a word out of the search field.
-  const bar = el('div', 'bar'), info = el('div', 'flex subbar'), views = el('div', 'tabs'), stamp = el('small', 'cut'), finder = el('input')
+  const bar = el('div', 'bar works-head'), views = el('div', 'tabs'), stamp = el('small', 'cut'), finder = el('input')
   Object.assign(finder, { type: 'search', placeholder: '在当前视图搜索标题、编号、负责人', oninput: () => {
     state.query = finder.value
     renderList()
@@ -689,44 +827,47 @@
     state.query = ''
     heading()
     renderList()
-    ;(open ? finder : views.querySelector('[aria-expanded]')).focus()
+    ;(open ? finder : bar.querySelector('[aria-label="搜索事项"]')).focus()
   }
   /** Every word has to be somewhere in it, in any order. DB017 finds DB-017. */
   function hit(...texts) {
     const all = texts.join(' ').toLowerCase(), bare = text => text.replace(/(?<=[a-z])[-.]|#/g, '') // 0.2 is a version. It is no part of NO.020.
     return state.query.toLowerCase().split(/\s+/).every(word => all.includes(word) || bare(word) && bare(all).includes(bare(word)))
   }
-  // Keep one owner for each list row. A duty question can refer to a record that Lark
-  // filed under another view, or to something with no board record (e.g. a PR).
-  const filed = (tab, row) => row.groups[tab] && !folded.has(tab + '/' + row.groups[tab])
-  const searchable = r => hit(r.title, r.ref, r.owner, r.by, r.role, r.state, r.kind, r.place)
+  /** Done or asked by somebody who cannot go on until he says so. */
+  const awaited = row => ['有人在催', '等我回复', '等我看回复', '等我确认', '等我验收', '往期等我验收', '修好了，等你看'].includes(row.groups.mine)
+  /** The folded group for a requirement of his that is not in this version. What waits for his word now is never in one. */
+  const shelved = row => !row.shelf || work.asks(row) ? ''
+    : ['需求池', '没排版本'].includes(row.shelf) ? row.shelf : '版本 ' + row.shelf
+  // Classify by responsibility independently of the source table's workflow.
+  // An actionable question takes its original with it, never a second copy of a Work.
   function queue(tab, search = false) {
-    const b = state.board, dutyRows = duty.match(b.rows)
-    const tickets = dutyRows[tab] || []
-    const represented = new Set(tickets.map(t => t.row).filter(Boolean))
-    if (tab === 'mine') {
-      // Never hide an actual deadline, verification or request for a reply behind a pickup.
-      for (const { row } of dutyRows.work) {
-        if (row && ['我的待办', '调研', '待处理 Bug', '可开工'].includes(row.groups.mine) && !work.asks(row)) represented.add(row)
-      }
+    const b = state.board
+    const tickets = duty.match(b.rows)
+    const visible = ({ row, item }) => (!row || !work.owns(row)) && (!item.ask || duty.answerable(item))
+    const mine = tickets.mine.filter(visible)
+    const feedback = mine.filter(({ item }) => item.ask && duty.answerable(item))
+    const notices = mine.filter(t => !feedback.includes(t))
+    const active = tickets.work.filter(visible)
+    const represented = new Set([...feedback, ...active, ...notices].map(t => t.row).filter(Boolean))
+    const matches = row => hit(row.title, row.ref, row.owner, row.by, row.role, row.state, row.kind, category(row), row.place, row.serves)
+    const priority = tab === 'mine' ? notices : tab === 'work' ? [...feedback, ...active] : []
+    return {
+      personal: ['mine', 'results'].includes(tab) ? notebook.rows().filter(r => (tab === 'mine' ? !r.history && !work.linked(r) : r.history) &&
+        (!search || matches(r))) : [],
+      rows: b.rows.filter(r => r.groups[tab] && (tab === 'version' || tab === 'results' || !represented.has(r)) && (!search || matches(r))),
+      priority: priority.filter(({ item, row }) => !search || row && matches(row) || duty.matches(item, hit)),
+      feedback: feedback.length
     }
-    const rows = b.rows.filter(r => r.groups[tab] && !represented.has(r) && (!search || searchable(r)))
-    const priority = tickets.filter(({ item, row }) => !search || (row && searchable(row)) || duty.matches(item, hit))
-    return { rows, priority }
   }
-  function count(tab) {
-    const { rows, priority } = queue(tab)
-    return priority.length + rows.filter(r => filed(tab, r)).length +
-      (tab === 'work' ? remaining(state.board).length + work.count(priority) : 0)
-  }
-  function dutyFilter(id) {
-    state.query = ''
-    state.searching = false
-    turnTo(id, state.dutyFilter === id ? '' : id)
+  function count(tab, search = false) {
+    const { rows, priority, personal } = queue(tab, search)
+    const now = row => tab !== 'mine' || search || !row || !shelved(row) // As the list shows them: a search opens everything.
+    return priority.filter(t => now(t.row)).length + personal.length + rows.filter(now).length + work.rows(tab, search).length + (tab === 'drafts' ? flow.saved(search ? hit : undefined).length : 0)
   }
   function dutyChanged() {
     // Don't replace the composer, a half-typed answer or the search field on a timer.
-    const editing = document.activeElement.closest('#list .duty-answer')
+    const at = document.activeElement, editing = at.closest('#list .duty-answer') || at.matches('textarea, input, select') && at.closest('#list .work-fold')
     if (editing) {
       editing.onfocusout = event => {
         if (editing.contains(event.relatedTarget)) return
@@ -754,14 +895,20 @@
     return (state.at >= midnight - 86400000 ? '昨天 ' : (at.getMonth() + 1) + '-' + at.getDate() + ' ') +
       at.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' 更新'
   }
-  const date = () => { stamp.textContent = [state.board?.actor || '本机项目', age()].filter(Boolean).join(' · ') }
+  function date() {
+    const at = new Date(state.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+    stamp.textContent = state.stale || !state.at || age() === '刷新中' || state.board?.unread || state.board?.missing.length ? age() : state.board?.scope ? at + ' 同步' : '刷新'
+    stamp.title = [state.board?.actor, age()].filter(Boolean).join(' · ')
+  }
   setInterval(date, 30000)
 
   /** Redraws an area and gives the keyboard back to the control of the same name in it. */
   function redraw(area, draw) {
-    const at = document.activeElement, label = area.contains(at) && at.getAttribute('aria-label')
+    const at = document.activeElement, inside = area.contains(at), label = inside && at.getAttribute('aria-label')
     const spot = label && at.closest('[data-spot]')?.dataset.spot
     draw()
+    // What is unfolded keeps its nodes, but moving them drops the cursor.
+    if (inside && at.isConnected && document.activeElement !== at) at.focus({ preventScroll: true })
     if (!label || at.isConnected) return
     const home = spot && [...area.querySelectorAll('[data-spot]')].find(node => node.dataset.spot === spot)
     for (const node of (home || area).querySelectorAll('[aria-label]')) {
@@ -769,59 +916,92 @@
     }
   }
 
+  let lastTab = 'mine'
   function heading() {
     const p = state.project, b = state.board
     work.place()
-    if (bar.parentNode !== top) top.replaceChildren(bar, info, environment.node, sync.node, duty.node, views, finder)
-    info.hidden = views.hidden = !b
+    if (bar.parentNode !== top) top.replaceChildren(bar, environment.node, sync.node, duty.node, views, finder)
+    views.hidden = !b
     finder.hidden = !b || !state.searching
     if (finder.value !== state.query) finder.value = state.query
     duty.sync()
-    const pending = b && count('mine')
-    // The project menu hangs off this line. While it is open, leave it.
+    const secondary = !mainTabs.includes(state.tab)
+    if (!secondary) lastTab = state.tab
     if (!bar.querySelector(':popover-open')) redraw(bar, () => {
-      const again = glyph('刷新', 'refresh', () => state.stale ? library.renew() : state.loading !== true && refresh(!state.board))
-      if (state.loading === true) again.firstChild.classList.add('spin')
-      bar.replaceChildren(...library.selector(p, pending || null), el('div', 'fill'), again, glyph('项目设置', 'settings', settings))
+      const toggle = free(glyph('搜索事项', 'research', () => seek(!state.searching)))
+      toggle.setAttribute('aria-expanded', String(state.searching))
+      const history = glyph('最近讨论与草稿', 'history', recent)
+      history.classList.toggle('dot', !!b && (work.count('drafts') > 0 || work.discussions().some(c => ['blocked', 'waiting'].includes(c.live))))
+      const gear = glyph('项目设置', 'settings', settings)
+      if (b && prefs.stale()) {
+        gear.classList.add('dot')
+        gear.setAttribute('aria-label', '项目设置 · 团队预设有更新')
+      }
+      const archive = glyph('已完成', 'archive', () => turnTo('results'))
+      archive.setAttribute('aria-pressed', String(state.tab === 'results'))
+      bar.replaceChildren(el('h1', 'brand', icon('hive'), 'Hive'), el('span', 'divider', '/'),
+        ...library.selector(p), el('div', 'fill'), el('div', 'bar-tools', ...(b ? [history, toggle, archive] : []), gear))
     })
     if (!b) return
-    if (prefs.stale()) {
-      const gear = bar.querySelector('[aria-label="项目设置"]')
-      gear?.classList.add('dot')
-      gear?.setAttribute('aria-label', '项目设置 · 团队预设有更新')
-    }
     date()
-    redraw(info, () => info.replaceChildren(stamp,
-      el('span', 'fill'), b.url ? external('飞书原表', b.url) : ''))
-    info.title = p.branch + (b.account ? ' · 飞书 ' + b.account : '')
-    const controls = el('nav', state.tab === 'version' ? 'flex version-nav fill' : 'segments fill')
+    const controls = el('nav', secondary ? 'flex version-nav fill' : 'desk-tabs')
     controls.setAttribute('aria-label', '工作台视图')
-    if (state.tab === 'version') {
-      controls.append(free(button('返回工作台', 'link', () => turnTo('mine'), icon('back'), '返回工作台')), el('strong', '', tabs.version))
+    if (secondary) {
+      controls.append(free(button('返回工作台', 'link', () => turnTo(lastTab), icon('back'), tabs[lastTab])),
+        el('strong', '', tabs[state.tab]))
     } else {
+      const waiting = work.waitingCount() + queue('work').feedback, pair = el('div', 'desk-switch')
       for (const id of mainTabs) {
-        const label = tabs[id], number = id === 'mine' ? pending : count(id)
-        const tab = free(button(label, '', () => turnTo(id), label, number > 0 && el('em', '', number)))
-        tab.title = label + ' · ' + number
+        const label = tabs[id], number = count(id)
+        const tab = free(button(label, 'desk-tab', () => turnTo(id), label, el('em', '', number),
+          id === 'work' && waiting > 0 && el('span', 'badge warn', waiting + ' 件等我')))
+        const detail = number + ' 件' + (id === 'work' && waiting ? '，' + waiting + ' 件等我' : '')
+        tab.title = label + ' · ' + detail
+        tab.setAttribute('aria-description', detail)
         tab.setAttribute('aria-pressed', String(id === state.tab))
-        controls.append(tab)
+        pair.append(tab)
       }
+      const filter = glyph('筛选事项', 'filter', filters)
+      filter.classList.toggle('dot', !!(state.tab === 'mine' ? state.urgent : state.liveFilter))
+      controls.append(pair, filter)
     }
-    const toggle = free(glyph('搜索事项', 'search', () => seek(!state.searching)))
-    toggle.setAttribute('aria-expanded', String(state.searching))
-    redraw(views, () => views.replaceChildren(controls, toggle))
+    redraw(views, () => views.replaceChildren(controls))
   }
-  function turnTo(id, filter = '') {
+  function turnTo(id) {
     state.tab = id
-    state.dutyFilter = filter
-    if (held.size) {
-      held.clear()
-      work.place()
-    }
     if (!state.stale && !state.busy) tell('')
     heading()
     renderList()
+    renderComposer()
     list.scrollTop = raised = 0
+  }
+  function recent() {
+    const item = (label, name, click, n) => button(label, 'menu-line', () => { dialog.close(); return click() },
+      icon(name), el('span', 'fill', label), n != null && el('small', '', n), icon('right'))
+    show(el('div', 'form quick-menu', el('div', 'flex', el('h2', 'fill', '最近讨论与草稿'), glyph('关闭', 'close', () => dialog.close())),
+      item('最近讨论', 'question', work.history, work.discussions().length),
+      item('草稿', 'pencil', () => turnTo('drafts'), work.count('drafts')),
+      item('等同事', 'user', () => turnTo('sent'), count('sent')),
+      state.board.tables.includes('待办') && item('交给同事', 'todo', () => recordForm('assign')),
+      item('项目版本', 'sheets', () => turnTo('version')),
+      item('新建 Hive 会话', 'newChat', () => chatForm()),
+      state.board.url && external('飞书原表', state.board.url)))
+  }
+  function filters() {
+    const mine = state.tab === 'mine'
+    const options = mine ? ['全部事项', '今天到期或逾期'] : ['全部事项', '助理反馈', '进行中', '等待外部']
+    const selected = mine ? Number(state.urgent) : Math.max(0, options.indexOf(state.liveFilter))
+    const fields = options.map((text, i) => {
+      const b = button(text, 'menu-line', () => {
+        if (mine) state.urgent = !!i
+        else state.liveFilter = i ? text : ''
+        dialog.close()
+        turnTo(state.tab)
+      }, el('span', 'fill', text), i === selected && icon('check'))
+      b.setAttribute('aria-pressed', String(i === selected))
+      return b
+    })
+    show(el('div', 'form quick-menu', el('div', 'flex', el('h2', 'fill', '筛选事项'), glyph('关闭', 'close', () => dialog.close())), fields))
   }
 
   /** `quiet`: he did not ask for it, so what he points at or has open does not move. */
@@ -837,21 +1017,22 @@
   /** What is in view, first what he is looking at: the row under the pointer, else one he has open, else the one nearest the
    * middle. The first two are `his`, one he has open until he has not touched the panel for five minutes. */
   function sight() {
-    const frame = list.getBoundingClientRect(), here = Date.now() - hands < 300000
+    const { top, bottom } = frame(), here = Date.now() - hands < 300000
     return [...list.querySelectorAll('[data-spot]')].map(node => {
-      const box = node.getBoundingClientRect(), over = node.matches('.item:hover'), open = node.matches('.item.open')
+      const box = node.getBoundingClientRect(), over = node.matches(':is(.item, .work-entry):hover'), open = node.matches(':is(.item, .work-entry).open')
       return { spot: node.dataset.spot, box, his: over || open && here,
-        far: (over ? 0 : open ? 1e6 : 2e6) + Math.abs(box.top + box.bottom - frame.top - frame.bottom) }
-    }).filter(({ box }) => box.height && box.bottom > frame.top && box.top < frame.bottom).sort((a, b) => a.far - b.far)
+        far: (over ? 0 : open ? 1e6 : 2e6) + Math.abs(box.top + box.bottom - top - bottom) }
+    }).filter(({ box }) => box.height && box.bottom > top && box.top < bottom).sort((a, b) => a.far - b.far)
   }
   /** What he is looking at stays where it was on screen, whatever came or went around it. `still` holds a row of his at the
    * top of the list as well, and on blank space where it cannot scroll that far. */
   function steady(draw, still) {
     const before = list.scrollTop, top = atTop(), seen = sight()
     draw()
+    clear()
     list.scrollTop = before
     raised = 0
-    const now = new Map([...list.querySelectorAll('[data-spot]')].map(node => [node.dataset.spot, node]))
+    const now = new Map([...list.querySelectorAll('[data-spot]')].filter(node => node.offsetHeight).map(node => [node.dataset.spot, node])) // One folded away has no place to hold.
     const { spot, box, his } = seen.find(({ spot }) => now.has(spot)) || {}
     const hold = still && his
     if (!spot || top && !hold && (still || !before)) {
@@ -897,82 +1078,148 @@
       return
     }
     const welcome = library.introduction()
-    if (welcome) list.append(welcome)
+    const localSetup = welcome?.classList.contains('local-setup')
+    if (welcome && !localSetup) list.append(welcome)
     if (b.unread) {
       list.append(el('section', 'start', el('h2', '', '飞书里的单子没读到'), b.warnings.map(w => el('p', 'warn', w)),
         el('div', 'tools', button('重新读取', 'primary', () => refresh()))))
     } else if (b.warnings.length) {
       const alerts = el('details', 'start warn', el('summary', '', b.missing.length ? b.missing.join('、') + '没读到，数字不全' : '有 ' + b.warnings.length + ' 项没读全'),
         b.warnings.map(w => el('p', 'hint', w)))
-      alerts.open = b.warnings.length < 3
+      alerts.open = !!b.scope && b.warnings.length < 3
       list.append(alerts)
     }
     const query = state.query.trim()
-    const { rows, priority } = queue(tab, Boolean(query))
-    const focus = state.dutyFilter === tab
-    if (priority.length) {
-      const heading = tab === 'mine' ? '值班转来' : duty.workLabel()
-      const section = group(heading, priority.map(({ row, item }) => row ? rowView(row, item) : duty.unlinked(item)), Boolean(query || focus))
-      section.classList.add('duty-group')
-      list.append(section)
-    }
-    if (focus) {
-      if (!priority.length) list.append(el('p', 'empty', '没有匹配的值班事项'))
-      list.append(free(button('查看全部' + tabs[tab], 'link duty-all', () => turnTo(tab), '查看全部' + tabs[tab], icon('down'))))
+    const { rows, priority, personal } = queue(tab, !!query)
+    const refreshButton = button('刷新', 'link sync-time', () => state.stale ? library.renew() : state.loading !== true && refresh(),
+      tab === 'mine' ? stamp : el('span', '', '刷新'), icon('refresh', state.loading === true))
+    if (tab === 'mine') {
+      const local = personal.filter(r => !state.urgent || r.due && r.due <= b.today)
+      const related = new Map(priority.filter(t => t.row).map(t => [t.row, t.item]))
+      const notices = priority.filter(t => !t.row)
+      const offline = !b.scope && !b.tables.length && !rows.length && !related.size
+      if (offline && localSetup && !personal.length && !priority.length && !state.urgent && !state.kind && !b.notebook?.issue) {
+        const graphic = icon('first')
+        graphic.setAttribute('viewBox', '0 0 120 84')
+        list.append(el('section', 'empty first-task', graphic, el('h2', '', '从一件小事开始'),
+          el('p', '', '可以先记一件事，或跟项目助理讨论。需要持续跟进时，再新建 Work。')),
+          welcome, el('div', 'tools work-bar', refreshButton))
+        return
+      }
+      const listed = new Set([...related.keys(), ...rows]) // In the order of the board, which is by date.
+      const filtered = offline ? local : b.rows.filter(row => listed.has(row)).filter(row => !state.urgent || row.late || row.due && row.due === b.today)
+      const ofKind = row => !state.kind || category(row) === state.kind
+      // What is searched for, or due today, is listed wherever it belongs.
+      const away = row => query || state.urgent ? '' : shelved(row)
+      const current = filtered.filter(row => !away(row)), shown = current.filter(ofKind)
+      const force = !!query || !!state.kind || state.urgent
+      const batch = group(offline ? '本机待处理' : '飞书待处理',
+        shown.map(row => offline ? notebook.card(row) : rowView(row, related.get(row))), force)
+      batch.querySelector('h2').append(refreshButton)
+      const body = batch.lastChild
+      if (!offline && shown.some(awaited)) {
+        // The nodes move, so a row is still drawn once and the types above filter both parts.
+        const nodes = [...body.querySelectorAll('.item')], spots = nodes.map(node => node.dataset.spot)
+        const part = (name, own) => group(name, nodes.filter((_, i) => awaited(shown[i]) !== own), force)
+        body.replaceChildren(part('等我确认', false), ...(shown.every(awaited) ? [] : [part('要我做的', true)]))
+        nodes.forEach((node, i) => { node.dataset.spot = spots[i] }) // The same spot with and without parts, so the list holds still between them.
+      }
+      const choices = el('div', 'categories')
+      for (const kind of ['', ...Object.keys(categories)]) {
+        const n = kind ? current.filter(r => category(r) === kind).length : current.length
+        const name = kind || '全部'
+        const choice = free(button(name, '', () => {
+          state.kind = kind
+          redraw(list, renderList)
+          list.scrollTop = raised = 0
+        }, name, el('span', '', n)))
+        choice.setAttribute('aria-pressed', String(state.kind === kind))
+        choice.setAttribute('aria-description', n + ' 件')
+        choices.append(choice)
+      }
+      if (!offline || personal.length) body.prepend(choices)
+      if (state.urgent) body.prepend(button('清除到期筛选', 'link', () => { state.urgent = false; turnTo(tab) }, '今天到期或逾期', icon('close')))
+      if (!shown.length && (offline || !b.unread)) {
+        const message = state.urgent || state.kind && (offline || state.kind !== '需求') ? '没有符合筛选的事项' : offline ? '点「记事项」保存在本机，也可以直接讨论或新建 Work。' :
+          b.missing.length ? '读到的表里没有待处理事项' : state.kind === '需求' && b.version ? '本版 ' + b.version + ' 没有等你处理的需求' : '暂时没有待处理的事项'
+        if (offline || !local.length || state.kind) body.append(query ? elsewhere(tab) : el('p', 'empty', message))
+        if (offline && !welcome && !b.unread) body.append(button('配环境与飞书', 'link', setupForm))
+      }
+      if (b.notebook?.issue) list.append(el('p', 'warn', b.notebook.issue))
+      list.append(batch)
+      if (!offline && local.length) list.append(group('本机待处理', local.map(notebook.card), !!query || state.urgent))
+      if (notices.length && !state.kind && !state.urgent) list.append(group('值守提醒', notices.map(({ item }) => duty.unlinked(item)), !!query))
+      const shelves = new Map()
+      for (const row of filtered.filter(row => away(row) && ofKind(row))) shelves.set(away(row), [...shelves.get(away(row)) || [], row])
+      const turn = ([, [row]]) => [...b.later || [], '没排版本', '需求池'].indexOf(row.shelf)
+      if (shelves.size) {
+        // One line for all of it. The versions are whatever the table has, so they are not headings of the desk.
+        const parts = [...shelves].sort((x, y) => turn(x) - turn(y)).map(([name, held]) => [name, held.map(row => rowView(row, related.get(row)))])
+        const later = group('以后的需求', parts.flatMap(([, nodes]) => nodes), !!state.kind, true)
+        later.lastChild.replaceChildren(...parts.map(([name, nodes]) => group(name, nodes, false, parts.length > 1)))
+        later.classList.add('later')
+        list.append(later)
+      }
+      const sent = queue('sent', !!query).rows
+      if (sent.length && !state.kind && !state.urgent) list.append(group('等同事', sent.map(row => rowView(row)), !!query))
+      if (localSetup) list.append(welcome)
       return
     }
-    const jobs = tab === 'work' ? remaining(b).filter(line => hit(line)) : []
-    if (tab === 'mine' && !query) work.notice(list)
-    const incompleteVersion = tab === 'version' && (!b.scope || b.missing.some(name => ['版本', '需求池'].includes(name)))
-    if (tab === 'version') list.append(incompleteVersion
-      ? el('p', 'hint', '未读到完整的飞书版本数据，暂不统计验收进度。')
-      : versionSummary(b.rows.filter(r => r.groups.version)))
-    if (tab === 'sent' || tab === 'work' || !b.rows.length && b.scope) {
-      const send = tab === 'sent'
-      const btn = button(send ? '交给同事' : '交给 Hive', 'primary', () => send ? recordForm('assign') : chatForm(false, currentDraft('chat')),
-        icon('add'), send ? '交给同事' : '交给 Hive')
-      btn.disabled = state.stale || send && !b.tables.includes('待办')
-      list.append(btn)
+    const visibleFilter = tab === 'work' && state.liveFilter
+    if (visibleFilter) list.append(button('清除进度筛选', 'link', () => { state.liveFilter = ''; turnTo(tab) }, visibleFilter, icon('close')))
+    const ticket = ({ row, item }) => row ? rowView(row, item) : duty.unlinked(item)
+    const records = work.renderList(list, query, priority.filter(t => t.item.ask).map(ticket), priority.filter(t => !t.item.ask).map(ticket))
+    if (tab === 'version') {
+      const incomplete = !b.scope || b.missing.some(name => ['版本', '需求池'].includes(name))
+      list.append(incomplete ? el('p', 'hint', '未读到完整的飞书版本数据，暂不统计验收进度。')
+        : versionSummary(b.rows.filter(r => r.groups.version)))
     }
-    const records = tab === 'work' && work.renderList(list, query, priority)
-    if (jobs.length) list.append(group('本机 CLI 任务', jobs.map(line => {
-      const name = line.match(/^([a-z0-9]+(?:-[a-z0-9]+)*)\s+→/)?.[1]
-      const waiting = b.config?.waiting?.find(task => task.name === name)
-      return el('div', 'job', waiting ? prefs.waiting(waiting, switchForm) : el('p', '', line),
-        name && !state.stale && taskTools(null, name))
-    })))
+    if (tab === 'sent' && b.tables.includes('待办')) {
+      const send = button('交给同事', 'primary', () => recordForm('assign'), icon('add'), '交给同事')
+      send.disabled = state.stale
+      list.append(send)
+    }
     const batches = new Map()
     for (const row of rows) {
-      let label = row.groups[tab]
-      if (tab === 'mine' && label === '可开工' && work.linked(row)?.reserved) label = '已有委托'
-      if (!batches.has(label)) batches.set(label, [])
-      batches.get(label).push(row)
+      const name = row.groups[tab]
+      if (!batches.has(name)) batches.set(name, [])
+      batches.get(name).push(row)
     }
-    for (const name of new Set([...priorities[tab], ...batches.keys()])) {
+    for (const name of new Set([...(tab === 'version' ? versions : []), ...batches.keys()])) {
       if (batches.has(name)) list.append(group(name, batches.get(name).map(row => rowView(row)), Boolean(query)))
     }
-    if (jobs.length || rows.length || records || priority.length) return
-    if (query) return list.append(elsewhere(tab))
-    if (welcome || b.unread || tab === 'work' && b.work?.warnings.length) return
-    const empty = { mine: '暂时没有等你处理的事', work: '暂时没有进行中的工作', sent: '暂无未完成的交办', version: '暂无本版记录' }
-    list.append(el('p', 'empty', b.missing.length ? '读到的表里没有' : empty[tab]))
+    if (personal.length) list.append(group('本机已完成', personal.map(notebook.card), !!query))
+    if (!rows.length && !records && !personal.length) {
+      const empty = { work: visibleFilter ? '没有符合筛选的 Work' : '交给助理的 Work 会在这里显示进度。', results: '暂无已完成事项',
+        sent: '暂无等同事处理的事项', version: '暂无本版记录', drafts: '保存的 Work 草稿会在这里显示。' }
+      list.append(query ? elsewhere(tab) : el('p', 'empty', empty[tab]))
+    }
+    if (tab === 'work') {
+      const jobs = remaining(b).filter(line => hit(line))
+      if (jobs.length && !visibleFilter) list.append(group('可接续的任务', jobs.map(line => {
+        const name = line.match(/^([a-z0-9]+(?:-[a-z0-9]+)*)\s+→/)?.[1]
+        const waiting = b.config?.waiting?.find(task => task.name === name)
+        return el('div', 'job', waiting ? prefs.waiting(waiting, switchForm) : el('p', '', line),
+          name && !state.stale && taskTools(null, name))
+      })))
+      list.append(el('div', 'tools work-bar', refreshButton, work.count('work') > 0 && button('查看进展摘要', 'link', work.recap, '进展摘要'),
+        !work.rows('work').some(e => e.row.id.startsWith('goal:')) && goals.entry(), b.flowPolicy && button('巡视', 'link', flow.patrol, icon('activity'), '巡视')))
+    } else list.append(el('div', 'tools work-bar', refreshButton,
+      tab === 'results' && b.work && el('small', '', '本机近期交件与已同步的飞书原单')))
   }
-  /** Nothing here goes by those words. Another view may have it, and Lark has what is closed. */
   function elsewhere(tab) {
-    const others = Object.entries(tabs).filter(([id]) => id !== tab).map(([id, label]) => {
-      const { rows, priority } = queue(id, true)
-      return [id, label, rows.length + priority.length + (id === 'work' ? remaining(state.board).filter(line => hit(line)).length + work.matches(priority) : 0)]
-    }).filter(([, , count]) => count)
-    if (others.length) return el('div', 'empty', el('p', '', '这里没有匹配的事项'), others.map(([id, label, count]) => free(button(label + '有 ' + count + ' 条', 'link', () => turnTo(id)))))
-    return el('div', 'empty', el('p', '', '没找到还开着的事项。'), state.board.url && el('p', '', '已结束的在', external('飞书原表', state.board.url), '里'))
+    const others = Object.entries(tabs).filter(([id]) => id !== tab).map(([id, label]) => [id, label, count(id, true)]).filter(([, , n]) => n)
+    if (others.length) return el('div', 'empty', el('p', '', '这里没有匹配的事项'), others.map(([id, label, n]) =>
+      free(button(label + '有 ' + n + ' 条', 'link', () => { Object.assign(state, clearFilters); turnTo(id) }))))
+    return el('div', 'empty', el('p', '', '没有匹配的事项'), state.board.url && external('飞书原表', state.board.url))
   }
 
-  function group(name, items, force) {
+  function group(name, items, force, shut) {
     const key = state.tab + '/' + name
     for (const item of items) item.dataset.spot = name + '/' + (item.dataset.row || item.textContent.slice(0, 80))
-    const body = el('div', '', items)
+    const body = el('div', 'entries', el('div', 'rows', items)) // The rows share one card. Filters above and an empty note below stay outside it.
     const section = el('section', 'group')
-    const place = state.project.repo + '\n' + key
+    const place = state.project.repo + '\nworks/' + key
     const heading = free(button(name, 'group-name', () => {
       folds[place] = !body.hidden
       store()
@@ -981,9 +1228,9 @@
     function showGroup(hide) {
       body.hidden = hide
       heading.setAttribute('aria-expanded', String(!hide))
-      heading.replaceChildren(name, el('small', '', items.length), el('span', 'fill'), icon(hide ? 'down' : 'up'))
+      heading.replaceChildren(icon(hide ? 'right' : 'down'), name, el('small', '', items.length))
     }
-    showGroup(!force && (folds[place] ?? folded.has(key)))
+    showGroup(!force && (folds[place] ?? (shut || folded.has(key))))
     const title = el('h2', '', heading)
     title.dataset.spot = name
     section.append(title, body)
@@ -1011,64 +1258,100 @@
       el('span', 'warn', '受阻或退回 ' + counts.stuck), el('span', 'muted', '未开工 ' + counts.todo)))
   }
 
+  /** Its line stuck to the top of a long one, and stays where it was. The cards of the assistant fold the same way. */
+  function foldUp(item, line, body) {
+    const title = line.querySelector('.title, strong') || line, at = title.getBoundingClientRect().top, held = body.contains(document.activeElement)
+    item.classList.remove('open')
+    line.setAttribute('aria-expanded', 'false')
+    body.remove()
+    list.scrollTop += title.getBoundingClientRect().top - at
+    if (held) line.focus({ preventScroll: true })
+  }
+  /** The line stays under his hand, so a second click folds it again. Only one near the bottom makes room for itself. */
+  function makeRoom(item, line) {
+    const { bottom: end, height } = frame()
+    if (item.isConnected && item.getBoundingClientRect().bottom > end && end - line.getBoundingClientRect().bottom < 200) {
+      item.scrollIntoView({ block: item.offsetHeight > height ? 'start' : 'nearest' })
+    }
+  }
   function rowView(row, ticket) {
     const item = el('article', 'item')
+    const pending = work.pending(row)
+    if (pending) item.dataset.pendingWork = pending.text
     const asks = work.asks(row)
     const status = asks ? '等你回话' : row.note || row.state
     const tone = row.late || ['重开', '阻塞', '验收未过'].includes(row.state) ? 'bad'
       : asks || row.note || row.due === state.board.today ? 'warn' : ['已验收', '已修', '已完成'].includes(row.state) ? 'good' : 'muted'
     // What came to this person says who sent it. Their own name is no news.
-    const meta = [row.kind, row.ref, row.place, row.asker ? '来自 ' + row.asker : row.owner || (row.kind === '沟通' ? '全体' : '未分配'),
+    const meta = [row.kind, row.ref, row.place, row.serves && '为 ' + row.serves + ' 的需求', row.asker ? '来自 ' + row.asker : row.owner || (row.kind === '沟通' ? '全体' : '未分配'),
       row.asker && (!row.owner ? '发给全体' : /[,，、]/.test(row.owner) && '发给几个人'),
       row.given && '交过一稿', row.chased && row.chased.slice(5) + ' 催过', row.level === '高' && (row.kind === 'Bug' ? '严重度高' : '优先级高'),
       row.role && row.role !== '负责人' && '轮到' + row.role].filter(Boolean).join(' · ')
-    const side = el('div', 'side ' + tone, el('span', 'cut', status),
-      row.due ? el('span', 'cut', (row.late ? '逾期 ' : '') + row.due.slice(5)) : row.since && el('span', 'cut', row.since.slice(5) + ' 发'))
-    side.title = [row.state, row.note, row.due].filter(Boolean).join(' · ')
+    const isHistory = row.history
+    // Only the state and the date take a color, so what is due stands out from what merely describes the row.
+    const details = [el('span', 'kind', kindLabel(row)), row.ref, row.place && row.place !== '需求池' && row.place, row.serves && '为 ' + row.serves,
+      row.asker ? '来自 ' + row.asker : row.owner && row.owner !== state.board.actor && row.owner,
+      status !== kindLabel(row) && el('span', tone, status),
+      row.due && el('span', row.late || row.due === state.board.today ? tone : '', (row.late ? '逾期 ' : '') + row.due.slice(5))]
+      .filter(Boolean).flatMap((part, i) => i ? [' · ', part] : [part])
+    item.dataset.kind = categories[category(row)] || ''
     const line = free(button([row.ref, row.title].join(' '), 'summary', expand,
-      el('div', 'fill', el('span', 'title', row.title), el('small', 'cut', work.mark(row), duty.marker(row), meta)), side))
+      icon(categories[category(row)] || 'file'),
+      el('div', 'fill', el('span', 'title', row.title), el('small', 'cut', work.mark(row), duty.marker(row),
+        details)), icon('right')))
+    line.title = [meta, row.state, row.note, row.due].filter(Boolean).join(' · ')
     if (ticket) {
       item.classList.add('duty-item')
-      line.replaceChildren(...duty.summary(ticket, row))
-      line.setAttribute('aria-label', [row.ref, line.querySelector('.title').textContent].join(' '))
+      line.replaceChildren(line.firstChild, ...duty.summary(ticket, row, pending?.text))
+      line.setAttribute('aria-label', [row.ref, line.querySelector('.title').textContent, pending?.text].filter(Boolean).join(' '))
     }
-    const body = el('div', 'details'), mark = state.tab + '/' + row.key
+    const body = el('div', 'details'), foot = el('div', 'flex fold-foot', row.url && external('飞书 · ' + kindLabel(row), row.url, false, '飞书'), el('span', 'fill'), shut(expand)), mark = state.tab + '/' + row.key
     item.dataset.row = row.key
     item.append(line)
     async function open() {
       item.classList.add('open')
       line.setAttribute('aria-expanded', 'true')
       item.append(body)
-      const origin = el('div')
-      const active = ticket?.lane === 'work' ? work.activeCards(row) : []
-      body.replaceChildren(ticket ? duty.detail(ticket, row) : duty.marker(row, true), ...active, origin)
+      const origin = el('div', 'origin')
+      const first = pending && !state.stale && work.strip(row)
+      body.replaceChildren(...(first ? [first] : []),
+        ticket ? duty.detail(ticket, row, true) : duty.marker(row, true), origin, foot)
       if (!facts.has(row.key)) {
         origin.replaceChildren(el('p', 'muted', '正在打开原单…'))
+        const board = state.board
         try {
-          facts.set(row.key, (await request('detail', { row: row.key })).fields)
-        } catch (error) { return origin.replaceChildren(el('p', 'warn', error.message), external('查看原单', row.url)) }
+          const { fields } = await request('detail', { row: row.key })
+          if (!item.isConnected || board !== state.board || !Array.isArray(fields)) return
+          facts.set(row.key, fields)
+        } catch (error) { return origin.replaceChildren(el('p', 'warn', error.message)) }
       }
       const cells = el('dl')
-      for (const [key, value] of [['状态', row.state], ['提出人', row.by], ...facts.get(row.key)]) {
-        if (value) cells.append(el('dt', '', key === '进度' ? '进度记录' : key), el('dd', value.length > 16 ? 'long' : '', linked(value)))
+      const details = facts.get(row.key)
+      const history = el('div', 'flow-grid original-notes')
+      for (const [key, value] of [['提出人', row.by], ...details]) {
+        if (!value || value === row.title && ['标题', '原话', '需求', '题目'].includes(key)) continue
+        if (['进度', '备注', '历史'].includes(key)) history.append(el('p', '', linked(value)))
+        else cells.append(el('dt', '', key), el('dd', value.length > 16 ? 'long' : '', linked(value)))
       }
-      origin.replaceChildren(cells, rowTools(row, active.length))
+      origin.replaceChildren(cells, rowTools(row, !!first))
+      if (history.childElementCount) origin.append(el('details', 'original-history', el('summary', '', '原单记录'), history))
       if (state.busy) busy(true)
     }
     async function expand() {
-      if (opened.delete(mark)) {
-        item.classList.remove('open')
-        line.setAttribute('aria-expanded', 'false')
-        return body.remove()
-      }
+      if (isHistory) return show(el('div', 'form', el('h2', '', row.title), el('p', 'hint', [meta, status].filter(Boolean).join(' · ')),
+        el('div', 'tools finish', external('查看原单', row.url), button('关闭', 'secondary', () => dialog.close()))))
+      if (opened.delete(mark)) return foldUp(item, line, body)
       opened.add(mark)
+      viewed.delete(row.key)
+      viewed.add(row.key)
+      if (viewed.size > 32) viewed.delete(viewed.values().next().value)
       await open()
-      if (opened.has(mark) && item.isConnected && item.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom) {
-        item.scrollIntoView({ block: item.offsetHeight > list.clientHeight ? 'start' : 'nearest' })
-      }
+      if (opened.has(mark)) makeRoom(item, line)
     }
-    line.setAttribute('aria-expanded', 'false')
-    if (opened.has(mark)) open()
+    if (!isHistory) {
+      line.setAttribute('aria-expanded', 'false')
+      if (opened.has(mark)) open()
+    }
     return item
   }
   /** Lark hands a link back as [text](address). An address may carry brackets of its own, a sentence around it may too. */
@@ -1086,7 +1369,8 @@
 
   function show(content) {
     dialog.replaceChildren(content)
-    dialog.closedBy = content.matches('.capture') ? 'any' : 'closerequest'
+    dialog.scrollTop = 0
+    dialog.closedBy = content.matches('.capture, .quick-menu') ? 'any' : 'closerequest'
     const heading = dialog.querySelector('h2')
     if (heading) heading.id = 'form-title'
     if (!dialog.open) dialog.showModal()
@@ -1178,11 +1462,14 @@
   }
 
   const asSeen = ({ ref, state, owner, due, basis }) => ({ ref, state, owner, due, basis })
-  function finish(form, action, { row, launch = false, submit, draft, preset, direct, lead } = {}) {
+  function finish(form, action, { row, launch = false, submit, draft, preset, lead, knowledge } = {}) {
     const b = state.board, scope = b.scope
+    const handover = knowledge && state.board.flowPolicy && { knowledge,
+      nonce: Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('') }
     const session = launch && launchOptions(form, action, preset)
     if (launch) {
-      form.append(el('p', 'hint', '在 ' + state.project.name + ' · ' + (state.project.branch || '当前工作区') + ' 打开新对话，马上开始。'))
+      form.append(el('p', 'hint', '在 ' + state.project.name + ' · ' + (state.project.branch || '当前工作区') +
+        (handover ? ' 按 Work 跟进，可查看交件和核验依据。' : ' 打开新对话。')))
     } else if (!draft) {
       form.append(el('p', 'hint', '以 ' + (b.account || b.actor) + ' 的飞书身份写入 ' + state.project.name + '。'))
     }
@@ -1237,33 +1524,26 @@
         error.hidden = !wrong.text
         return wrong.node.focus()
       }
-      const body = Object.fromEntries(new FormData(form)), said = body.text
+      const body = Object.fromEntries(new FormData(form))
       for (const name of ['agent', 'model', 'effort', 'role-model']) delete body[name]
       if (lead) body.text = lead + body.text // Never shown as if it were already an answer.
       busy(true)
       const original = ok.textContent
       ok.textContent = launch ? '正在打开…' : '正在核对…'
-      if (direct) tell('正在打开会话…')
-      else if (notice.querySelector('.good')) tell('') // About the last one. It must not pass for this one.
+      if (notice.querySelector('.good')) tell('') // About the last one. It must not pass for this one.
       for (const input of form.querySelectorAll('textarea,select,input')) input.disabled = true
       let reply
       try {
-        reply = await request(launch ? 'launch' : 'write', { confirm: true, row: row?.key || '', action, ...(row && { seen }), ...(launch ? session(body) : {}), form: body })
+        reply = await request(launch ? 'launch' : 'write', { confirm: true, row: row?.key || '', action, ...(row && { seen }),
+          ...(action === 'chat' && draft && !preset && b.flowPolicy && !/^[/$]/.test(body.text.trim()) && { conversation: true }),
+          ...(launch && !['chat', 'discuss', 'inspect'].includes(action) && { track: true }), ...(launch ? session(body) : {}),
+          ...(handover || {}), form: body })
       } catch (reason) {
         busy(false)
-        if (direct) tell('')
         const lost = !row && !launch && !reason.sure && b.url // There is no record yet to look at.
         say(reason.message, lost ? external('飞书原表', b.url) : '')
         ok.textContent = original
         for (const input of form.querySelectorAll('textarea,select,input')) input.disabled = false
-        if (direct) {
-          const text = form.elements.text
-          if (text.value !== draft.text) { // He may have gone on writing below. Update the counter and role as well.
-            text.value = draft.text
-            text.dispatchEvent(new Event('input', { bubbles: true }))
-          }
-          text.focus()
-        }
         heard = reason.sure && !reason.review
         if (reason.recheck) {
           ok.replaceWith(button('重新读取', 'primary', () => {
@@ -1297,16 +1577,17 @@
       kept.delete(place)
       dialog.close()
       if (draft) {
-        // What he typed while it was on its way is his next line.
-        const rest = !direct ? '' : draft.text.startsWith(said) ? draft.text.slice(said.length).trimStart() : draft.text
-        Object.assign(draft, { text: rest, fields: {} })
+        Object.assign(draft, { text: '', fields: {} })
         renderComposer()
         if (!launch) {
+          Object.assign(state, clearFilters)
           turnTo(body.owner && body.owner !== b.actor ? 'sent' : 'mine')
-          input.focus({ preventScroll: true })
         }
       }
-      if (launch) await work.load(reply.message + (reply.tracked ? '可在「进行中」查看。' : ''))
+      if (launch) {
+        if (reply.tracked && state.page === 'desk') turnTo('work')
+        await work.load(reply.message + (reply.tracked ? '可在「助理在办」查看。' : ''))
+      }
       else await refresh(false, reply.message, action === 'delete' ? null : row) // Nothing left to point at.
     }
     /** The record moved on, or nobody knows whether it was written. Reads it, then puts the same form and his words on what it says now. */
@@ -1347,11 +1628,11 @@
       if (!picked.every(name => now[name] === body[name])) return false
       const plain = value => value.replace(/\s+/g, ' ').trim(), words = plain(body.text || '')
       // Anyone may have changed the state meanwhile. Where he wrote something, only his words tell.
+      if (!words && action === 'deliver') return now.state === (row.states.includes('已完成') ? '已完成' : '待确认')
       if (!words) return !!picked.length || action !== 'nudge' && now.state !== row.state
       return !!read && (facts.get(row.key) || []).some(([name, value]) =>
         plain(value).endsWith(words) && value !== read.find(([other]) => other === name)?.[1])
     }
-    if (direct) return form.onsubmit()
     show(form)
   }
 
@@ -1364,6 +1645,7 @@
     '需求/不做/已确认': ['重新要做，放回可开工。'],
     '需求//待确认': ['先不认，放回待确认。'],
     '待办/待确认/进行中': ['退回去接着做。', '哪里没过，还差什么'],
+    '待办/待验收/进行中': ['退回去接着做。', '哪里没过，还差什么'],
     阻塞: ['卡住了，暂时做不下去。', '卡在哪，还差什么'],
     '需求//已验收': ['你自己看过、确认做成了再选，不再走测试。', '做成了什么，在哪里看'],
     验收未过: ['没做成，退回去接着改。', '哪里没过，还差什么'],
@@ -1377,6 +1659,7 @@
     已排: ['已经安排人修，不会启动修复。'],
     待验收: ['修好了，等复测。'],
     重开: ['没修好，退回去接着修。', '看到了什么'],
+    'Bug/已修/重开': ['重新打开，接着修。'],
     'Bug/不修/重开': ['还是要修，放回去。', '为什么又要修'],
     已修: ['你提的 Bug，你自己看过、确认好了再选。'],
     不修: ['以后也不修。', '为什么不修'],
@@ -1392,17 +1675,40 @@
     不查了: ['不再查了。', '为什么不查了']
   }
   const blocks = row => row.waiting.length ? row.waiting.join('、') + ' 要等这条做完才能做，记得一起安排。' : ''
+  const handoff = (row, ready) => (ready ? '沿用原单的交付结果，' : '') + '请提出人 ' + (row.by || '（没写）') + ' 确认。'
   const scene = '怎么算做好'
   function relabel(node, label) {
     node.parentElement.firstChild.data = label
     node.setAttribute('aria-label', label)
+  }
+  // Keep the same field across choices. A draft restored by keep() must be visible before it can be sent.
+  function noteField(form, max, required = false, label) {
+    const add = button('添加说明', 'link add-note', () => {
+      reveal()
+      text.focus()
+    }, icon('add'), '添加说明')
+    form.append(add)
+    const text = textField(form, '', 'text', '写入原单…', '', max)
+    function reveal() {
+      add.hidden = true
+      text.parentElement.hidden = false
+    }
+    text.addEventListener('input', reveal)
+    function configure(must, title = '说明') {
+      text.required = must
+      relabel(text, title + (must ? '' : '（可不填）'))
+      add.hidden = must || !!text.value
+      text.parentElement.hidden = !add.hidden
+    }
+    configure(required, label)
+    return configure
   }
   function stateForm(row) {
     const node = row.kind === '节点', { version } = state.board
     const form = sheet(caption('state', row), [row.ref, row.title].filter(Boolean).join(' '))
     const hint = el('p', 'hint')
     if (!node) form.append(work.hint(row) || '', pick('状态', 'state', row.states.map(s => [s, s === row.state ? s + '（现在）' : s]), row.state, choose), hint)
-    const text = !node && textField(form, '', 'text', '写入原单…', '', 1000)
+    const note = !node && noteField(form, 1000)
     const due = row.dated && dateField(form, row.due)
     if (due) relabel(due, row.dated)
     const members = state.board.members.filter(name => name.toLowerCase() !== row.owner.toLowerCase())
@@ -1410,6 +1716,7 @@
     const others = [due, owner].filter(Boolean)
     function choose(state) {
       const same = state === row.state, closed = ['已验收', '不做', '已完成', '已取消', '已修', '不修'].includes(state)
+      const required = row.must.includes(state)
       const also = !closed && [due && '日期', owner && '负责人'].filter(Boolean).join('、')
       let [what, ask] = same ? ['状态不变。可以只写一句说明' + (also ? '，或改下面的' + also : '') + '。']
         : states[[row.kind, row.state, state].join('/')] || states[row.kind + '//' + state] || states[state] || ['']
@@ -1421,7 +1728,7 @@
         if (same && row.groups.version === '往期待验收' && ['待测试', '待验收'].includes(state) && row.moves.includes(version)) {
           more = '没过的，先用「换版本」换到 ' + version + '，再改成「验收未过」。'
         }
-        if (state === '已验收' && !same && !row.must.includes(state)) what = '已经有验收证据，你确认做成了。'
+        if (state === '已验收' && !same && !required) what = '已经有验收证据，你确认做成了。'
         if (row.scene.includes(state)) [ask, more] = [scene, '这条还没写验收场景，补一句。']
       }
       if (row.kind === '链路' && state === '做成' && row.waiting.length) more = '还有 ' + row.waiting.length + ' 条需求没做完：' + few(row.waiting) + '。'
@@ -1429,11 +1736,11 @@
       // Say who has the word that is missing from the list.
       if (row.kind === 'Bug' && same && state === '待验收' && !row.states.includes('已修')) more = '「已修」由提出人 ' + (row.by || '（没写）') + ' 来标，或点「请 Hive 复测」。'
       if (row.kind === 'Bug' && state === '已排' && !row.owner) more = '还没人认领，在下面选一个人。'
-      if (row.kind === '待办' && row.assign && !row.states.includes('已完成')) more = '「已完成」由提出人 ' + (row.by || '（没写）') + ' 来确认。'
+      if (row.kind === '待办' && !same && state === '待确认') what = handoff(row, !required)
+      else if (row.kind === '待办' && row.assign && !row.states.includes('已完成')) more = '「已完成」由提出人 ' + (row.by || '（没写）') + ' 来确认。'
       if (row.kind === '沟通' && state === '关了' && (!row.owner || /[,，、]/.test(row.owner))) more = '这条发给了不止一个人，关了以后大家都看不到。'
       hint.textContent = what + more
-      text.required = row.must.includes(state)
-      relabel(text, text.required ? ask || '说明' : '说明（可不填）')
+      note(required, required ? ask : undefined)
       for (const node of others) node.parentElement.hidden = closed
     }
     if (!node) choose(row.state)
@@ -1454,7 +1761,7 @@
     const choose = to => {
       const under = ['进行中', '阻塞', '待测试', '验收未过'].includes(row.state) && to !== version
       hint.textContent = (under ? '它还在办，换走后状态改回「' + (row.scene.length ? '待确认' : '已确认') + '」，任务和进度留着。' : '状态不变。') +
-        (row.place === '需求池' ? '从需求池换出来要一分钟左右。' : row.place ? '' : '换走后到「以后的需求」里找。' + blocks(row)) +
+        (row.place === '需求池' ? '从需求池换出来要一分钟左右。' : row.place ? '' : '换走后收在「待我处理」底下的「以后的需求」，按版本找。' + blocks(row)) +
         (to === version && row.state === '已确认' ? duty.startHint() : '')
     }
     form.append(el('p', '', row.place === '需求池' ? '现在在需求池。' : row.place === '没排版本' ? '现在没排版本。' : '现在排在 ' + (row.place || version + '（本版）') + '。'),
@@ -1468,27 +1775,32 @@
     const bar = el('div', 'tools')
     const controls = el('div', 'flex record-tools')
     const shortcuts = el('div', 'flex shortcuts')
-    const symbols = { nudge: 'bell', note: 'note', inspect: 'activity' }
+    const specialist = el('div', 'tools')
+    const symbols = { nudge: 'bell', note: 'note' }
     if (!state.stale) {
       const claim = work.linked(row)
       if (!withProgress) bar.append(work.strip(row) || '')
-      if (row.intents.includes('discuss')) bar.append(taskTools(row))
       for (const action of [...row.actions, ...row.intents]) {
-        if (action === 'discuss' || action === 'handle') continue
+        if (['discuss', 'handle', 'inspect'].includes(action)) continue
+        if (action === 'start' && row.actions.includes('state') && row.states.includes('进行中')) continue
         const launch = row.intents.includes(action)
-        if (claim && launch && action !== 'inspect') continue
+        if (claim && launch) continue
         const go = () => action === 'start' || action === 'close' && row.groups.mine === '知会' ? once(action, row) : actionForm(action, row, launch)
         if (symbols[action]) shortcuts.append(glyph(labels[action], symbols[action], go))
         else {
           // While its chat waits for an answer, that comes first.
           const cls = launch ? 'link' : ['return', 'state', 'later', 'delete'].includes(action) || work.asks(row) ? 'secondary' : 'primary'
-          controls.append(button(caption(action, row), cls, go))
+          const target = launch ? specialist : controls
+          target.append(button(caption(action, row), cls, go, action === 'state' && row.dated && row.kind !== '节点' ? '修改' : caption(action, row)))
         }
       }
     }
-    shortcuts.append(external('查看原单', row.url, true))
-    controls.append(shortcuts)
-    bar.append(controls, row.hint ? el('p', 'hint', row.hint) : '')
+    // Whatever can be done with the row stands in one line, each as wide as its words.
+    if (!state.stale && row.intents.includes('discuss')) controls.append(...taskTools(row).childNodes)
+    if (shortcuts.childElementCount) controls.append(shortcuts)
+    if (controls.childElementCount) bar.append(controls)
+    if (row.hint) bar.append(el('p', 'hint', row.hint))
+    if (specialist.childElementCount) bar.append(el('details', 'original-history', el('summary', '', '专项操作'), specialist))
     return bar
   }
   /** A step with nothing to fill in is written on the click itself. 改状态 takes it back. */
@@ -1509,15 +1821,21 @@
 
   function taskTools(row, task, delegate = true) {
     const buttons = el('div', 'flex task-tools')
+    const ticket = row && shiftTicket(row.ref, row.fingerprint)
     for (const action of ['discuss', 'handle']) {
       if (row && (!row.intents.includes(action) || action === 'handle' && work.linked(row)) || action === 'handle' && !delegate) continue
+      if (action === 'handle' && ticket) {
+        buttons.append(followRecord(ticket))
+        continue
+      }
       buttons.append(button(labels[action], 'secondary fill', () => taskForm(action, row, task),
-        icon(action === 'handle' ? 'list' : 'chat'), labels[action]))
+        icon(action === 'handle' ? 'list' : 'chat'), brief[action]))
     }
     return buttons
   }
 
-  function taskForm(action, row, task) {
+  function taskForm(action, row, task, explicit) {
+    if (action === 'handle' && row && state.board.flowPolicy && !explicit) return flow.create({ row })
     const form = sheet(labels[action], row ? [row.ref, row.title].join(' ') : work.titled(task))
     if (task) form.querySelector('.hint').title = task
     const delegate = action === 'handle'
@@ -1531,10 +1849,18 @@
       }
       form.append(el('p', '', '你写了什么就照你写的办。' + scope[task ? 'local' : row.handling]),
         el('p', 'hint', '只办这一条。没说的对外发送、合进 main 和发布，都先问你。'))
-      textField(form, '交办说明（可选）', 'text', '例如「改到周五，帮我催他一声」').required = false
+      const words = textField(form, explicit ? '明确交办的操作' : '交办说明（可选）', 'text',
+        '例如「改到周五，帮我催他一声」', explicit?.text || '')
+      words.required = !!explicit
     } else {
-      form.append(el('p', '', (row ? 'AI 先读这条原单' : 'AI 先看这条任务的进度') + '，再照你说的办。'))
-      textField(form, '想说什么（可选）', 'text', '例如「可以，过了」。留空就先讲讲这条。').required = false
+      form.append(el('p', '', '只讨论，先了解进度和建议。需要执行时可把结论交给助理。'))
+      const words = textField(form, '想说什么（可选）', 'text', '例如「这一步该怎么选？」')
+      words.required = false
+      if (row?.intents.includes('handle') && state.board.flowPolicy) {
+        const item = work.linked(row)
+        form.append(item ? button('查看已有委托', 'link', () => work.open(item)) :
+          button('把这段话转为交办', 'link', () => flow.create({ row, text: words.value.trim() })))
+      }
     }
     form.append(work.hint(row) || '', !delegate && work.earlier(row ? row.workId : 'dev:' + task) || '')
     if (task) {
@@ -1550,7 +1876,7 @@
     if (action === 'later') return laterForm(row)
     const form = sheet(caption(action, row), [row.ref, row.title].join(' '))
     const hints = {
-      deliver: row.states.includes('已完成') ? '做完了，这条待办结束。' : '交给提出人 ' + row.by + ' 确认。',
+      deliver: row.states.includes('已完成') ? '做完了，这条待办结束。' : handoff(row, row.optionalDelivery),
       accept: row.kind === '待办' ? '核对交付结果后，确认这条待办已完成。' : row.kind === 'Bug' ? '你看过，确认修好了。状态改成已修。'
         : '核对验收场景和实际证据后，记录本人验收通过。',
       confirm: duty.confirmHint(row),
@@ -1570,30 +1896,30 @@
     if (launch && action !== 'inspect') {
       textField(form, action === 'explore' ? '想弄清什么（可选）' : '还有什么要说的（可选）', 'text',
         action === 'explore' ? '例如「到底谁来约，别的先不管」' : '照原单办就不用填').required = false
-      form.append(el('p', 'hint', '开始后在「进行中」看进展。'))
+      form.append(el('p', 'hint', '开始后在「助理在办」看进展。'))
     }
     if (launch && ['develop', 'fix', 'test'].includes(action)) {
       const caution = environment.before(action === 'test' ? 'qa' : 'develop')
       if (caution) form.append(caution)
     }
-    const fields = { deliver: '交付了什么，结果在哪里', return: '哪里没过，还差什么', note: '追加备注', reply: '回复内容', ask: '还要问什么' }
+    const fields = { return: '哪里没过，还差什么', note: '追加备注', reply: '回复内容', ask: '还要问什么' }
     if (action === 'confirm' && row.scene.length) textField(form, scene, 'text', '例如，在测试地址上能登录、能退出', '', 1000)
+    if (action === 'deliver') noteField(form, 2000, !row.optionalDelivery, row.optionalDelivery ? '交付结果' : '交付了什么，结果在哪里')
     if (fields[action]) textField(form, fields[action], 'text', '写入原单…', '', ['return', 'note', 'ask'].includes(action) ? 1000 : 2000)
     if (action === 'close') textField(form, '回一句（可不填）', 'text', '写入原单…', '', 1000).required = false
-    finish(form, action, { row, launch, submit: launch ? '开始' : labels[action] })
+    finish(form, action, { row, launch, submit: launch ? '开始' : caption(action, row) })
   }
 
   const draftKey = (project, part = '') => [project.repo, project.branch, part].join('\n')
-  /** `part` keeps the words of another form apart from the line at the bottom. */
+  /** Each form owns its unsent words, including legacy chat drafts. */
   function currentDraft(part = '') {
     const key = draftKey(state.project, part)
     if (!drafts.has(key)) drafts.set(key, { text: '', fields: {} })
     return drafts.get(key)
   }
-  // A form started from an empty box has its own draft. An unrelated chat must not erase it.
+  // Each destination owns its unsent draft. A previous version's free text stays in the session form.
   function formDraft(mode) {
-    const line = currentDraft()
-    return mode === 'assign' || !line.text ? currentDraft(mode) : line
+    return mode === 'newChat' && currentDraft().text ? currentDraft() : currentDraft(mode)
   }
 
   function composerSheet(action, title = labels[action]) {
@@ -1611,24 +1937,45 @@
     dialog.scrollTop = 0
   }
 
-  /** Enter uses only the bottom line. Its form is shown for corrections only if the launch fails. */
-  function chatForm(direct = false, draft = direct ? currentDraft() : formDraft('newChat')) {
+  // Project and item discussions use the host's own session. Only explicit hand-off creates a Work.
+  async function discuss(text = '', row, { keep, chat, currentWork } = {}) {
+    if (state.stale) return lapse('项目有变化，请刷新后再发起讨论。')
+    busy(true)
+    try {
+      const reply = chat ? await request('work-open', { workId: chat.id }) :
+        await request('launch', { confirm: true, action: row && !row.personal ? 'discuss' : 'chat', card: 'assistant',
+          conversation: true, currentWork, blank: !row && !text.trim(), ...(row?.personal ? { noteId: row.key, version: row.fingerprint } : { row: row?.key || '' }), form: { text: text.trim() || (row ? '' : '我们先讨论一下。') } })
+      if (!keep) dialog.close()
+      await work.load(reply.message || '已打开讨论。可从最近讨论回到会话。')
+      if (reply.discussion) return work.discussions().find(c => c.id === reply.discussion)
+      return chat
+    } catch (e) {
+      if (dialog.open) throw e
+      tell(e.message, 'bad')
+      if (!e.sure) await work.load()
+    } finally { busy(false) }
+  }
+
+  function chatForm() {
+    const draft = formDraft('newChat')
     const form = composerSheet('chat')
-    const original = direct ? draft.text : draft.fields.chat?.text ?? draft.text
-    const text = textField(form, '给 Hive 的话', 'text', '想讨论什么？', original, 2000, el('small'))
-    text.addEventListener('input', () => {
-      if (direct) {
-        Object.assign(draft, { text: text.value, fields: {} })
-        renderComposer()
-      } else {
-        draft.fields.chat = { text: text.value }
-        ready()
+    const text = textField(form, '给 Hive 的话', 'text', '想讨论什么？', draft.fields.chat?.text ?? draft.text, 2000, el('small'))
+    if (state.board.flowPolicy) form.append(el('p', 'hint', '普通文字只讨论，明确的 / 或 $ 命令按原指令处理。'),
+      button('转为 Work', 'link', () => flow.create({ text: text.value, clean() {
+        Object.assign(draft, { text: '', fields: {} })
         store()
-      }
+      } })))
+    text.addEventListener('input', () => {
+      draft.fields.chat = { text: text.value }
+      store()
     })
-    const result = finish(form, 'chat', { launch: true, draft, direct, submit: '打开会话' })
-    if (!direct) focusWords(text)
-    return result
+    finish(form, 'chat', { launch: true, draft, submit: '打开会话' })
+    text.onkeydown = event => {
+      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.isComposing || event.repeat) return
+      event.preventDefault()
+      form.querySelector('button[type=submit]')?.click()
+    }
+    focusWords(text)
   }
 
   function recordForm(mode) {
@@ -1638,7 +1985,21 @@
     const form = composerSheet(action, mode === 'assign' ? '交给同事' : labels[action])
     const text = textField(form, label, 'text', hint, defaults.text ?? draft.text, action === 'bug' ? 200 : 2000, el('small'))
     let owner
-    if (action !== 'idea') {
+    if (action === 'need') {
+      const chains = b.rows.filter(r => r.kind === '链路' && r.chainVersion && r.ref && !r.history)
+      const selected = chains.find(r => r.ref === defaults.chain && r.chainVersion === defaults.chainVersion)
+      const revision = Object.assign(el('input'), { type: 'hidden', name: 'chainVersion', value: selected?.chainVersion || '' })
+      const options = chains.map(r => [r.ref, r.ref + ' ' + r.title])
+      const chain = select('chain', [['', chains.length ? '选择链路' : '暂无可选链路'], ...options], selected?.ref || '')
+      chain.oninput = () => { revision.value = chains.find(r => r.ref === chain.value)?.chainVersion || '' }
+      chain.required = true
+      field(form, '项目链路', chain)
+      form.append(revision)
+      if (!chains.length) form.append(el('p', 'hint warn', '需求需要已有链路。请先在飞书补充项目链路，刷新后再选。'),
+        b.url ? external('飞书原表', b.url) : '')
+      Object.assign(textField(form, '验收场景（可选）', 'expected', '什么情况下算做好？', defaults.expected, 500), { rows: 2, required: false })
+    }
+    if (['bug', 'todo', 'question'].includes(action)) {
       const other = mode === 'assign' || action === 'question'
       const options = b.members.filter(n => !other || n.toLowerCase() !== b.actor.toLowerCase())
         .map(n => [n, n === b.actor ? n + '（我）' : n])
@@ -1678,9 +2039,9 @@
     }
     if (action === 'todo') Object.assign(textField(form, '期望交付（可不填）', 'expected', '例如，测试报告或链接', defaults.expected, 500),
       { rows: 1, required: false })
+    if (action === 'research') form.append(el('p', 'hint', '写入调研表，类型为「待弄清」。'))
     if (action === 'idea') form.append(el('p', 'hint', '先记为提案，可以稍后再转成需求。'))
-    if (action === 'question') form.append(el('p', 'hint', '问题会出现在对方工作台的「等我处理」中。'))
-    // Edits in a sheet belong to that sheet. Cancelling must leave exactly the original line for Hive.
+    if (action === 'question') form.append(el('p', 'hint', '问题会出现在对方工作台的「待我处理」中。'))
     form.oninput = () => {
       draft.fields[mode] = Object.fromEntries(new FormData(form))
       ready()
@@ -1691,70 +2052,67 @@
     else focusWords(text)
   }
 
-  // One field for as long as the panel is open. A redraw leaves the cursor, and half a word in the input method, alone.
-  const input = el('textarea', 'fill'), kinds = el('div', 'kinds fill')
-  const chat = glyph('新建 Hive 会话', 'newChat', () => chatForm())
-  const send = button('发送给 Hive', 'send', () => chatForm(true), icon('send'))
-  chat.setAttribute('aria-haspopup', 'dialog')
-  send.setAttribute('aria-keyshortcuts', 'Enter')
-  const composer = el('div', 'composer', input, el('div', 'tools', kinds, chat, send))
-  input.rows = 1
-  input.placeholder = '问 Hive，按回车进入项目会话…'
-  input.setAttribute('aria-label', '工作台输入框')
-  input.oninput = () => {
-    // A different line starts fresh, without the previous assignee or due date.
-    Object.assign(currentDraft(), { text: input.value, fields: {} })
-    grow()
-    ready()
-    store()
-  }
-  input.onkeydown = e => {
-    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && !e.shiftKey) {
-      e.preventDefault()
-      if (!e.repeat && !state.busy && !send.disabled) send.click()
+  function recordMenu(local = !state.board.scope && !state.board.tables.length) {
+    const b = state.board
+    const body = el('div', 'form quick-menu capture-menu',
+      el('div', 'flex', el('h2', 'fill', '记事项'), glyph('关闭', 'close', () => dialog.close())))
+    if (b.scope || b.tables.length) {
+      const choices = el('div', 'categories destinations')
+      for (const [name, value] of [['记到飞书', false], ['仅自己可见', true]]) {
+        const pick = button(name, '', () => recordMenu(value))
+        pick.setAttribute('aria-pressed', String(local === value))
+        choices.append(pick)
+      }
+      body.append(choices)
     }
+    const grid = el('div', 'record-grid')
+    let missing = false
+    for (const [label, kind] of Object.entries(categories)) {
+      const title = !local && kind === 'question' ? '问同事' : label
+      const quick = button(title, 'pick-kind', () => local ? notebook.edit(label, () => recordMenu(true)) : recordForm(kind), icon(kind), title)
+      quick.dataset.kind = kind
+      quick.disabled = local ? !notebook.writable() : state.stale || !b.tables.includes(quickRecords[kind].table)
+      if (quick.disabled && !local) {
+        missing = true
+        quick.title = '请先接入并读取「' + quickRecords[kind].table + '」表'
+      }
+      quick.classList.toggle('dot', local ? notebook.pending(label) : !!formDraft(kind).fields[kind]?.text)
+      grid.append(quick)
+    }
+    body.append(grid, el('p', 'hint', local ? b.notebook?.issue || (state.project.taskCopy ? '请回到发起工作区记录。' : '仅自己可见，保存在当前项目和分支。') :
+      missing ? '灰色类别的飞书表未接入或未读到。' : '记录后由你决定是否交办。'))
+    if (missing || !b.scope && !b.tables.length) body.append(button('配环境与飞书', 'link', setupForm))
+    show(body)
   }
-  function grow() {
-    input.style.height = 'auto'
-    input.style.height = input.scrollHeight + 'px'
-  }
-  window.addEventListener('resize', grow)
+  const record = button('记事项', 'secondary', recordMenu, icon('pencil'), '记事项')
+  const chat = button('跟助理讨论', 'secondary', () => discuss(), icon('question'), '跟助理讨论')
+  const assignWork = button('新建 Work', 'primary', () => flow.create(), icon('add'), 'Work')
+  for (const b of [record, assignWork]) b.setAttribute('aria-haspopup', 'dialog')
+  const composer = el('div', 'works-actions', record, chat, assignWork)
   function ready() {
     if (state.busy || !state.board) return
-    chat.disabled = state.stale
-    send.disabled = state.stale || !input.value.trim()
-    for (const b of [...kinds.children, chat]) {
-      const kind = b.dataset.kind || 'chat'
-      const pending = !!formDraft(b === chat ? 'newChat' : kind).fields[kind]?.text
-      b.classList.toggle('dot', pending)
-      if (pending) b.setAttribute('aria-description', '有未提交的草稿')
-      else b.removeAttribute('aria-description')
-    }
+    chat.disabled = record.disabled = state.stale
+    assignWork.disabled = state.stale || !!state.project?.taskCopy || !state.board.flowPolicy
+    assignWork.title = state.project?.taskCopy ? '请回到项目发起工作区交办' : !state.board.flowPolicy ? '升级项目引擎后可用' : '新建 Work'
+    const pending = Object.entries(categories).some(([name, k]) => notebook.pending(name) || !!formDraft(k).fields[k]?.text)
+    record.classList.toggle('dot', pending)
+    if (pending) record.setAttribute('aria-description', '有未提交的草稿')
+    else record.removeAttribute('aria-description')
   }
   function renderComposer() {
-    const b = state.board
-    if (!b) return footer.replaceChildren()
-    const draft = currentDraft()
-    if (input.value !== draft.text) input.value = draft.text
-    redraw(kinds, () => {
-      kinds.replaceChildren()
-      if (!b.scope && !b.unread) return
-      for (const [kind, { table }] of Object.entries(quickRecords)) {
-        const quick = button(labels[kind], 'pill ' + kind, () => recordForm(kind), icon(kind), labels[kind])
-        quick.dataset.kind = kind
-        quick.disabled = state.stale || !b.tables.includes(table)
-        quick.setAttribute('aria-haspopup', 'dialog')
-        kinds.append(quick)
-      }
-    })
+    if (!state.board) return footer.replaceChildren()
     if (composer.parentNode !== footer) footer.replaceChildren(composer)
-    grow()
     ready()
     store()
   }
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && state.page === 'upgrades' && !state.busy && !dialog.open) return top.querySelector('button')?.click()
-    if (e.key === 'Escape' && state.page === 'settings' && !state.busy && !dialog.open && !e.target.matches('input, textarea, select')) closeSettings()
+    if (e.key === 'Escape' && state.page === 'settings' && !state.busy && !dialog.open && !e.target.matches('input, textarea, select')) top.querySelector('button')?.click()
+    const row = e.key === 'Escape' && !dialog.open && !e.target.matches('input, textarea, select') && e.target.closest('#list :is(.item, .work-entry).open')?.querySelector('.summary, .work-open')
+    if (row) {
+      row.click()
+      return row.focus({ preventScroll: true })
+    }
     if (e.key === '/' && !e.metaKey && !e.ctrlKey && !dialog.open && !e.target.matches('input, textarea, select') && state.board && state.page === 'desk') {
       e.preventDefault()
       if (state.searching) finder.focus()

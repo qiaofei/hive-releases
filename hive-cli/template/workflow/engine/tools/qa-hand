@@ -37,7 +37,7 @@
 树上每行：[编号] 角色 名字，后面是它现在的状态——填了什么（= "…"，密码打码）· ☑ 勾着 / ☐ 没勾 ·（选中）·（展开着 / 收着）·（置灰，点不了）。有弹窗时先列弹窗里的控件。
 编号跟着元素走：元素活着、名字和它所在的那一行都没换，编号就不变；没了、换了就「编号不在」（先 look）。树后面是「提示 / 弹窗里的字」，和跟上一步比「新出现的字」「消失的字」：这一步起没起作用看这里。
 元素树里看不见的对话框（应用主进程弹的选文件 / 存文件 / 确认框，网页的 confirm）：手替应用回掉，并且打一行「⚑ 应用弹了…」说弹了什么、它按了哪个。
-三把锁：盖过章的格不能再进（收尾前的补测 retry 除外，一格一次，一轮每 40 格 12 格、不少于 12 格）、↩ 格里不许写（不许 type · upload · drag · 换人 · 切语言，名字里带「删除、提交、保存」这类词的钮也点不了；进格时驱动记下原页，盖章自动退回）、跨模块链只进不退；连续 3 步页面没变或 A↔B 往返 3 次就熔断这格（填值、勾选、下拉换项、翻页都算页面变了）；一格 ≤ 12 步；一棵树的步数 = 格数 × 每格预算（增量 8，全量默认 12，至少够一格），而且给后面没走的格各留 4 步；格多的轮分几场放出来，格数照这一轮的全数算（没放出来的也算、也给它们留着），每格分到的不变。
+三把锁：盖过章的格不能再进（收尾前的补测 retry 除外，一格一次，一轮每 40 格 12 格、不少于 12 格）、↩ 格里不许写（不许 type · upload · drag · 换人 · 切语言，名字里带「删除、提交、保存」这类词的钮也点不了；进格时驱动记下原页，盖章自动退回）、跨模块链只进不退；连续 3 步页面没变或 A↔B 往返 3 次就熔断这格（填值、勾选、下拉换项、翻页都算页面变了）；一格 ≤ 12 步；一棵树的步数 = 格数 × 每格预算（增量默认 8，全量默认 12，至少够一格），而且给后面没走的格各留 4 步（增量的每格预算和一格的上限，项目可以另配，进格时照实说）；格多的轮分几场放出来，格数照这一轮的全数算（没放出来的也算、也给它们留着），每格分到的不变。
 状态在 $QA_HAND_DIR（没设 = 脚本旁的 .hand/）：state.json · leaves.jsonl · bugs.jsonl · alarms.jsonl · hand-ops.jsonl（手发给驱动的每一步，收尾拿它跟驱动记的对账）· shots/ · lock（一条命令从读状态到写回一直拿着它：一条做完才轮到下一条）。
 账号的口令只在窗口驱动手里（qa-inc 起驱动前放进状态目录，驱动起来就读走、删掉）：type --secret <别名> 由驱动换成口令，只许填进口令框；手只核别名在不在这一轮给的账号里。
 备料的人用的手（free 为真）：不记格、不限步、不量尺子，环境用完就重建。
@@ -73,10 +73,10 @@ STRAY_MAX = 5  # 一页上残留的另一种语言的文案超过这么多段：
 
 
 class Refuse(Exception):
-    """锁拦下的动作。fuse 有值 = 这格同时熔断，值是原因。"""
-    def __init__(self, msg, fuse=""):
+    """锁拦下的动作。fuse 有值 = 这格同时熔断，值是原因；spent = 撞上的是哪一道步数（见 spent()）。"""
+    def __init__(self, msg, fuse="", spent=""):
         super().__init__(msg)
-        self.fuse = fuse
+        self.fuse, self.spent = fuse, spent
 
 
 def keys(text):
@@ -176,7 +176,7 @@ def enter(st, leaf):
 
 
 def guard(st, op, arg=""):
-    """动作前：要先进格 · ↩ 只读态不许写 · 一格 12 步 · 一棵树的步数跟着格数走，并且给后面没走的格留着。"""
+    """动作前：要先进格 · ↩ 只读态不许写 · 步数还有没有（见 spent）。"""
     leaf = st.get("open")
     if not leaf:
         raise Refuse("先 leaf <格号> 进一格再动手")
@@ -187,22 +187,35 @@ def guard(st, op, arg=""):
         raise Refuse(f"环境摸底只看不改：不许 {op}")
     if op not in ACTS or st.get("free"):
         return
-    if leaf in st.get("retried", {}):  # 补测的格：自己的 8 步，不占那棵树的步数（树的步数头一遍多半已经用完了）
-        if st["steps"].get(leaf, 0) >= (most := again_steps(st, leaf)):
-            raise Refuse(f"{leaf} 补测的 {most} 步用满", fuse=f"补测的 {most} 步用满")
-        st["steps"][leaf] = st["steps"].get(leaf, 0) + 1
-        return
-    if st["steps"].get(leaf, 0) >= LEAF_MAX:
-        raise Refuse(f"{leaf} 用满 {LEAF_MAX} 步", fuse=f"一格 {LEAF_MAX} 步用满")
+    if hit := spent(st, leaf):
+        kind, msg, why = hit
+        raise Refuse(msg, fuse=why, spent=kind)
+    st["steps"][leaf] = st["steps"].get(leaf, 0) + 1
+    if leaf not in st.get("retried", {}):  # 补测的不占那棵树的步数（树的步数头一遍多半已经用完了）
+        st["tree_steps"][tree_of(leaf)] = st["tree_steps"].get(tree_of(leaf), 0) + 1
+
+
+def leaf_max(st, leaf):
+    """这一格最多走几步：补测的照补测的；头一遍的照这一轮给的上限，没给照 LEAF_MAX。"""
+    return again_steps(st, leaf) if leaf in st.get("retried", {}) else st.get("max_steps_per_cell", LEAF_MAX)
+
+
+def spent(st, leaf):
+    """这一格还能不能再走一步。能走返回 None；走不了返回 (撞上的是哪一道, 给会话的话, 熔断的原因)。
+    四道：单格用满（一格的上限）· 整组用完（这棵树的总数）· 给后面预留（剩下的要留给没走的格）· 补测用满。哪一道跟着章记进流水，收尾照它分开列。"""
+    most, mine = leaf_max(st, leaf), st["steps"].get(leaf, 0)
+    if leaf in st.get("retried", {}):
+        return ("补测用满", f"{leaf} 补测的 {most} 步用满", f"补测的 {most} 步用满") if mine >= most else None
+    if mine >= most:
+        return "单格用满", f"{leaf} 用满 {most} 步", f"一格 {most} 步用满"
     cap, used = tree_cap(st, leaf), st["tree_steps"].get(tree_of(leaf), 0)
     known = [l for l in (st.get("leaves") or {}) if tree_of(l) == tree_of(leaf)]
     later = len([l for l in known if l != leaf and l not in st["done"]]) + max(0, tree_size(st, tree_of(leaf)) - len(known))  # 这棵树上还没盖的别的格，这一轮还没放出来的也算
     if used >= cap:
-        raise Refuse(f"树 {tree_of(leaf)} 用满 {cap} 步", fuse=f"一棵树 {cap} 步用满")
+        return "整组用完", f"树 {tree_of(leaf)} 用满 {cap} 步", f"一棵树 {cap} 步用满"
     if used >= cap - RESERVE * later:  # 排在后面的格别饿死
-        raise Refuse(f"树 {tree_of(leaf)} 一共 {cap} 步，用了 {used}：剩下的要给后面 {later} 格各留 {RESERVE} 步", fuse=f"步数要留给这棵树后面的 {later} 格")
-    st["steps"][leaf] = st["steps"].get(leaf, 0) + 1
-    st["tree_steps"][tree_of(leaf)] = st["tree_steps"].get(tree_of(leaf), 0) + 1
+        return "给后面预留", f"树 {tree_of(leaf)} 一共 {cap} 步，用了 {used}：剩下的要给后面 {later} 格各留 {RESERVE} 步", f"步数要留给这棵树后面的 {later} 格"
+    return None
 
 
 def tree_size(st, tree):
@@ -214,7 +227,7 @@ def tree_size(st, tree):
 def tree_cap(st, leaf):
     """这棵树一共能走几步：格数 × 每格预算，不少于一格的上限；没给卡（不知道有几格）照 TREE_MAX。"""
     n = tree_size(st, tree_of(leaf))
-    return max(n * st.get("steps_per_cell", PER_LEAF), LEAF_MAX) if n else TREE_MAX
+    return max(n * st.get("steps_per_cell", PER_LEAF), st.get("max_steps_per_cell", LEAF_MAX)) if n else TREE_MAX
 
 
 def settle(st, fp):
@@ -525,9 +538,9 @@ def clues(st, snap):
         print("（尺子给的是线索，不是结论：看一眼它配的截图，确实碍事就 report-bug、把量到的数写进原话；不碍事不用管）")
 
 
-def fuse(st, why, kind=""):
+def fuse(st, why, kind="", ran_out=""):
     leaf = st["open"]
-    note("leaves.jsonl", {"leaf": leaf, "result": "fused", "note": why, "steps": st["steps"].get(leaf, 0), **({"why": kind} if kind else {}),
+    note("leaves.jsonl", {"leaf": leaf, "result": "fused", "note": why, "steps": st["steps"].get(leaf, 0), **({"why": kind} if kind else {}), **({"spent": ran_out} if ran_out else {}),
                          "截图": kept(shot(f"fused-{leaf}")), "t": time.strftime("%Y-%m-%d %H:%M:%S")})
     seal(st, leaf, f"fused：{why}")
     print(f"✗ 熔断 {leaf}：{why}。这格封了、截图留证，接下一格（leaf <格号>）")
@@ -541,7 +554,7 @@ def step_in(st, leaf):
     snap = send("save-origin" if me.get("ro") else "look", unbook=True, take=st["take"])  # ↩ 格：驱动记下原页的真地址，盖章时退回去。上一格预约了没用上的回答作废
     st["frame"] = None  # 上一格最后一步的那张画面不带进这一格
     again = leaf in st.get("retried", {})
-    print(f"{'补测 ' if again else '进了 '}{leaf}" + ("（↩ 只读对账：只看不写，核完 mark-leaf 自动退回这页）" if me.get("ro") else "") + f"，这格最多 {again_steps(st, leaf) if again else LEAF_MAX} 步")
+    print(f"{'补测 ' if again else '进了 '}{leaf}" + ("（↩ 只读对账：只看不写，核完 mark-leaf 自动退回这页）" if me.get("ro") else "") + f"，这格最多 {leaf_max(st, leaf)} 步")
     if start := st.get("starts", {}).get(leaf):
         print(f"（起点，开测前备好的：{start}）")
     if cands := me.get("cands"):
@@ -646,7 +659,7 @@ def main(a):
             if why := settle(st, show(st, snap)):
                 fuse(st, why)
             elif not st.get("free"):
-                print(f"（{st['open']} 第 {st['steps'][st['open']]}/{LEAF_MAX} 步）")
+                print(f"（{st['open']} 第 {st['steps'][st['open']]}/{leaf_max(st, st['open'])} 步）")
         elif op == "answer":  # 预约下一个确认框按哪个钮（不算步）
             guard(st, op)
             words = " ".join(a[1:]) or sys.exit("✗ answer 少了参数：按钮上的字，或者第几个")
@@ -686,6 +699,7 @@ def main(a):
             pick, proof, took = "", {}, ""
             swap, said = swapped(said)
             why, said = reason(said) if res in ("partial", "blocked") else ("", said)
+            ran_out = (spent(st, leaf) or ("",))[0] if why == "步数不够" else ""  # 会话多半走满最后一步就自己盖章，不等手拦：撞上的是哪一道，盖章这一刻算
             if swap and res in ("pass", "hit") and st["leaves"].get(leaf, {}).get("exact"):
                 raise Refuse(f"{leaf} 标了 [精确数据]：换了数据不能算过。找到卡上点名的那份再走；找不到盖 blocked 缺数据；换着走了一遍的盖 partial 缺数据 --swap …")
             if res == "hit":
@@ -695,7 +709,7 @@ def main(a):
                 proof = {"截图": "\n".join(kept(p) for p in (took, flashed(st, took)[0]) if p)}
             elif res == "pass" and st.get("review_pass"):
                 proof = {"截图": kept(shot(f"pass-{leaf}", soft=True))}
-            note("leaves.jsonl", {"leaf": leaf, "take": st.get("take"), "result": res, **({"pick": pick} if pick else {}), **({"why": why} if why else {}), **({"swap": swap} if swap else {}), **proof,
+            note("leaves.jsonl", {"leaf": leaf, "take": st.get("take"), "result": res, **({"pick": pick} if pick else {}), **({"why": why} if why else {}), **({"spent": ran_out} if ran_out else {}), **({"swap": swap} if swap else {}), **proof,
                                   "note": " ".join(said), "steps": st["steps"].get(leaf, 0), "t": time.strftime("%Y-%m-%d %H:%M:%S")})
             seal(st, leaf, f"{res} {pick}".strip())
             st.setdefault("why", {}).update({leaf: why}) if why else st.setdefault("why", {}).pop(leaf, None)
@@ -739,7 +753,7 @@ def main(a):
     except Refuse as e:
         print(f"✗ {e}")
         if e.fuse:
-            fuse(st, e.fuse, "步数不够")  # 动作前 guard 拦下的是步数，动作后 settle 检查停滞和往返
+            fuse(st, e.fuse, "步数不够", e.spent)  # 动作前 guard 拦下的是步数，动作后 settle 检查停滞和往返
         save(st)
         sys.exit(3)
     except IndexError:

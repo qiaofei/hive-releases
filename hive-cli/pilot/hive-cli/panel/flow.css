@@ -1,0 +1,91 @@
+/* Compact Work sheets use the panel's native colors at any zoom level. */
+.role-tools { display: grid; gap: 5px; margin: 9px 0 3px; font-size: 12px }
+.role-description { padding: 5px 0 8px; line-height: 1.55; font-size: 12px }
+.pref > .pref-toggle[aria-expanded=false] ~ .role-tools { display: none }
+.pref > .pref-toggle[aria-expanded=false] ~ .role-description { padding: 0; color: var(--muted) }
+.pref-fold > .role-tools { margin: 7px 12px 12px }
+.role-tools .tools small { padding: 2px 5px; border-radius: 4px; background: var(--fill); color: var(--muted) }
+.work-legacy > summary { font-size: 12px; color: var(--blue); padding-block: 6px }
+.work-legacy > .hint { margin: 4px 0 10px }
+.flow-follow { font-size: 12px }
+.flow .flow-hit { text-align: left; white-space: normal; padding: 6px 0; border-bottom: 1px solid var(--line) }
+dialog:has(.flow) { width: min(442px, 100% - 16px); max-height: calc(100dvh - 16px); padding: 0 14px 14px; overscroll-behavior: contain }
+.flow, .flow > *, .flow :is(label,summary,details,div,strong,span,p,code) { min-width: 0; overflow-wrap: anywhere }
+.flow { grid-template-columns: minmax(0, 1fr); gap: 11px }
+.flow .flow-title {
+  position: sticky; top: 0; background: var(--card); border-bottom: 1px solid var(--line);
+  padding: 10px 0 8px; z-index: 2; gap: 9px;
+}
+.flow-title h2 { margin: 0; font-size: 14px; font-weight: 600 }
+.flow h3 { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 600; white-space: pre-line }
+.flow .flow-head { padding: 0 0 2px }
+.flow p, .flow small { margin: 0; white-space: pre-wrap }
+.flow .hint { font-weight: 400; line-height: 1.55 }
+.flow .error { color: var(--red); font-size: 12px }
+.flow .error:empty, .flow .flow-grid:empty, .flow-output > div:empty { display: none }
+.flow .flow-grid, .flow .flow-block, .flow .flow-editor, .flow .flow-field {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; align-content: start;
+}
+.flow .flow-field { gap: 5px; font-weight: 500; font-size: 12px }
+.flow :is(textarea,select,input:not([type=checkbox])) { width: 100%; max-width: 100%; font-weight: 400; font-size: 13px }
+.flow textarea { line-height: 1.55; resize: vertical; background: var(--fill); min-height: 32px }
+.flow textarea:focus { background: var(--paper) }
+.flow .flow-pair { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 8px }
+.flow label.flow-check { display: flex; align-items: start; gap: 6px; line-height: 19px; color: var(--ink); font-size: 12px; font-weight: 400 }
+.flow label.flow-check input { padding: 0; margin: 3px 0 0; flex: none; width: 14px; height: 14px; accent-color: var(--solid) }
+.flow .flow-box, .flow .flow-editor { border: 1px solid var(--line); border-radius: 9px; padding: 10px; background: var(--fill) }
+.flow .flow-editor { background: var(--card) }
+.flow .flow-box .flow-fold { border-color: var(--edge) }
+.flow .flow-field textarea, .flow .flow-box textarea { background: var(--paper) }
+.flow .flow-fold { border-top: 1px solid var(--line); padding-top: 8px; font-size: 12px }
+.flow .flow-fold > summary { padding: 2px 0; color: var(--blue); font-weight: 500; border-radius: 3px }
+.flow details[open].flow-fold > summary { margin-bottom: 7px }
+.flow .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
+.flow .finish { justify-content: end }
+.flow .flow-grid > button { justify-self: start }
+.flow .flow-fact { display: flex; align-items: baseline; gap: 8px; font-size: 12px; white-space: pre-wrap }
+.flow-fact > span:first-child { flex: none; max-width: 36% }
+.flow-fact > span:last-child { flex: 1 }
+.flow .flow-output { gap: 5px }
+.flow .flow-file { display: flex; gap: 6px; align-items: center; font-size: 12px }
+.flow .flow-file svg { color: var(--blue); flex: none; width: 14px }
+.flow .flow-image { display: block; max-width: 100%; max-height: 58vh; object-fit: contain; margin: 0 auto 5px; border-radius: 6px }
+.flow .flow-ref { font-size: 11px; user-select: text; color: var(--muted); white-space: pre-wrap; font-family: ui-monospace, monospace }
+.flow .flow-event { border-top: 1px solid var(--line); padding: 7px 0; font-size: 12px; line-height: 1.55 }
+.flow div.flow-event, .flow-event > summary { display: flex; align-items: baseline; gap: 8px }
+.flow-event > summary { list-style: none }
+.flow-event > summary::-webkit-details-marker { display: none }
+.flow-event small { flex: none; color: var(--muted); font-variant-numeric: tabular-nums }
+.flow-event .fill { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.flow-event > summary > svg { width: 12px; height: 12px; flex: none; align-self: center; color: var(--muted) }
+.flow-event:not([open]) > summary > svg { transform: rotate(-90deg) }
+.flow-event > p { margin: 6px 0 0; user-select: text }
+.flow-event > .flow-ref { display: block; margin-top: 4px }
+.flow-event > .link { flex: none; padding: 0 }
+.flow .flow-summary { line-height: 1.65; user-select: text }
+.flow .flow-trail { border-radius: 9px; border: 1px solid var(--line); overflow: hidden }
+.flow .flow-step + .flow-step { border-top: 1px solid var(--line) }
+.flow .flow-step > summary { display: flex; align-items: center; gap: 6px; padding: 8px 9px; font-size: 12px }
+.flow .flow-step > summary::-webkit-details-marker { display: none }
+.flow .flow-step > summary > svg { width: 12px; color: var(--muted); flex: none }
+.flow .flow-step[open] > summary > svg { transform: rotate(180deg) }
+.flow .flow-step > .flow-grid { padding: 0 10px 10px; font-size: 12px }
+.flow .flow-index {
+  width: 18px; height: 18px; background: var(--track); color: var(--muted); font-size: 11px; border-radius: 50%;
+  display: grid; place-items: center; flex: none; font-variant-numeric: tabular-nums;
+}
+.flow .flow-phase { color: var(--muted); font-size: 11px }
+.flow .returned .flow-index { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent) }
+.flow :is(.running,.reserved,.ready) .flow-index { color: var(--on-solid); background: var(--solid) }
+.flow :is(.running,.reserved,.ready) .flow-phase { color: var(--blue) }
+.flow .uncertain .flow-phase { color: var(--orange) }
+.flow .work-paper { min-height: 130px; font-size: 12px; font-family: inherit }
+.flow :is(button, textarea, input, select, summary) { scroll-margin-block: 54px 10px }
+.flow .tools .secondary { height: auto; white-space: normal; max-width: 100% }
+@media (max-width: 335px) {
+  dialog:has(.flow) { padding-inline: 11px }
+  .flow .flow-box, .flow .flow-editor { padding: 8px }
+  .flow .flow-pair { grid-template-columns: minmax(0,1fr) }
+  .flow .flow-step > summary { padding-inline: 7px }
+  .flow .flow-step > .flow-grid { padding-inline: 8px }
+}

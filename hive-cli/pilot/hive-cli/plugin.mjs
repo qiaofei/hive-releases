@@ -8,6 +8,8 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { shifts } from './duty.mjs'
+import { workflows } from './flow.mjs'
+import { notebook } from './notebook.mjs'
 import { goBack, launchOnce, locator, presence, workView } from './continuity.mjs'
 import { transfer } from './transfer.mjs'
 import { syncs } from './sync.mjs'
@@ -32,6 +34,7 @@ const manifest = new URL('./orca-plugin.json', import.meta.url)
 const sessionKey = 'preferredSession'
 const presetKey = 'seenPresets'
 const recentKey = 'recentChats'
+const opening = '项目助理，只讨论，不执行。我还没说要聊什么：先别读资料、别运行命令，只用一句话问我。等我说了，再只读查和它有关的部分。'
 // The first Hive card for each fixed workbench action. A chat can explicitly choose a preset.
 const sessionCards = { inspect: 'assistant', handle: 'assistant', discuss: 'assistant',
   explore: 'manager', develop: 'pm', fix: 'pm', test: 'tester' }
@@ -139,7 +142,9 @@ export function command(file, args, { cwd, env, timeout = 30000 } = {}) {
 export function run(project, input, signal) {
   return new Promise((resolve, reject) => {
     const firstInstall = ['onboard-preview', 'onboard-install'].includes(input.op)
-    const managed = project.managed && !firstInstall && input.op !== 'doctor'
+    // Local Work belongs to the plugin ledger. An older pinned engine must not interpret new commands.
+    const localWork = input.op === 'work-detail' && /^(?:W-[a-f0-9]{12}|night:[0-9a-f]{16}(?:\/D[BY]-\d+)?)$/.test(input.workId)
+    const managed = project.managed && !firstInstall && !localWork && !['doctor', 'flow', 'flow-rows'].includes(input.op)
     const recovery = ['duty', 'duty-end', 'goal', 'goal-show', 'goal-pause', 'goal-close'].includes(input.op)
     const target = project.runtime?.id || (recovery ? 'recovery' : null)
     if (managed && !target) return reject(new Error(project.runtime?.error || stale))
@@ -197,6 +202,9 @@ async function orcaCli(args, timeout) {
   return reply.result
 }
 
+/** Brings a file of the project up in a tab of its own, beside the panel. */
+const openFile = (home, file) => orcaCli(['file', 'open', '--path', file, '--worktree', 'path:' + home, '--focus'], 10000)
+
 const token = value => typeof value === 'string' && /^[a-z0-9][\w.:/[\]-]{0,99}$/i.test(value)
 const short = value => String(value || '').slice(0, 40)
 
@@ -240,6 +248,15 @@ const openPage = path => command(process.platform === 'darwin' ? 'open' : 'xdg-o
 async function upgradeReply(chat) {
   const value = await orcaCli(['agent', 'read', chat, '--limit', '4'], 10000)
   return upgradeResponse(value, chat)
+}
+
+// The first line the person wrote after the opening words. Empty until then.
+// Orca gives the newest 100 entries at most. In a longer chat the opening is gone, and the earliest line left has to do.
+export async function chatTopic(chat) {
+  const { entries, limited } = await orcaCli(['agent', 'read', chat, '--limit', '100'], 3000)
+  const said = entries.filter(e => e.kind === 'message' && e.role === 'user').map(e => String(e.text || '').trim())
+  const start = said.findIndex(text => text.includes(opening))
+  return start < 0 && !limited ? '' : short(said[start + 1]?.split('\n')[0].replace(/\s+/g, ' '))
 }
 
 // How a chat is doing, the last thing it said and the workspace it is open in. Empty when this Orca cannot tell.
@@ -332,7 +349,7 @@ function delegation(items, agent, card) {
       (card === 'tester' && item.delegated) ||
       (['pm', 'manager'].includes(card) && ['researcher', 'designer', 'requirements', 'product-review', 'business-analyst'].includes(item.key)) ||
       (['assistant', 'project-manager'].includes(card) && ['researcher', 'requirements', 'designer'].includes(item.key)) ||
-      (['assistant', 'nightwatch', 'project-manager'].includes(card) && ['pm', 'tester', 'product-review', 'approver'].includes(item.key))
+      (['assistant', 'project-manager'].includes(card) && ['pm', 'tester', 'product-review', 'approver'].includes(item.key))
     )) continue
     const value = item.mine || rolePreset(item, agent.id)
     if (!value || value.agent !== agent.id || !token(value.model) || value.effort && !token(value.effort) ||
@@ -385,13 +402,16 @@ export function detectInstallSource(plugins, version) {
   return { kind, channel: ['marketplace', 'git'].includes(kind) ? 'stable' : 'local', pluginKey: p.pluginKey }
 }
 
-export function desk(orca, execute = run, { list = installed, open = openChat, catalogue = catalog, look = chatState, show = showChat,
+export function desk(orca, execute = run, { list = installed, open = openChat, catalogue = catalog, look = chatState, topic = chatTopic, show = showChat, file = openFile,
   readUpgrade = upgradeReply, later = work => setTimeout(work, 4500).unref?.(),
-  home = source, page = openPage, origin = async () => ({ kind: 'unknown', channel: 'stable' }), prepareOnOpen = false } = {}) {
+  flowLater, readWork = upgradeReply,
+  home = source, page = openPage, origin = async () => ({ kind: 'unknown', channel: 'stable' }), prepareOnOpen = false,
+  recoverWork = prepareOnOpen } = {}) {
   // Orca refuses a whole value over one undefined field in it. Those are left out here, for every caller.
   const { host, storage: store } = orca
   orca = { host, storage: { get: key => store.get(key), delete: key => store.delete(key),
     set: (key, value) => store.set(key, JSON.parse(JSON.stringify(value))) } }
+  const personal = notebook(orca.storage)
   const runtime = runtimes({ home, exec: command, origin })
   const candidate = (row, approved) => inspect(row, runtime, approved)
   let agy // Asking Antigravity takes several seconds. Once per worker is enough.
@@ -451,7 +471,7 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
     if (named) check(target, '请核实项目岗位是否可直接接单。')
     // Only a complete query may skip the lost-receipt record. A memo is a write, even when handled directly.
     const query = text.replace(/[？?。!！]+$/, '').trimEnd()
-    const readOnly = ['inspect', 'discuss'].includes(input.action) ||
+    const readOnly = ['inspect', 'discuss'].includes(input.action) || input.action === 'chat' && input.conversation === true ||
       /^(?:检查|盘点|查看)项目知识库$/.test(query) ||
       /^(?:查进度|进度|开发完了吗|能否开工|看待办)(?:\s*(?:NO\.\d+|(?:bug\s*)?#?\d+|(?:DB|DY|R)-\d+)|\s+[\w.-]+)?$/i.test(query) ||
       /^(?:查岗位(?:\s+[\w\p{Script=Han}-]+)?|谁负责值班|PR\s*审批人归谁管|查?工作进展|Hive\s*现在在做什么|哪些中断了|交接单)$/iu.test(query)
@@ -501,12 +521,42 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
   }
 
   // Chats opened here that no work record covers, so that the person can find them again. Kept in this plugin only.
-  const recents = async repo => ((await orca.storage.get(recentKey))?.[repo] || []).filter(item => Date.now() - item.at < 7 * 86400000)
-  async function noteChat({ repo, path }, entry) {
+  const fresh = item => Date.now() - item.at < 7 * 86400000
+  const recents = async repo => ((await orca.storage.get(recentKey))?.[repo] || []).filter(fresh)
+  // Each of these reads the list and writes it back. One at a time, or the later one drops what the earlier one kept.
+  let listing = Promise.resolve()
+  const changeRecents = (repo, change) => listing = listing.catch(() => {}).then(async () => {
     const all = await orca.storage.get(recentKey) || {}
-    await orca.storage.set(recentKey, { ...all, [repo]: [{ id: 'chat:' + randomUUID(), at: Date.now(), home: path, ...entry },
-      ...await recents(repo)].slice(0, 8) })
+    await orca.storage.set(recentKey, { ...all, [repo]: change(all[repo] || []) })
+  })
+  /** A chat opened with nothing said yet goes by the first thing the person then says in it.
+   * Only for those on the page. One closed without a word would be read again at every refresh. */
+  async function titled({ repo }, shown) {
+    if (!shown.some(item => item.blank)) return shown
+    const chats = new Map((await recents(repo)).map(item => [item.id, item.chat]))
+    const names = new Map()
+    await Promise.all(shown.filter(item => item.blank && chats.get(item.id)).map(async ({ id }) => {
+      const text = await topic(chats.get(id)).catch(() => '')
+      if (text) names.set(id, text)
+    }))
+    if (!names.size) return shown
+    const name = list => list.map(item => {
+      if (!names.has(item.id)) return item
+      const { blank, ...rest } = item
+      return { ...rest, title: names.get(item.id) }
+    })
+    await changeRecents(repo, name)
+    return name(shown)
   }
+  async function noteChat({ repo, path }, entry) {
+    const id = 'chat:' + randomUUID()
+    await changeRecents(repo, list => [{ id, at: Date.now(), home: path, ...entry }, ...list.filter(fresh)].slice(0, 8))
+    return id
+  }
+
+  // The UI only sees opaque recent-entry keys. A link is navigation, never a session ID or execution receipt.
+  const linkDiscussion = ({ repo, path }, id, workId) => changeRecents(repo, list => list.map(r =>
+    r.id === id && r.home === path && r.kind === '讨论' && !r.job && !r.unsure ? { ...r, currentWork: workId } : r))
 
   /** Keep the launch receipt separate from the prompt and the agent’s words. */
   async function start(project, agent, prompt, model, effort, ...quiet) {
@@ -532,7 +582,10 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
     }
   }
   // A shift opens behind whatever the person is doing.
-  const duty = shifts({ storage: orca.storage, current, execute, look, launch: project => usual(project, 'nightwatch', false),
+  const duty = shifts({ storage: orca.storage, current, execute, look, launch: async project => {
+    await flows.permitsStart(project)
+    return usual(project, 'assistant', false)
+  },
     back: (project, item) => goBack({ ...item, home: project.path, title: '自动值班' }, { look, visit }) })
 
   async function goal(input, signal) {
@@ -542,6 +595,7 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
       check(read || ['goal-start', 'goal-answer', 'goal-note', 'goal-pause', 'goal-close', 'goal-resume', 'goal-run'].includes(op) && confirm === true)
       const project = await current(id, key)
       check(project.repo.startsWith('git:') && !signal?.aborted, stale)
+      if (['goal-start', 'goal-run', 'goal-resume'].includes(op)) await flows.permitsStart(project)
       const result = await execute(project, { op, goalId, revision, turn, text, criteria, note, question, materials, minutes, below, confirm }, read ? signal : undefined)
       return { ok: true, ...result }
     } catch (error) { return refusal(error) }
@@ -610,7 +664,7 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
       inspection = afterUpgrade(installation.impact, checked.impact, reviewed)
       if (inspection.state === 'needed' && autoAdapt()) {
         await assistance.checkFree(project)
-        job = await assistance.start(project, { ...checked, delegate: true })
+        job = await startAdaptation(project, { ...checked, delegate: true })
         inspection = job.running ? { ...inspection, state: 'assigned', text: '升级后已自动检查并交给助理。' } :
           { ...inspection, state: 'incomplete', text: '升级已生效，助理未能启动。请核对委托记录。' }
       }
@@ -646,7 +700,7 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
     if (!applying) return result
     if (result.delegate) {
       check(input.delegate === true && !signal?.aborted, '这次升级需要助理与 TPR 处理，请核对后交办。')
-      return { job: await assistance.start(project, result) }
+      return { job: await startAdaptation(project, result) }
     }
     if (active) snapshot = null
     // A document-only handoff does not install anything or refresh a saved binding.
@@ -685,6 +739,8 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
     })
   }
   const assistance = adaptations({ storage: orca.storage, home, binding, schedule, read: readUpgrade,
+    paused: project => flows.paused(project),
+    notify: (project, row, freshKey) => flows.syncRecord(project, row.id, freshKey),
     preview: (project, args) => upgrade({ ...args, op: args.audit ? 'adapt-preview' : 'upgrade-preview' }, undefined, undefined, args.after),
     apply: (project, args, reviewed) => upgrade({ ...args, op: args.audit ? 'adapt-apply' : 'upgrade-apply', confirm: true }, undefined, reviewed, args.after),
     launch: async (project, role, text, documents) => {
@@ -697,7 +753,60 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
       return typeof result === 'string' ? result : result?.chat
     },
     visit: job => goBack({ chat: job.chat, home: job.project.path, title: job.audit ? '文档适配' : '引擎升级' }, { look, visit }) })
+  const flows = workflows({ storage: orca.storage, execute, current, saved, home, later: flowLater, read: readWork, look, openFile: file,
+    show: async chat => {
+      // Revealing a background Work chat alone doesn't select its tab.
+      const home = await show(chat)
+      const place = home && await visit.find(home)
+      if (!place) return false
+      await visit.open(place)
+      return await show(chat, home) || { moved: place.name }
+    },
+    upgradeRow: async p => {
+      const [job] = await assistance.rows([p])
+      return job && workRow(job)
+    },
+    prepare: async (project, role, first) => {
+      const { agent, model, effort, note } = await plan(project, role, { action: 'chat', taskCard: role, ...first })
+      const context = await runtime.session(project)
+      return async words => {
+        const result = await open(project.path, agent.id, entry(agent.id, words + note + context), model, effort, false)
+        if (result === false) return false
+        return { chat: typeof result === 'string' ? result : result?.chat, model: [agent.id, model, effort].filter(Boolean).join(' · ') }
+      }
+    } })
+  async function startAdaptation(project, result) {
+    await flows.permitsStart(project)
+    const job = await assistance.start(project, result)
+    const row = workRow(job)
+    // An upgrade may already be in flight. Failure to link it must not offer a
+    // second submission or obscure the original recovery controls.
+    try { return { ...job, workId: (await flows.track(project, row.id, row.title)).item.id } }
+    catch { return { ...job, text: job.text + ' · 未关联 Work，请从原升级记录跟进，勿重派。' } }
+  }
   if (prepareOnOpen) schedule()
+  if (recoverWork) flows.restart().catch(() => {}) // A failed registry read cannot grant permission to launch.
+  async function workPolicy(project, work) {
+    // A pinned runtime may predate W-… . Keep its legacy records and add only the local Work rows.
+    if (project.managed && work && project.repo.startsWith('git:') &&
+        (work.rows.some(r => r.id.startsWith('night:') && !r.receipts) ||
+         await regular(join(dirname(project.repo.slice(4)) + '.wt', '.state', 'work.sqlite3')).catch(() => false))) {
+      const { work: bundle } = await execute(project, { op: 'flow-rows' })
+      const active = bundle.rows.filter(r => r.flow && !r.closed)
+      const kept = work.rows.filter(row => !active.some(w => w.sourceId === row.id && row.summary === 'Work ' + w.id))
+      work.total -= work.rows.length - kept.length
+      work.rows = kept
+      for (const row of kept.filter(r => r.id.startsWith('night:'))) {
+        row.receipts = bundle.rows.find(r => r.id === row.id)?.receipts || []
+      }
+      const extra = bundle.rows.filter(r => r.flow && !work.rows.some(old => old.id === r.id))
+      work.rows.unshift(...extra)
+      work.total += extra.length
+      if (bundle.flowCommand) work.flowCommand = bundle.flowCommand
+      if (bundle.unavailable) work.warnings.push(...bundle.warnings)
+    }
+    return flows.decorate(project, work)
+  }
 
   async function showUpgrade(project, work) {
     if (!work?.rows) return
@@ -736,8 +845,10 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
     const project = await current(id, key)
     check(choose === true || await orca.storage.get(scopeKey) === key, stale)
     const data = await execute(project, { op: 'board', ...(full === true && { full }) }, signal)
+    data.notebook = await personal.list(project)
+    data.flowPolicy = await workPolicy(project, data.work)
     await showUpgrade(project, data.work)
-    data.recent = await presence(data.work, await recents(project.repo), look)
+    data.recent = await titled(project, await presence(data.work, await recents(project.repo), look))
     await current(id, key)
     check(!signal?.aborted)
     // The page has records and Lark could not be read this time. Leave them there.
@@ -747,6 +858,15 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
     // A busy project has a thousand rows, so the panel fills in what is empty.
     const board = { ...data, rows: data.rows.map(({ fields, rid, table, ...row }) =>
       Object.fromEntries(Object.entries(row).filter(([, value]) => value !== false && value?.length !== 0))) }
+    // Completed originals have no actions or intents. Keep them out of the writable snapshot.
+    if (board.history) {
+      const live = new Map(board.rows.map(item => [item.key, item]))
+      for (const item of board.history) {
+        if (live.has(item.key)) live.get(item.key).history = true
+        else board.rows.push({ ...item, groups: { results: '原单' } })
+      }
+      delete board.history
+    }
     check(rows.size === data.rows.length, '项目清单里有重复的记录，请刷新。')
     if (choose) await remember(project)
     const tasks = data.work?.rows?.filter(row => row.about).map(row => [row.id, row.about]) || []
@@ -851,6 +971,7 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
     if (['upgrade-report', 'upgrade-stop', 'upgrade-back', 'upgrade-answer', 'upgrade-resume'].includes(op)) {
       const record = (await saved()).find(item => item.id === id)
       check(record && !signal?.aborted, '请先在管理项目中核对原绑定。')
+      if (['upgrade-answer', 'upgrade-resume'].includes(op)) await flows.permitsStart(record)
       return assistance.handle(input, record)
     }
     if (op === 'onboard-preview' || op === 'onboard-install') {
@@ -916,6 +1037,7 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
       const records = await saved()
       check(records.some(p => p.key === key))
       await assistance.checkFree(records.find(p => p.key === key))
+      await flows.forget(records.find(p => p.key === key))
       const remaining = records.filter(p => p.key !== key)
       await orca.storage.set(savedKey, remaining)
       if (await orca.storage.get(scopeKey) === key) {
@@ -925,6 +1047,36 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
       return { saved: remaining }
     }
     if (op === 'board') return board(input, signal)
+    if (op === 'note-save' || op === 'note-read') {
+      const project = await current(id, key)
+      check(await orca.storage.get(scopeKey) === key && !signal?.aborted, stale)
+      return personal.handle(project, input)
+    }
+    if (op.startsWith('flow-')) {
+      const project = await current(id, key)
+      check(await orca.storage.get(scopeKey) === key && !signal?.aborted, stale)
+      let source
+      if (op === 'flow-create' && input.row || op === 'flow-action' && input.action === 'refresh-source') {
+        const row = snapshot?.rows.get(input.row)
+        check(snapshot?.project.key === key && snapshot.scope && input.scope === snapshot.scope &&
+          row?.intents?.includes('handle') && !snapshot.sent.has(row.key) && input.version === row.fingerprint, stale)
+        const mode = input.mode || 'follow'
+        check(mode === 'follow' || row.handling === mode && ['work', 'review', 'open'].includes(mode), stale)
+        source = { action: 'handle', scope: snapshot.scope, row: row.key, source: row.table, version: row.fingerprint, mode }
+      }
+      let note
+      if (op === 'flow-create' && input.noteId != null) {
+        check(!source && !input.row && input.confirm === true)
+        note = await personal.snapshot(project, input.noteId, input.version)
+      }
+      const result = await flows.handle(project, input, source, note)
+      if (op === 'flow-create' && typeof input.discussion === 'string' && result.item?.id) {
+        // Failing to update an optional shortcut must never cause a second handoff.
+        await linkDiscussion(project, input.discussion, result.item.id).catch(() => {})
+      }
+      if (['flow-policy', 'flow-pause'].includes(op) && !result.policy.paused) schedule()
+      return result
+    }
     if (['work', 'work-detail', 'work-reclaim', 'work-open'].includes(op)) {
       const project = await current(id, key)
       check(await orca.storage.get(scopeKey) === key && !signal?.aborted, stale)
@@ -935,7 +1087,13 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
           check(await orca.storage.get(scopeKey) === key, stale)
         }
       })
-      if (op === 'work') await showUpgrade(project, reply.work)
+      if (op === 'work') {
+        reply.recent = await titled(project, reply.recent)
+        reply.notebook = await personal.list(project)
+        reply.flowPolicy = await workPolicy(project, reply.work)
+        await showUpgrade(project, reply.work)
+      }
+      if (op === 'work-reclaim') await flows.syncRecord(project, input.workId).catch(() => {})
       return reply
     }
     if (op === 'work-answer' || op === 'work-drop') {
@@ -944,7 +1102,10 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
       if (op === 'work-answer') check(typeof text === 'string' && text.trim() && text.length <= 2000, '写一句你的决定。')
       const project = await current(id, key)
       check(await orca.storage.get(scopeKey) === key, stale)
-      return execute(project, { op, name, ask, text })
+      if (op === 'work-answer') await flows.permitsStart(project)
+      const reply = await execute(project, { op, name, ask, text })
+      await flows.syncRecord(project, 'dev:' + name).catch(() => {})
+      return reply
     }
     if (op === 'config' || op === 'keep') {
       const project = await current(id, key)
@@ -1033,7 +1194,7 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
       throw Object.assign(new Error((row?.ref || '这条') + ' 刚有变化，现在不能这样办了。'), { changed: true })
     }
     if (op === 'write') {
-      check(snapshot.scope && (row || ['todo', 'idea', 'bug', 'question'].includes(action)))
+      check(snapshot.scope && (row || ['todo', 'idea', 'bug', 'question', 'need', 'research'].includes(action)))
       // A project pinned to an older shared bridge would silently discard the selected owner.
       if (action === 'bug') check(snapshot.bugOwner, '当前共享引擎不支持指定 Bug 负责人。这次没写，请更新引擎或在飞书原表登记。')
       const { sent } = snapshot
@@ -1052,43 +1213,83 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
       const { task } = request.form
       check(task && snapshot.local.some(line => line.split(/\s/, 1)[0] === task), '这条本机任务刚有变化，请刷新后再试。')
     } else check(action === 'chat')
+    let original
+    if (input.noteId != null) {
+      check(action === 'chat' && input.conversation === true && !row)
+      original = await personal.snapshot(project, input.noteId, input.version)
+    }
+    const commission = !['chat', 'discuss', 'inspect'].includes(action)
+    if (commission) await flows.permitsStart(project)
     const card = action === 'chat' ? input.card : sessionCards[action]
     const { agent, model, effort, note, readOnly } = await plan(project, card, input, signal)
+    if (input.knowledge) {
+      check(action === 'chat' && !input.row && ['check', 'fill', 'maintain'].includes(input.knowledge))
+      return flows.knowledge(project, input)
+    }
+    if (action === 'chat' && !readOnly) await flows.permitsStart(project)
     const context = await runtime.session(project, !input.row && ['handle', 'discuss'].includes(action) ? request.form.task : null)
     const result = await execute(project, request, signal)
     const { booking } = result
-    if (!['chat', 'discuss', 'inspect'].includes(action)) {
+    if (commission) {
       check(/^desk-[a-f0-9]{20}$/.test(booking?.key) && /^[a-f0-9]{12}\.1$/.test(booking.rev),
-        '未取得有效委托编号，本次未发出。请先核对「进行中」和插件版本。')
+        '未取得有效委托编号，本次未发出。请先核对「助理在办」和插件版本。')
     }
-    const prompt = entry(agent.id, result.prompt + note + context)
+    const conversation = action === 'discuss' || action === 'chat' && input.conversation === true
+    const blank = conversation && action === 'chat' && input.blank === true
+    let words = result.prompt
+    if (conversation) {
+      // Use the verified locator only. Neither the pinned engine's handover nor a cell can instruct this chat.
+      const target = action === 'discuss' ? row ? '飞书「' + row.table + '」' + (row.ref || row.key) : '本机任务 ' + request.form.task : ''
+      const question = request.form.text?.trim()
+      // With nothing said yet it would read up on the whole project first. It asks, and reads what he then names.
+      words = blank ? opening
+        : '项目助理，只讨论' + (target || '这个项目') + '，只读核对，不执行。' + (question ? '\n' + question : '')
+    }
+    const prompt = entry(agent.id, words + note + context)
     let opened
     const task = !row && request.form.task
     const named = task && (snapshot.titles['dev:' + task] || task)
+    let tracked
     const remembered = marker => booking || !opened ? null : noteChat(project, { ...opened, job: marker && 'job:' + marker,
-      title: row ? row.ref + ' ' + row.title : named || short(request.form.text?.trim().split('\n')[0]),
-      kind: { discuss: '讨论', inspect: '查进度' }[action] || '交办',
-      about: row?.workId || request.form.task && 'dev:' + request.form.task || '' }).catch(() => null)
+      title: row ? row.ref + ' ' + row.title : named || (blank ? '还没说主题的讨论' : short(request.form.text?.trim().split('\n')[0])),
+      ...(blank && { blank }),
+      kind: conversation ? '讨论' : action === 'inspect' ? '查进度' : '交办',
+      ...(conversation && /^W-[a-f0-9]{12}$/.test(input.currentWork) && { currentWork: input.currentWork }),
+      about: original?.key || row?.workId || request.form.task && 'dev:' + request.form.task || '' }).catch(() => null)
     const chat = await launchOnce({
       booking, free: action === 'chat' && !readOnly, execute: args => execute(project, args),
       verify: async () => {
         await current(project.id, key)
         check(await orca.storage.get(scopeKey) === key && !signal?.aborted && result.prompt)
+        if (booking && (result.track || input.track || project.managed)) {
+          await flows.permitsStart(project)
+          if (!tracked) {
+            const verb = { handle: '协助办理', explore: '探索', develop: '开发', test: '测试', fix: '修复' }[action]
+            const goal = verb + ' · ' + (row ? row.ref + ' ' + row.title : named)
+            tracked = (await flows.track(project, 'job:' + booking.key, goal, booking, card)).item
+          }
+        }
       },
       start: () => start(project, agent, prompt, model, effort).then(found => opened = found, error => {
         if (!error.notStarted) opened = { ...error.locator, unsure: true }
         throw error
       })
-    }).catch(async error => { await remembered(error.marker); throw error })
-    await remembered()
-    if (result.project) return { tracked: true, message: '已交助理核对原需求。在「进行中」看同一份委托的进展和本机候选。' }
+    }).catch(async error => {
+      if (tracked) await flows.syncRecord(project, 'job:' + booking.key).catch(() => {})
+      await remembered(error.marker)
+      throw error
+    })
+    const discussion = await remembered()
+    if (tracked) return { tracked: true, item: tracked, message: (action === 'handle' ? '已交给助理' : '已按原授权交办') +
+      ' · ' + tracked.id + (chat ? '。' : '，已在终端开始。') }
+    if (result.project) return { tracked: true, message: '已交助理核对原需求。在「助理在办」看同一份委托的进展和本机候选。' }
     if (action === 'handle') return { tracked: !!booking, message: '已将这条任务交给助理，请在 ' + agent.name + (chat ? ' 会话' : ' 终端') + '查看进展。' }
     // Show the person's own words, never the ones wrapped around them.
     const text = String(input.form?.text || '').trim().replace(/\s+/g, ' ')
-    const said = text ? '发出了「' + text.slice(0, 40) + (text.length > 40 ? '…' : '') + '」'
+    const said = blank ? '直接说想聊什么' : text ? '发出了「' + text.slice(0, 40) + (text.length > 40 ? '…' : '') + '」'
       : row ? ({ develop: '开始开发 ', fix: '开始修 ', test: '开始测 ', explore: '开始探索 ' }[action] || '在说 ') + row.ref
         : '在说「' + named + '」'
-    return { tracked: !!booking, message: chat ? '已打开 ' + agent.name + ' 对话，' + said + '。'
+    return { tracked: !!booking, ...(conversation && discussion && { discussion }), message: chat ? '已打开 ' + agent.name + ' 对话，' + said + '。'
       : agent.name + ' 不支持 chat，已在终端里开始。' }
   }
 
@@ -1134,16 +1335,23 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
     // Slow and touches nothing here, so it does not hold up the rest.
     if (input?.op === 'models') return offer(input)
     // On this machine only. The switch must answer while the board is being read from Lark.
-    if (String(input?.op).startsWith('duty')) return duty(input)
+    if (String(input?.op).startsWith('duty')) {
+      const reply = await duty(input)
+      if (reply.ok && reply.duty && (reply.duty.unified || reply.duty.scope?.length)) {
+        try { await flows.dutyChanged(await current(input.id, input.key), reply.duty) }
+        catch { reply.duty.intakeIssue = '请核对项目状态后刷新，自动接单尚未连接。' }
+      }
+      return reply
+    }
     if (input?.op === 'goal' || String(input?.op).startsWith('goal-')) return goal(input, signal)
     // Reading again goes on beside whatever the person does next.
     if (input?.op === 'board' && input.choose !== true) return reread(input, signal)
     // Opening a row waits its turn: the first one after an idle spell re-reads
     // the whole board. So does picking another project while this one is read.
     // Everything else is refused, so a write can never queue up.
-    while (busy && (advancing || ['board', 'projects', 'detail', 'work-detail', 'work', 'sync', 'upgrade-status', 'upgrade-report'].includes(input?.op))) await busy
-    // The panel reads this on its own when the person comes back to it, so a click meanwhile must not be refused.
-    if (input?.op === 'work') {
+    while (busy && (advancing || ['board', 'projects', 'detail', 'note-read', 'work-detail', 'flow-detail', 'work', 'sync', 'upgrade-status', 'upgrade-report'].includes(input?.op))) await busy
+    // The panel reads these on its own when the person comes back to it, so a click meanwhile must not be refused.
+    if (['work', 'work-detail', 'flow-detail'].includes(input?.op)) {
       try { return { ok: true, ...await handle(input, signal) } }
       catch (error) { return refusal(error) }
     }
@@ -1168,5 +1376,7 @@ export function desk(orca, execute = run, { list = installed, open = openChat, c
 }
 
 export default function activate(orca) {
-  orca.panels.handle('hive.cli', desk(orca, run, { origin: installSource, prepareOnOpen: true }))
+  const answer = desk(orca, run, { origin: installSource, prepareOnOpen: true })
+  // Orca takes plain JSON only. One undefined field and the panel gets no answer at all.
+  orca.panels.handle('hive.cli', async (...args) => JSON.parse(JSON.stringify(await answer(...args))))
 }

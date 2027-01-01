@@ -56,6 +56,11 @@ def command():
     return "workflow/engine/wf work" if supported() else f"python3 -IB {shlex.quote(str(BUNDLED))} work"
 
 
+def flow_command():
+    # W- tickets also work before a pinned checkout learns the new commands.
+    return f"{shlex.quote(sys.executable)} -IB {shlex.quote(str(BUNDLED))} work"
+
+
 def task_names(text):
     """The short names in a 任务 cell. A Bug may write <who>/<name> · PR #7."""
     words = (word.rpartition("/")[2] for word in re.split(r"[\s,，、;；·]+", text))
@@ -95,7 +100,7 @@ def originals(project, tables, work):
 def overview():
     try:
         reply = invoke("list", "--json", "--desk", "--limit", "80")
-        return dict(reply, legacy=not supported(), command=command())
+        return dict(reply, legacy=not supported(), command=command(), flowCommand=flow_command())
     except Problem as error:
         return dict(rows=[], total=0, warnings=[str(error)], unavailable=True)
 
@@ -118,7 +123,7 @@ def book(result, *, action, table, ref, **fields):
                  "--next '下一步' --evidence '本会话的接手依据'，把示例换成简短事实。"
                  "每次按返回的新修订续记，重要进展、等决定、卡住、结果不明、交回分别用 doing、decision、blocked、uncertain、delivered。"
                  "交回附 --evidence 原件位置，结果不明先查证，带 --reconcile 和依据解除。仅主接单人维护，子任务只读。"
-                 "若因升级路径失效，查「进行中」的交接单获取当前命令。未记成要明说「没登记」，先核实本轮再行动。"
+                 "若因升级路径失效，查「助理在办」的交接单获取当前命令。未记成要明说「没登记」，先核实本轮再行动。"
                  "记录只写可共享的摘要，不写密钥、聊天正文或样本。记录不增加授权。")
     lead += ("我交代的做完就记 delivered，不为等别人留着。这件事本身还差我一句话才算完，就先记 decision，我答完再记 delivered，顺带问的小事不算。"
              "要我接着做什么，写我点得到的按钮名：要测，需求是「请 Hive 测试」，Bug 是「请 Hive 复测」；"
@@ -134,7 +139,7 @@ def book(result, *, action, table, ref, **fields):
                 "原单及授权一致且 run 为真才执行返回的 start 参数列表一次。"
                 "按 workflow/engine/tools/work.md 等到结果，向本人报告。只交本机候选。"
                 "引擎接手后自动记进展。勿另开委托、建普通任务或手填通过。回执不明先核原件，勿重发。")
-    return dict(prompt=result["prompt"] + lead, booking=booking, project=bool(data.get("project")))
+    return dict(prompt=result["prompt"] + lead, booking=booking, project=bool(data.get("project")), track=True)
 
 
 def answer(name, ask, words):
@@ -167,7 +172,9 @@ def operation(req):
     if op == "work-detail":
         reply = invoke("show", req["workId"], "--json")
         entry = reply["item"]
-        if entry.get("rev") and not entry["closed"]:
+        if entry.get("flow"):
+            reply["document"] += f"\n    当前查阅命令 · {flow_command()} show {entry['id']}\n"
+        elif entry.get("rev") and not entry["closed"]:
             # Read from the selected checkout of the same repo. A bundle path can change on upgrade.
             reply["document"] += f"\n    当前查阅命令 · {command()} show {entry['id']}\n"
         return reply

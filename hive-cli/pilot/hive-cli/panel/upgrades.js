@@ -317,7 +317,7 @@ window.hiveUpgrades = ({ state, library, sync, el, button, glyph, icon, request,
           if (job) {
             track(p.id, job)
             if (!project && current(p) && state.board) await progress()
-            if (active()) draw(message + (job.running ? '已交给助理。可在这里或「进行中」查看进度。' : ''))
+            if (active()) draw(message + (job.running ? '已交给助理。可在这里或「助理在办」查看进度。' : ''))
             if (!job.running) await report(p.id, job.id)
             return
           }
@@ -343,7 +343,7 @@ window.hiveUpgrades = ({ state, library, sync, el, button, glyph, icon, request,
           plan.adapted ? '清单包含经审核的文档改动。请在对应分支核对后自行提交。' :
           plan.manual ? '以下改动与已发行的引擎文件一致。请在对应分支核对后自行提交。' :
           '这些改动尚未提交。请在对应分支核对后自行提交。'),
-        tasks > 0 && el('p', 'warn', '「进行中」还有 ' + tasks + ' 件工作。请先核对是否有会话在使用旧引擎。'),
+        tasks > 0 && el('p', 'warn', '「助理在办」还有 ' + tasks + ' 件工作。请先核对是否有会话在使用旧引擎。'),
         args && !impact.needs && hint('预计无需适配，检查不调用模型。'),
         optional && !auto && hint('受影响的资料仅供核对，检查后不自动交办。'),
         auto && el('div', 'upgrade-check', el('label', 'flex upgrade-auto', auto, '需要适配时自动交给助理'),

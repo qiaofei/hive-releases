@@ -15,7 +15,7 @@ OPS = {"goal", "goal-start", "goal-answer", "goal-note", "goal-pause", "goal-clo
 
 def require(ok):
     if not ok:
-        raise SystemExit("跟进操作或版本有误，请从「进行中」重新打开。")
+        raise SystemExit("跟进操作或版本有误，请从「助理在办」重新打开。")
 
 
 def present(name, directory=False):

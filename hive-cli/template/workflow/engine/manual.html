@@ -5,7 +5,7 @@
 跨队、开发起点、签收和值班见 tools/team-handoff.md、wf_baseline.py、pm-delivery.md 和 tools/nightwatch.md。
 · 上手、探索、开发：skills/hive/SKILL.md · cards/{manager,pm,product-review}.md · 模板仓 template/skills/product-review/
 · 开发内 QA：cards/{planner,qa}.md。测试与验收：cards/{tester,business-analyst,test-preparer,test-runner,quality-reviewer}.md · test-checklist.md · skills/qa-inc/ · tools/README.md
-· 协作、版本、飞书：cards/{manager,pm,nightwatch,documents,optimizer}.md · tools/{needs_schema,needs-lark,records_common}.py
+· 协作、版本、飞书：cards/{manager,pm,assistant,documents,optimizer}.md · tools/{needs_schema,needs-lark,records_common}.py
 · 任务与配置：team.md · cards/{planner,setup,reviewer}.md · templates/ · install.sh · config.toml · wf 和 wf_*.py
 · 团队 skill：模板仓 template/skills/README.md 和各 SKILL.md。历史升级步骤留在 MIGRATIONS.md。 -->
 <html lang="zh-CN">
@@ -412,7 +412,7 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
         <small>交出实测证据与质量判断</small>
       </a>
     </div>
-    <p class="shared-line"><b><a href="#shared-team">协调与支持</a></b><span><a href="#role-assistant">助理</a>接住没点名的事，<a href="#role-project-manager">项目经理</a>陪 Leader 排项目计划，<a href="#role-watcher">值守员</a>跟进需求、缺陷和 PR，<a href="#role-patrol">巡视员</a>替你催到期和卡住的活，<a href="#role-documents">文档管理员</a>把定稿发到飞书，<a href="#role-retro">复盘分析员</a>追查漏检与返工。</span></p>
+    <p class="shared-line"><b><a href="#shared-team">协调与支持</a></b><span><a href="#role-assistant">助理</a>接住没点名的事，<a href="#role-project-manager">项目经理</a>陪 Leader 排项目计划，<a href="#night">项目助理</a>跟进需求、缺陷和 PR，<a href="#patrol">项目助理</a>替你催到期和卡住的活，<a href="#role-documents">文档管理员</a>把定稿发到飞书，<a href="#role-retro">复盘分析员</a>追查漏检与返工。</span></p>
   </div>
   <h2 class="minor">例如，用户想让列表记住筛选条件</h2>
   <ol class="journey">
@@ -484,7 +484,7 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
     <a href="#test-bug">遇到一个 bug<span>只记下来、马上修，或装上新版复测</span></a>
     <a href="#lead">看全队做到哪了<span>跟进分工、阻塞和验收，收版后复盘</span></a>
     <a href="#resume">换了会话，想接着做<span>查委托号、在途事项、原件和权限</span></a>
-    <a href="#night">要离开一段时间<span>先只读试班，按需安排值守员</span></a>
+    <a href="#night">要离开一段时间<span>先只读试班，按需安排项目助理</span></a>
   </div>
   <p class="after">只想查一句怎么说，翻<a href="#ref-say">命令速查</a>。只想聊聊或查代码，直接用普通会话。已经进了流程，随时可以说「不走流程了」回到普通会话。暂停后台任务另用 <a href="#ref-cmd"><code>wf stop</code></a>。</p>
 </section>
@@ -553,7 +553,7 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
     </details>
     <details id="role-approver">
       <summary><b>PR 审批人</b><span>独立审核最终 main PR，按授权提交审批</span></summary>
-      <div><p>只接本人或值守员的委托。独立判断最终改动进 main 会影响谁，验证最可能出错的场景。重大缺陷和有证据的重大架构问题建议退回，一般技术债只提醒。开发授权不包含审批权。</p>
+      <div><p>只接本人或项目助理的委托。独立判断最终改动进 main 会影响谁，验证最可能出错的场景。重大缺陷和有证据的重大架构问题建议退回，一般技术债只提醒。开发授权不包含审批权。</p>
         <p class="trace">PR Approver · 岗位卡 <a href="cards/approver.md"><code>approver</code></a><a href="#approve-pr">查看做法 →</a></p></div>
     </details>
     <details id="role-integrator">
@@ -610,8 +610,9 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
   <p>在 <code>/hive</code> 里没点名找谁的事先到助理，查、记、改待办和沟通它自己办，要专业判断的直接咨询相应岗位。单项工作可以直接找下方岗位。几件事前后相连时，助理安排顺序，逐项核对授权，最后汇总结果。<a href="#assistant-case">看一次交班、复盘和发布的例子</a>。</p>
   <div class="panel roster">
     <details id="role-assistant">
-      <summary><b>助理</b><span>默认入口，查、记、改表自己办，其余分出去</span></summary>
+      <summary><b>项目助理</b><span>记录、讨论、巡视、值守与 Work 交付</span></summary>
       <div><p>你说「看下我名下的待办，DB-101 到 DB-105 都开始了」。助理列出这几条，改成进行中再读回核对。你接着问「我的筛选需求会不会拖期」，助理按需请技术或测试岗位估算，交回依据和缺口。项目经理未启用也能办。助理不写需求说明、不起开发任务、不代签收。</p>
+        <p>需要持续跟进时，在 works 交办。<a href="#night">值守</a>按授权发现新事项，<a href="#patrol">巡视</a>检查卡点。催办由你确认。</p>
         <p class="trace">Assistant · 岗位卡 <a href="cards/assistant.md"><code>assistant</code></a><a href="#today">查看做法 →</a></p></div>
     </details>
     <details id="role-project-manager">
@@ -620,16 +621,6 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
         <p>要启用，在 <code>workflow/config.toml</code> 的 <code>[project]</code> 下填 <code>leaders = ["felix", "alex"]</code>，换成本项目 <code>[people]</code> 里的一位或多位成员。名单限制调用这个岗位，团队查看规划沿用本人的飞书权限。</p>
         <p>首次说「初始化项目规划」才在团队文件夹建《项目规划》，在现有多维表格建「项目计划」。阶段、计划事项、里程碑放一张表，跨阶段的工作只记一行。甘特图显示确认过的日期，预测单独看。多位 Leader 共用一份决定和进展，明确说「按刚才的方案更新计划」才写入。</p>
         <p class="trace">Project Manager · 岗位卡 <a href="cards/project-manager.md"><code>project-manager</code></a><a href="tools/README.md#项目计划">查看配置与操作 →</a></p></div>
-    </details>
-    <details id="role-watcher">
-      <summary><b>值守员</b><span>替你盯进展，按授权处理，一直值到你叫停</span></summary>
-      <div><p>值守员跟进需求、缺陷和 PR。协同值班主动报重点，小修直接做，有取舍先问。自动值班按授权组织团队修到 PR，需你决定的先记着等你来定。能自己做多少看你<a href="#watch-level">放手到哪一级</a>。不合并，自己不签收。</p>
-        <p class="trace">Watcher · 岗位卡 <a href="cards/nightwatch.md"><code>nightwatch</code></a><a href="#night">查看做法 →</a></p></div>
-    </details>
-    <details id="role-patrol">
-      <summary><b>巡视员</b><span>你叫了才看派出去的活卡在谁手上，替你发催办</span></summary>
-      <div><p>你叫了才看派出去的活卡在谁手上。到期、提问没回、派了没认、做完没测的，你说「催一下」才发催办，同一件同一个卡点只催一次。不改状态、负责人和日期。值班时值守员开班、交班和每天各看一次。</p>
-        <p class="trace">Patrol · 岗位卡 <a href="cards/patrol.md"><code>patrol</code></a><a href="#patrol">查看做法 →</a></p></div>
     </details>
     <details id="role-documents">
       <summary><b>文档管理员</b><span>体检项目知识库、维护目录与引用，获准后发布飞书文档</span></summary>
@@ -660,7 +651,7 @@ nav.toc .find { display: flex; align-items: center; justify-content: space-betwe
   <p><code>wf goal status</code> 只读进展。工作台默认观察 8 小时，最多 3 轮，每轮至多 4 次模型调用。只有明确选中的项目材料会交给模型，先脱敏。可以暂停或结束。不会改变值班等级或自行发布。详见<a href="tools/goal.md">材料范围、命令与停止条件</a>。</p>
   <p class="sub">AI 会话常要请别的队帮忙，比如开发写完请测试核一下，PM 请研究员查原话。中途会话断了、换了新会话或换了人，新会话不知道之前请过谁、查什么、结果回来没有，就容易重复派一份，或把没验过的当成验过了。<code>wf team</code> 是一本回执本，把每次请人帮忙记下来。它只记账，不开会话、不发消息。</p>
   <div class="jump"><a href="#handoff-case">一件事走两轮</a><a href="#resume">换会话后怎么接</a><a href="#extra">多请人的上限</a><a href="#delivery">核整条需求</a></div>
-  <p>登记、接手、交回这些命令由 AI 自己跑，<a href="cards/pm.md"><code>pm</code></a>、<a href="cards/planner.md"><code>planner</code></a> 等岗位卡里写了。你只要知道换会话后能查。跨队请人查证、或者可能中途断开的才记。短问题当场问清就行，不用记。产品、开发、测试可以互相请，值守员在当班授权内也能请。</p>
+  <p>登记、接手、交回这些命令由 AI 自己跑，<a href="cards/pm.md"><code>pm</code></a>、<a href="cards/planner.md"><code>planner</code></a> 等岗位卡里写了。你只要知道换会话后能查。跨队请人查证、或者可能中途断开的才记。短问题当场问清就行，不用记。产品、开发、测试可以互相请，项目助理在当班授权内也能请。</p>
   <dl class="keys">
     <div><dt>原接单人</dt><dd>你当初把活交给的那个会话。请谁、收回结果都由它来，被请的成员只交原件，不再往下派人。</dd></div>
     <div><dt>原件</dt><dd>能复查的实物：操作记录、截图、录像第几秒、日志文件或链接。只写结论不算。</dd></div>
@@ -750,7 +741,7 @@ workflow/engine/wf status</code></pre>
     <li><b>试走一遍。</b>界面样子或走法有变，先看原型。项目有整套原型就从入口走到结果，几种做法难选时先看草图。纯后端或把 bug 修回原样可以跳过这一步。只想看原型就说「只改原型，不开发」。</li>
     <li><b>确认后说「开跑」。</b>PM 在 PRD 写原话、现状（核到哪个提交，有没有在真界面看过）、验收场景和每条怎么验、不做的事和已定选择。说可以开跑的那条回话带至多三行：选的做法和放弃的更小做法、预估改动大小、还没定的和要你验的。看完直接说「开跑」，不用另外确认。拆成多项时写明哪些要合在一起验、谁统筹集成、交付前必须核什么。碰到<a href="#knowledge">业务要点</a>列的出错代价大的路径，PRD 写明拿 <code>workflow/samples/</code> 里哪几种样本验；本环境验不了的写明谁验。未定好就说「先别开跑」。</li>
     <li><b>先核起点。</b>PM 和技术负责人按<a href="#baseline">项目档位查分支与前置</a>。第 1、2 档默认用任务夹原型。项目要求先交共享原型的，等改动进入目标分支且本地和远端一致再开跑。各档修改共享原型都要获准后单独提交，在 PRD 记位置和提交号。</li>
-    <li><b>看分工和结果。</b>依赖前件的任务等它合入，互不影响的可以并行。关键操作按风险<a href="#depth">提前验证</a>。脚本检查底线与完成条件，按<a href="#pr">档位</a>交 PR 或自动合并。值守员代开发最多交到 PR。</li>
+    <li><b>看分工和结果。</b>依赖前件的任务等它合入，互不影响的可以并行。关键操作按风险<a href="#depth">提前验证</a>。脚本检查底线与完成条件，按<a href="#pr">档位</a>交 PR 或自动合并。项目助理代开发最多交到 PR。</li>
   </ol></div>
   <details><summary>接了飞书，怎么认领和跟进需求？</summary><div>
     <p>有编号时，AI 读需求和验收场景，问你是否认领。还在需求池或排在后续的，先问要不要挪到本版。负责人自己认领，不能替别人确认。没有编号会先查是否已有同一条，没有才补，没开本版时先记在需求池。修 bug、只改原型不另补开发需求。</p>
@@ -852,7 +843,7 @@ workflow/engine/wf baseline --fetch main develop</code></pre>
     <tr><td>2</td><td class="wrap">当前分支</td><td class="wrap">当前分支</td><td class="wrap">自动合；目标是 main/master 时等人合</td></tr>
     <tr><td>3</td><td class="wrap">origin/main</td><td class="wrap">main</td><td class="wrap">等人合</td></tr>
     <tr><td>4</td><td class="wrap">origin/main</td><td class="wrap">main</td><td class="wrap">自动合进 main</td></tr></table></div>
-  <ul><li>以上四档要有 GitHub 远端和已登录的 <code>gh</code>。目标分支先在远端存在。开工核开发起点，出口还要核实际推送、PR 和分支保护。<a href="#night">值守员</a>沿用目标，改为由人合并。</li>
+  <ul><li>以上四档要有 GitHub 远端和已登录的 <code>gh</code>。目标分支先在远端存在。开工核开发起点，出口还要核实际推送、PR 和分支保护。<a href="#night">项目助理</a>沿用目标，改为由人合并。</li>
     <li><b>等人合的：</b>PR 开好就算交出，任务分支留着；要改就起新短名。门跑着时并回分支又进了提交也不重跑（有前件要核的照旧重跑），PR 正文和通知写明门跑在哪个提交、之后又进了几个，合前可在 PR 上更新分支或重跑。排在它后面的，等它合进去、本地并回分支同步了再起。</li>
     <li><b>自动合的：</b>门跑着时并回分支动了，先并上最新的重跑门再合。合完删任务分支，本地并回分支跟着快进；快进不过去、被分支保护拦住，都停下叫你。</li>
     <li><b>审 PR：</b>想知道一个 PR 能不能合，在普通会话打团队 skill <code>/pr-review &lt;编号或链接&gt;</code>（<a href="#skills">团队 skill</a>）。</li></ul>
@@ -860,8 +851,8 @@ workflow/engine/wf baseline --fetch main develop</code></pre>
   <p>开发中，技术负责人安排<a href="#role-reviewer">代码审查员</a>独立审业务改动。用 <code>wf team roles pr-review</code> 查两个岗位的分工。交出 PR 后，只想看风险可手动用 <code>/pr-review</code>，目标分支不限。需要判断能否批准本仓的 main PR 才找审批人。已有审查证据可以沿用，审批人独立核最终差异和组合风险。</p>
   <div class="say"><code>/hive 批 PR</code><code>/hive 复审 PR 17</code></div>
   <p>在当前仓库查全部向 main 提交的开放 PR，或指定编号和链接。<a href="#role-approver">PR 审批人</a>先列需要你决定的取舍，附推荐和代价。其余逐条说清哪条可批、哪条需改、哪条还在等谁。修复后复核旧问题与新改动，跳过草稿、本人和本班代开发的 PR。</p>
-  <p>例如新费率是否适用于旧订单，规则未定才问你。已约定不追溯，实测旧单却被重算，就建议退回。仅缺测试结果，值班时由值守员继续跟进。</p>
-  <p>例如「批准刚才通过的两条，#17 要求修改，其他不动」。只提交明确授权的动作，提交或条件变化就停下复核。已开启自动合并的交人处理。<a href="#night">值守员</a>沿用同一份审查记录，只在另获授权时提交 Review。见<a href="tools/approver.md">审批与回执</a>。</p>
+  <p>例如新费率是否适用于旧订单，规则未定才问你。已约定不追溯，实测旧单却被重算，就建议退回。仅缺测试结果，值班时由项目助理继续跟进。</p>
+  <p>例如「批准刚才通过的两条，#17 要求修改，其他不动」。只提交明确授权的动作，提交或条件变化就停下复核。已开启自动合并的交人处理。<a href="#night">项目助理</a>沿用同一份审查记录，只在另获授权时提交 Review。见<a href="tools/approver.md">审批与回执</a>。</p>
   <div class="note warn"><div>任务跑着时留意并回分支的其他提交与本地改动。自动合并后本地没跟上，先核远端 PR 和<a href="#baseline">分支差异</a>。确认同步完成后用 <code>wf start &lt;短名&gt;</code> 接续原任务，别重复开 PR。</div></div>
 </section>
 
@@ -1041,7 +1032,7 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
 
 <section id="lead"><div class="sec-head"><span class="no">09</span><h2>飞书与全队管理</h2></div>
   <p class="sub">团队共用一份<a href="#setup-table">飞书多维表格</a>，表上的需求、待办、bug、想法、调研和沟通都能用 <code>/hive</code> 看、记、办，见队员指南的<a href="#table-link">飞书表和 /hive 是一套</a>。每个人在自己的项目会话里工作，AI 按授权把决定、进度和证据写回对应的记录。沿着需求编号能查一件事的来龙去脉，按负责人或版本看就能安排全队的工作。</p>
-  <div class="jump"><a href="#team-case">交接示例</a><a href="#team">团队分工</a><a href="#night">值守员</a><a href="#today">今日安排</a><a href="#todo">待办</a><a href="#talk">沟通</a><a href="#patrol">巡视</a><a href="#feedback">反馈</a><a href="#plan">排版本</a><a href="#close">收版本</a><a href="#retro">复盘</a><a href="#orca-pilot">Orca × Lark 试点</a></div>
+  <div class="jump"><a href="#team-case">交接示例</a><a href="#team">团队分工</a><a href="#night">项目助理</a><a href="#today">今日安排</a><a href="#todo">待办</a><a href="#talk">沟通</a><a href="#patrol">巡视</a><a href="#feedback">反馈</a><a href="#plan">排版本</a><a href="#close">收版本</a><a href="#retro">复盘</a><a href="#orca-pilot">Orca × Lark 试点</a></div>
   <ul>
     <li><b>我今天要接什么？</b>输入 <a href="#today"><code>/hive</code></a>，先看该我答的提问、要交的待办、验收退回的需求，再看哪些事还在等别人。</li>
     <li><b>全队哪里卡住了？</b>输入 <a href="#plan"><code>/hive 排版本</code></a>，不加其他话就只查进度。对照本版节点，看各人的任务、阻塞和测试情况。打开<a href="#overview">总看板</a>，查未完成的待办、未回复的提问和等复测的 bug。</li>
@@ -1063,7 +1054,7 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
   <h3 id="assistant-case">交班后要把复盘发到飞书，谁来办？</h3>
   <p>助理接下这件事，办到你指定的终点。只要复盘就交本地结果。要发到飞书，再核对发布授权和目标目录。</p>
   <ol class="panel steps">
-    <li><b>查交班记录。</b>先看<a href="#role-watcher">值守员</a>留下的结果、在途任务和待决定事项。已有记录就直接用，不重新开班。</li>
+    <li><b>查交班记录。</b>先看<a href="#night">项目助理</a>留下的结果、在途任务和待决定事项。已有记录就直接用，不重新开班。</li>
     <li><b>复盘。</b><a href="#role-retro">复盘分析员</a>对照同一委托的记录和实际结果，说明为什么返工、下次怎么验证。仍在处理的 PR 保留在待办里。</li>
     <li><b>按授权发布。</b>内容负责人确认定稿后，<a href="#role-documents">文档管理员</a>发布并读回核对。助理交回链接和未决事项。发布授权不包含通知他人。</li>
   </ol>
@@ -1161,8 +1152,8 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
 
   <h3 id="patrol">谁的活该催了</h3>
   <div class="say big"><code>/hive 巡视</code><code>/hive 催一下</code><code>/hive 催一下 DB-002 NO.038</code></div>
-  <p>巡视员只在你叫的时候看一次，不定时。<code>/hive 巡视</code> 只读，先列该催的：你派的待办今天、明天到期或已过，你的提问两天没回；你排这版时，再加本版需求快到计划完成、排进来两天没认、做完两天没测。再列你自己该办的，和只报给你的每人手上几件、逾期、欠回复、进度三天没动、阻塞的卡在谁那、离下个节点几天还剩几条、没人认的高严重度 bug。</p>
-  <p>说「催一下」才发。每件一条沟通「催办」给负责的那一个人，飞书照沟通提醒推，他看完就关，不用回。只想催几件就带上编号。同一件同一个卡点只催一次，谁发的都算；对方改了截止日期或计划完成，算新的一次。催过还卡着的只列给你，由你自己找人。巡视员不改状态、负责人和日期。修好等复测的 bug 只算进「等他收」，不催。<a href="#night">值班</a>时值守员开班、交班和每天各看一次，该催的列进「要你做的」，你说「催一下」才发。</p>
+  <p>项目助理只在你叫的时候看一次，不定时。<code>/hive 巡视</code> 只读，先列该催的：你派的待办今天、明天到期或已过，你的提问两天没回；你排这版时，再加本版需求快到计划完成、排进来两天没认、做完两天没测。再列你自己该办的，和只报给你的每人手上几件、逾期、欠回复、进度三天没动、阻塞的卡在谁那、离下个节点几天还剩几条、没人认的高严重度 bug。</p>
+  <p>说「催一下」才发。每件一条沟通「催办」给负责的那一个人，飞书照沟通提醒推，他看完就关，不用回。只想催几件就带上编号。同一件同一个卡点只催一次，谁发的都算；对方改了截止日期或计划完成，算新的一次。催过还卡着的只列给你，由你自己找人。项目助理不改状态、负责人和日期。修好等复测的 bug 只算进「等他收」，不催。<a href="#night">值班</a>时项目助理开班、交班和每天各看一次，该催的列进「要你做的」，你说「催一下」才发。</p>
 
   <h3 id="feedback">反馈工作流哪里好用、哪里别扭</h3>
   <div class="say big"><code>/hive 记一下，吐槽，验收报告只写了通过，我还得追问测的哪个版本</code></div>
@@ -1228,8 +1219,8 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
     <li><b>Hive 按岗位找人做。</b>产品把想法整理成验收场景。另一人核对原件。获准实施的需求再交开发，产品实测，发现问题就返修和复测。最后你看证据，在原题签收或退回。</li>
   </ol>
   <p><b>今天先做一件事。</b>已经接入就打开 Home，挑一张卡核对原单号。只想查清需求，选「先分析（只读）」。回到 Home 问「请给我这单的实际派单和下一步」。还没接入就先看本节末尾的「怎么让队友导入 Bot」。</p>
-  <p><b>自愿试点。</b>升级项目只会带来这段说明。试点脚本、Bot 和定时值班都不会随引擎启用。日常协作仍用 <a href="#today"><code>/hive</code></a>。试用前看模板仓 README 的「Orca × Lark 试点」，同一批单只走一个入口，避免和值守员重复派工。</p>
-  <p><b>每人一个 Bot，两个固定聊天。</b>在 Home 找回复助理看简报、答题和签收。派工聊天里的自动化助理兼任巡视员，按计划读表、查前置、派执行会话（Worker）、找另一个会话复核。想深入谈哪一条，单开话题就好。</p>
+  <p><b>自愿试点。</b>升级项目只会带来这段说明。试点脚本、Bot 和定时值班都不会随引擎启用。日常协作仍用 <a href="#today"><code>/hive</code></a>。试用前看模板仓 README 的「Orca × Lark 试点」，同一批单只走一个入口，避免和项目助理重复派工。</p>
+  <p><b>每人一个 Bot，两个固定聊天。</b>在 Home 找回复助理看简报、答题和签收。派工聊天里的自动化助理负责巡视，按计划读表、查前置、派执行会话（Worker）、找另一个会话复核。想深入谈哪一条，单开话题就好。</p>
   <h4>如何看进度？「等待中」要我做什么？</h4>
   <ul>
     <li><b>需要你</b> 才有一道等你回答的题。点开看建议、理由和影响。多个问题可以逐个答，关掉窗口不算答复。</li>
@@ -1290,7 +1281,7 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
   <h3 id="watch-mode">协同还是自动？</h3>
   <div class="grid two">
     <div class="card"><h4>协同值班 · 报重点，有取舍先问</h4><p>「协同值班，只看优化和 bug。」</p><p>窄屏按钮的字被裁掉，原设计明确、影响小，直接交团队修并报结果。要把按钮藏进菜单，先停这项问你。默认当场问，问完接着值班，新来的事照样报。每次报都先给一屏概览，也可约好集中问。</p></div>
-    <div class="card"><h4>自动值班 · 团队按授权推进</h4><p>「我出去一下，帮我自动值班。」</p><p>符合条件的 bug，值守员会请团队复现、修复、审查、验证，做到 PR 交你合。需要你决定的先停该项，列好等你来定。旧说法「自主值班」也能用。</p></div>
+    <div class="card"><h4>自动值班 · 团队按授权推进</h4><p>「我出去一下，帮我自动值班。」</p><p>你选择的事项会按授权交给项目助理。需要你决定的先停该项，列好等你来定。旧说法「自主值班」也能用。</p></div>
   </div>
   <h3 id="watch-time">什么时候停？多久看一次？</h3>
   <p>开了就一直值，不问值多久。说「接班」或「停止值班」就停。想定个时间也行，例如「自动值班到明早九点」，到点停，不自动续。关掉开班的会话就算交班，终端关了、电脑重启也一样，值班派出的任务到下个检查点停；再说一声值班就在新会话开新班，没回的问题带过去。</p>
@@ -1298,43 +1289,30 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
   <p>第一次可以只读试班。接入飞书时核表和本版。只跟进 GitHub 上向 main 提交的 PR，可说「自动值班到下午五点，只值守 PR」，无需飞书。PR 默认只看点名给你的（请你或你的 team 审、你审过、指派给你），别人之间的只报条数，要看某条说编号。保持同一会话和电脑运行。合盖、断网会漏看，原有提醒照旧。</p>
   <p class="note"><span>白天、夜间的授权相同。同一项保留一个待答问题。没回、切模式或换班都不会解除待答。只暂停这项的代接、派工与交付，其他独立且获准的工作继续。</span></p>
   <h3 id="watch-level">放手到哪一级？</h3>
-  <p>五级，每升一级只多放开一件事。在 Orca 的 Hive 面板上点，或说「值班放到 L3」，马上生效，往下调随时可以。一个项目一份，没选过的照下面的授权办。每一级能做什么由脚本放行和拦，不靠值守员自觉。</p>
-  <div class="table-wrap"><table><tr><th>等级</th><th>谁找活</th><th>怎么做谁定</th></tr>
-    <tr><td><b>L1</b> 我点名才做</td><td>你点名。没点名的只查证</td><td>问你</td></tr>
-    <tr><td><b>L2</b> 小 bug AI 接</td><td>小 bug 和提问直接办。认下的需求先出方案，你点头才开工。做完的它测和验</td><td>问你</td></tr>
-    <tr><td><b>L3</b> 做法 AI 定</td><td>同 L2，需求不用再点头</td><td>它定，事后告诉你</td></tr>
-    <tr><td><b>L4</b> 拆活 AI 定</td><td>目标内缺的活它自己补，逐件告诉你</td><td>同 L3</td></tr>
-    <tr><td><b>L5</b> 先后 AI 定</td><td>几件都能做时它排先后，写出理由</td><td>同 L3</td></tr>
-  </table></div>
-  <p class="after">L2 起，做完的照这样走：你合了 PR（在 GitHub 上合的，本地的开发分支也要拉下来），没做过这条的测试负责人在装好的那版上测，再由产品经理对照你的原话收。没过的写明差什么，交回给你。</p>
-  <p class="after">调低后，你点名批过的照做，它自己接的停在下一个检查点，代码留着。改范围和验收、业务规则、花钱、对外发送、真实客户资料、合并、发布和底线签字，哪一级都要你定。<a href="tools/nightwatch.md">每一级的细则</a>。</p>
-  <h3 id="watch-scope">用一个选择看懂授权范围</h3>
-  <p>已经获准开发，目标和验收明确，交互方式未指定、无需先问，两种入口都合规可撤回，也不改变业务规则和数据边界。此时 PM 可选工具栏或抽屉中的一种，留下理由和复验点，团队最多交到 PR。若本人说过「入口先问我」，两种模式都要等。</p>
-  <p>旧档案没有创建日期时算不算命中，会影响业务结果，交回人定。真实数据权限、底线签字、合并和最终验收都保留给人。直接委托开发仍按<a href="#dev-start">原来的开跑约定</a>。</p>
-  <div class="table-wrap"><table class="examples"><tr><th>授予了哪项权限</th><th>可以做到哪里</th></tr>
-    <tr><td>直接做（不用批）</td><td>查证和准备材料；修本版只归你一人（和别人共有的列进「要你批」）、能复现、正确行为有依据的 bug，只做局部可撤回的修复，做到 PR；回给你一人、能用项目原件查实的提问，回复带「值守员 AI 代你回」，飞书照常提醒提问人。不想要就说「bug 先别修」「提问先拟好给我看」。</td></tr>
-    <tr><td>要你批</td><td>开班时值守员列一屏，每条写编号、想做什么、为什么、不批停在哪。你说「批 1 3」只放行这几条。班中新冒出来的，自动值班列进「要你做的」等你来定，协同值班按约定问。想某类以后都直接做，用下面的长期授权。</td></tr>
-    <tr><td>本班只读</td><td>只查证、准备材料、拟回复，暂停开发、修复、回复、代接和提交审批。</td></tr>
-    <tr><td>需求开发</td><td>本版归本人、已确认、验收明确、前置已交付并在起点核实。符合条件的新增事项也可跟进。一次开发一条，一项需求一任务一 PR。</td></tr>
-    <tr><td>修 bug（默认开）</td><td>要有复现证据和正确行为依据，限本人范围内的局部可撤回修复。只说「优先」不会缩小范围，想限定就说「只处理 bug 41」。</td></tr>
-    <tr><td>另授权审批 PR</td><td>批准、要求修改、发评论分别授权，限本仓 main PR。说「PR 只审，其他照常」可暂停本班审批写权。<a href="#approve-pr">看审批与复审</a>。</td></tr>
-    <tr><td>另授权代接</td><td>限指定版本、指定来源直接派发的单个模块，需核飞书创建人、最后修改人和派单事实（版本表要有飞书系统的「创建人」「最后修改人」两列，没有就不代接，值守员不替你加）。获准只写确认和当班标记，读回核对。仅有代接权就停在已确认。其他进度和消息留草稿。</td></tr>
-  </table></div>
-  <h3 id="watch-handoff">值守员怎么交接，什么时候停？</h3>
+  <p>在 works 的「值守与授权」中设置，项目助理值守和交办共用一份授权。新 Work 交办时记录，草稿重新核对，已交办的保留原约定。</p>
+  <table><thead><tr><th>授权</th><th>交办后</th><th>值守时</th></tr></thead><tbody>
+    <tr><td><b>L1</b> 按指令办</td><td>按明确指令办理，取舍先问</td><td>只查证和提醒</td></tr>
+    <tr><td><b>L2</b> 先确认方案</td><td>提出方案，等你确认</td><td>仅为指定范围内的事拟方案</td></tr>
+    <tr><td><b>L3</b> 自主交付</td><td>在约定范围内选择做法</td><td>只接指定范围内的事</td></tr>
+  </tbody></table>
+  <h3 id="watch-scope">哪些事项可以自动交办？</h3>
+  <p>默认只提醒。L2、L3 可明确选择本版小 Bug、目标明确的个人待办或给你的提问。提问只拟回复。原件变化、同事已在办、需要决定时先等你处理。手动处理或讨论保留原单。交办后到「助理在办」看进展、答复和验收。</p>
+  <p>改范围、发消息、写表、批 PR、发布、合并和签字各自核权。停班停止接新单，要暂停已交办的 Work，请在详情里操作。详见<a href="tools/nightwatch.md">值守说明</a>。</p>
+  <h3 id="watch-handoff">项目助理怎么交接，什么时候停？</h3>
   <ol class="panel steps">
-    <li><b>发起。</b>值守员核班号、编号、原行版本、归属、截止时间、授权原话和已有任务。带目标、验收、样本、可做范围和停止条件，可直接委托产品或测试查证。已有开发任务先查进度。</li>
+    <li><b>发起。</b>项目助理核班号、编号、原行版本、归属、截止时间、授权原话和已有任务。带目标、验收、样本、可做范围和停止条件，可直接委托产品或测试查证。已有开发任务先查进度。</li>
     <li><b>交回。</b>团队交回结论、适用版本、原件、缺口和下一步。只有获准开发的任务才进入开发、独立审查、测试和完成检查。值班任务<a href="#baseline">只查分支</a>，不代同步。项目平时自动合并，当班也交人合。</li>
     <li><b>停下。</b>待答、到期、失去授权、本人接回或原行变化，停受影响的动作。改号或重号先核原行，已发请求要核实际回执。没有答复不能推定同意，旧班临时开发权不会延续。</li>
   </ol>
   <aside class="example">
     <h4>同样是远端多了一笔，值班怎么处理？</h4>
-    <p><b>项目第 2 档，当班按第 1 档。</b>本地 develop 落后时，派工和实际建副本前都要核对。不一致就停，等人处理。目标仍是 develop。</p>
-    <p><b>项目第 4 档，当班按第 3 档。</b>本地 main 落后时，从最新 origin/main 起步，PR 开向 main。两种情况都保留人工合并。</p>
+    <p><b>PR 交付第 2 档，当班按第 1 档。</b>本地 develop 落后时，派工和实际建副本前都要核对。不一致就停，等人处理。目标仍是 develop。</p>
+    <p><b>PR 交付第 4 档，当班按第 3 档。</b>本地 main 落后时，从最新 origin/main 起步，PR 开向 main。两种情况都保留人工合并。</p>
   </aside>
   <p class="after">值班从本地开工时仍要核对同名远端。</p>
   <h3 id="watch-return">回来后，接回一件还是整班？</h3>
   <ul>
-    <li><code>/hive 值班怎么样了</code> 或 <code>/hive 接班</code>，值守员报三段：要你做的（拍板、合 PR、可以批的、<a href="#patrol">该催的</a>）、做了什么（每件写交给了谁：开发团队、测试、产品、审批人，或值守员自己）、替你定了（取舍和理由）。没有的段不写，末尾补漏看的时段。不定时报。值了好几天的，做了什么只列最近一天。</li>
+    <li><code>/hive 值班怎么样了</code> 或 <code>/hive 接班</code>，项目助理报三段：要你做的（拍板、合 PR、可以批的、<a href="#patrol">该催的</a>）、做了什么（每件写交给了谁：开发团队、测试、产品、审批人，或项目助理自己）、替你定了（取舍和理由）。没有的段不写，末尾补漏看的时段。不定时报。值了好几天的，做了什么只列最近一天。</li>
     <li>只接回一项就说「bug 41 我自己接，其他继续」。接回不会替你答题，答题也不会自动开工或把任务交回。明确答复要对上当班问题和原行。</li>
     <li><code>/hive 接班</code> 提前结束本班。<code>/hive 撤销全部值班授权</code> 同时撤掉长期授权。接管停下的开发任务，确认已停并核远端后，在原检出明确续跑。仍由人合 PR。</li>
   </ul>
@@ -1343,7 +1321,7 @@ python3 workflow/engine/tools/pm_delivery.py facts.json</code></pre>
 workflow/engine/wf night status --brief
 workflow/engine/wf night status --shift &lt;班号&gt; --brief</code></pre>
     <p>保留 <code>wf night</code> 入口。查长期规则用 <code>policy</code>，本班实际权限与最近成功查表时间看 <code>status</code>。开班的会话关了，<code>status</code> 写「开班会话已关」，这一班就结束了。<code>here</code> 为假说明班在另一个还开着的会话里，到那边交班；认不出本会话（比如在沙箱里跑）时为空，AI 会先问你。</p>
-    <p>原接单会话登记独立查证时，带 <code>--from watcher --watch &lt;班号&gt; &lt;编号&gt; &lt;rev&gt;</code>。已有开发任务用 <code>--task</code> 关联原班次。值班开发副本不操作飞书、交接或班次。详见<a href="tools/nightwatch.md">值班命令</a>与<a href="tools/team-handoff.md">交接回执</a>。</p>
+    <p>原接单会话登记独立查证时，带 <code>--from assistant --watch &lt;班号&gt; &lt;编号&gt; &lt;rev&gt;</code>。已有开发任务用 <code>--task</code> 关联原班次。值班开发副本不操作飞书、交接或班次。详见<a href="tools/nightwatch.md">值班命令</a>与<a href="tools/team-handoff.md">交接回执</a>。</p>
   </div></details>
 </section>
 
@@ -1454,7 +1432,7 @@ default = { model = "&lt;agy models 列的名&gt;", effort = "high" }</code></pr
   <div class="table-wrap"><table class="examples"><tr><th>我想做什么</th><th class="wrap">在会话里输入</th><th class="wrap">接下来会怎样</th></tr>
     <tr><td><a href="#today">看今天的事</a></td><td><code>/hive</code></td><td>有需求表就列清单，没配会问你想做什么</td></tr>
     <tr><td><a href="#night">只读试班</a></td><td><code>/hive 自动值班到明早九点，今晚只读</code></td><td>核对交接安排，定时查看本人相关事项，早上交班</td></tr>
-    <tr><td><a href="#watch-mode">协同值班</a></td><td><code>/hive 协同值班，只看优化和 bug</code></td><td>小修直接做并报结果，遇取舍先问</td></tr>
+    <tr><td><a href="#watch-mode">协同值班</a></td><td><code>/hive 协同值班，只看优化和 bug</code></td><td>按授权处理并报结果，遇取舍先问</td></tr>
     <tr><td><a href="#watch-mode">自动值班</a></td><td><code>/hive 自动值班</code></td><td>团队按授权修到 PR，需你决定的先记着，一直值到你叫停</td></tr>
     <tr><td>看值班或交班</td><td><code>/hive 值班怎么样了</code> 或 <code>/hive 接班</code></td><td>查看进度或结束本班，核在途事项</td></tr>
     <tr><td>只查一条进度</td><td><code>/hive 进度 NO.037</code></td><td><a href="#delivery">查已交数、缺口和下一步</a>，不写表或开工</td></tr>
@@ -1503,7 +1481,7 @@ default = { model = "&lt;agy models 列的名&gt;", effort = "high" }</code></pr
     <tr><td><code>wf baseline</code> · <code>wf baseline --fetch</code></td><td class="wrap">查缓存或刷新远端。明确获准并<a href="#baseline">满足快进条件</a>才用 <code>wf baseline --ff-only &lt;分支&gt;</code></td></tr>
     <tr><td><code>wf night status --brief</code></td><td class="wrap">核<a href="#watch-return">当班交接</a>，详查权限与待答用 <code>wf night status</code></td></tr>
     <tr><td><code>wf night every [分钟]</code></td><td class="wrap">看或改<a href="#watch-time">多久查一次表</a>，5 到 60</td></tr>
-    <tr><td><code>wf night level [L1-L5]</code></td><td class="wrap">看或改<a href="#watch-level">放手到哪一级</a>，往上调带 <code>--quote &lt;你的原话&gt;</code></td></tr>
+    <tr><td><code>wf night level [L1-L3]</code></td><td class="wrap">看或改<a href="#watch-level">放手到哪一级</a>，往上调带 <code>--quote &lt;你的原话&gt;</code></td></tr>
     <tr><td><code>wf work options</code></td><td class="wrap">查项目自主等级与试点范围。带原单编号核实是否可办，不会开工</td></tr>
     <tr><td><code>wf work list</code></td><td class="wrap">只读查本机在办与近期交件，带 <code>--all</code> 查更早记录</td></tr>
     <tr><td><code>wf work show &lt;完整编号&gt;</code></td><td class="wrap">查交接单、下一步和原件位置</td></tr>
@@ -1758,14 +1736,13 @@ default = { model = "&lt;agy models 列的名&gt;", effort = "high" }</code></pr
     'watch-return': ['wf night', 'wf night status', '接班'],
     'watch-mode': ['协同值班', '自动值班', '自主值班'],
     'watch-time': ['值班时间', '值多久', '停止值班', '多久查一次', '间隔', '巡视间隔', 'wf night every'],
-    'watch-level': ['L1', 'L2', 'L3', 'L4', 'L5', '等级', '五档', '自动值守', '无人值守', 'wf night level'],
+    'watch-level': ['L1', 'L2', 'L3', '等级', '三档', '自动值守', '无人值守', 'wf night level'],
     delivery: ['/hive 进度', '交付进度'],
     'delivery-state': ['等合并', '等装入', '等测试', '补证据', '待复核', '等人收'],
     turns: ['轮到谁', '流水线', '谁来验', '下一步归谁', '待测试'],
     'watch-scope': ['值班授权'],
     team: ['wf team roles', '岗位目录', '组织架构'],
-    'role-assistant': ['助理', 'assistant', '默认入口', '看待办', '改待办'],
-    'role-watcher': ['值班员', '守望者', '守夜人', 'watcher', '值班协调员', 'duty coordinator', '交付助理', 'delivery assistant', '值守员'],
+    'role-assistant': ['项目助理', '值班员', '守望者', '守夜人', '值班协调员', 'watcher', 'nightwatch', '巡视', 'patrol', '助理', 'assistant', '默认入口', '看待办', '改待办'],
     'assistant-case': ['交班后复盘', '发布复盘', '复盘发到飞书'],
     'product-team': ['产品团队'],
     'dev-team': ['开发团队'],
@@ -1775,7 +1752,6 @@ default = { model = "&lt;agy models 列的名&gt;", effort = "high" }</code></pr
     'role-documents': ['飞书文档', '整理飞书目录'],
     knowledge: ['项目知识库', '项目文档', '知识库体检', 'wf knowledge', '知识库初始化', '知识库关联', '架构文档', '质量标准', '接入旧项目'],
     'role-test-preparer': ['测试数据与环境工程师', 'test data & environment engineer'],
-    'role-patrol': ['巡视员', 'patrol'],
     patrol: ['巡视', '/hive 巡视', '催一下', '/hive 催一下', '催办', '催人'],
     'case-maintenance': ['维护测试用例', '整理用例', '测试覆盖', '盘点用例', '全量回归', '用例够不够', '下一轮'],
     'test-special': ['边界测试', '性能测试', '压力测试', '安全测试', '可靠性测试'],

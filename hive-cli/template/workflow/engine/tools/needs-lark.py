@@ -22,9 +22,9 @@
   needs-lark.py set     <表> <编号 | record_id>[,<编号>…] <列>=<值> | <列>+=<值>… [--by 人名]
                                                              逗号隔开几个编号（全角也认，重复的去掉）= 这几行写一样的值，只给待办 · 沟通 · 反馈，别的表一条一条改；
                                                              每行照单条全核，有一行找不到或不过一行都不写，都过了一次写完；
-                                                             值写空 = 清掉；值有空格的整个参数加单引号；待办交付时写交付结果、改待确认，提出人确认后改已完成（自动填完成日期）；
+                                                             值写空 = 清掉；值有空格的整个参数加单引号；待办改待确认要有交付结果，退回写备注；提出人可直接改已完成（自动填完成日期），取消或重开也可不写说明；
                                                              做完写 状态=待测试；测试负责人测过，状态=待验收 要一起写 验收证据=… 复核人=…，证据写着没测到的拒（界面上的原文放进「」）；
-                                                             没过写 状态=验收未过，要一起带 还差什么+=…；
+                                                             卡住写 状态=阻塞，没过写 状态=验收未过，一起带上 还差什么+=…；
                                                              状态=已验收 要带 --by：--by 产品经理（测过了，没做这条的会话对照原需求验过，只改状态和备注，进度接「<日期> 产品经理（AI）验收过了」），
                                                              或 --by <人名>（[people] 里的、在对话里明说这条过了的人，进度接「<日期> <人名> 说验收过了」）；
                                                              += 接在旧值后面，只给需求的任务 · 进度 · 还差什么 · 来源 · PR、链路的来源 · 现状与差距 · 做成的样子、调研的结论、反馈的处理、需求 · 沟通 · 待办的备注；
@@ -85,6 +85,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from records_common import check_mods, conf, conf_path, die, md, modules, numbers, split_mods
+from hive_schema import HANDED_IN
 from lark_common import add_fields, add_options, find, items, lark, names, paint, plain, records, throttled, token, two_words
 from needs_identity import TOOK, author, folks, inbox, me, one, person, state, thisver
 from needs_backup import backup
@@ -1299,12 +1300,14 @@ def cells(base, table, raw, old, live, have, owners):
     return out
 
 
-def guard(table, old, new, chains, who, by=None):
+def guard(table, old, new, chains, who, by=None, *, raw=None):
     """拒写：合上旧行（add 是 {}）和这次写的格整行看。状态那条只在这次改了状态、或把那个状态要的格改空时核：
     迁来的旧行本来就不成立的，不挡它上面无关的改动。chains：链路表的行（核重名）；who()：认出的「我」，核提出人时才认；
     by：set --by 给的人名（人在对话里明说这条过了）或「产品经理」（update 核过测试那一步），有它才许写已验收。"""
     fam, col, row = family(table), STATUS_COL[table], {**old, **new}
     st = one(row.get(col))
+    # set 的说明只认这次写的字。+= 会带上旧话，进度还会自动补日期、归档旧证据。
+    said = new if raw is None else {c: value for c, (value, _) in raw.items()}
     if table == "调研" and {"来源", "类型", "决策"} & new.keys():
         decision = one(row.get("决策"))
         if not old and decision == "已转需求":
@@ -1329,8 +1332,10 @@ def guard(table, old, new, chains, who, by=None):
         proof = plain(row.get("验收证据")).strip()
         die("做完先改「待测试」。测试负责人测过，带上验收证据和复核人，才到「待验收」" + (
             "" if not proof or pm.proven(proof) or pm.DELIVERED.match(proof) else "。这份证据写着没测到，补测完再写。界面上的原文放进「」"))
-    if fam == "需求" and st == "验收未过" != one(old.get(col)) and blank(new.get("还差什么")):
+    if fam == "需求" and st == "验收未过" != one(old.get(col)) and blank(said.get("还差什么")):
         die("没过的写明差什么，一起带上 '还差什么+=<哪条场景、看到什么、应该怎样>'")
+    if fam == "需求" and st == "阻塞" != one(old.get(col)) and blank(said.get("还差什么")) and blank(said.get("进度")):
+        die("阻塞要在「还差什么」或「进度」里写明卡在哪")
     if fam == "需求":
         miss = [] if old else [c for c in ("需求", "链路", *(("负责人",) if table == "版本" else ())) if blank(row.get(c))]
         if miss:
@@ -1366,11 +1371,14 @@ def guard(table, old, new, chains, who, by=None):
         for c in ("负责人", "期望交付", "状态", "优先级"):
             if (not old or c in new) and blank(new.get(c)):
                 die(f"待办「{c}」不能为空")
-        if {"状态", "交付结果"} & new.keys() and st in ("待确认", *TODO_DONE) and blank(row.get("交付结果")):
-            die(f"待办改成「{st}」要填写交付结果或取消原因")
+        if {"状态", "交付结果"} & new.keys() and st in HANDED_IN and blank(row.get("交付结果")):
+            die(f"待办改成「{st}」要填写交付结果")
         if "完成日期" in new:
             die("完成日期由工具在改成已完成时填写")
         if "状态" in new and st != one(old.get("状态")):
+            if (st == "进行中" and one(old.get("状态")) in HANDED_IN
+                    and blank(said.get("备注")) and who().casefold() not in folks(old.get("负责人"))):
+                die("退回待办要写明还差什么，一起带上 '备注+=<哪里没过、还差什么>'")
             if st == "已完成":
                 if author(old.get("提出人") or row.get("提出人")) != who().casefold():
                     die("待办由提出人确认完成；负责人交付后先改待确认")
@@ -1722,7 +1730,7 @@ def update_many(base, a, keys, owners, people):
         try:
             old = locate([(t, r) for r in have[t]], key)[1]
             new = cells(base, t, raw, old, live, have, owners)
-            guard(t, old, new, [], lambda: me(people))
+            guard(t, old, new, [], lambda: me(people), raw=raw)
         except SystemExit as e:
             die(f"{key} 不过，{len(keys)} 条一条都没改：{str(e).removeprefix('✗ ')}")
         todo.setdefault(old["record_id"], (old, new))  # 编号和 record_id 指到同一行的只写一次
@@ -1771,7 +1779,7 @@ def update(base, a, owners, people):
         need_changes(old, new, raw)
     if t == "调研" and one(new.get("决策")) == "已转需求":
         link_proposal(base, old, new)
-    guard(t, old, new, have.get("链路", []), lambda: me(people), by)
+    guard(t, old, new, have.get("链路", []), lambda: me(people), by, raw=raw)
     if t in NEED_TABLES and repeated(old, new, raw):
         print(f"{named(old)} 已记录，无变化")
         return

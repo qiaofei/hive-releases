@@ -4,21 +4,28 @@
   --paper: var(--orca-background, #fff);
   --ink: var(--orca-foreground, #1d1d1f);
   --card: var(--orca-card, #fff);
-  --muted: color-mix(in srgb, var(--ink) 66%, var(--paper));
+  --muted: color-mix(in srgb, var(--ink) 64%, var(--paper));
   --line: color-mix(in srgb, var(--ink) 10%, var(--paper));
-  --edge: color-mix(in srgb, var(--ink) 18%, var(--paper));
-  --fill: color-mix(in srgb, var(--ink) 4%, var(--paper));
-  --track: color-mix(in srgb, var(--ink) 8%, var(--paper));
+  --edge: color-mix(in srgb, var(--ink) 16%, var(--paper));
+  --shade: #41608f; /* What is not white leans to blue. A plain gray next to Orca's white looks dirty. */
+  --fill: color-mix(in srgb, var(--shade) 5%, var(--paper));
+  --track: color-mix(in srgb, var(--shade) 10%, var(--paper));
   --thumb: white;
-  --blue: #3f5b7a;
-  --solid: #4a6583;
-  --green: #19713b;
-  --orange: #a04700;
-  --red: #bf3030;
-  --idea: #ae7105;
+  /* Apple's system colors. Words take the accessible values, blue and red a shade deeper to stay readable on gray too. */
+  --blue: #1762de;
+  /* What he acts with: the main button and whatever is picked. Links are not it, they stay --blue whatever this is. */
+  --solid: #1d1d1f;
+  --on-solid: white;
+  --green: #008932;
+  --orange: #a84e00;
+  --red: #c42b2b;
+  /* One quiet color for each kind, on its icon and on its name. All of them carry small words. */
   --todo: #3b69af;
-  --bug: #c05245;
-  --question: #188573;
+  --bug: #b84c40;
+  --need: #4a5f7d;
+  --idea: #8f5d04;
+  --question: #147566;
+  --research: #6b5a99;
   --pad: clamp(12px, 4vw, 20px);
   font: 400 13px/1.5 -apple-system, BlinkMacSystemFont, 'PingFang SC', var(--orca-font-sans, sans-serif);
 }
@@ -27,22 +34,27 @@
   --paper: var(--orca-background, #1e1e1e);
   --ink: var(--orca-foreground, #f5f5f7);
   --card: var(--orca-card, #2c2c2e);
-  --blue: #a3bad3;
-  --solid: #55708e;
-  --green: #7ee2a7;
-  --orange: #ffb45c;
-  --red: #ff9492;
-  --idea: #ebbd66;
+  --shade: var(--ink);
+  --blue: #5cb8ff;
+  --solid: #f5f5f7;
+  --on-solid: #1d1d1f;
+  --green: #4ad968;
+  --orange: #ffa056;
+  --red: #ff7b7e;
   --todo: #82aff4;
   --bug: #fa9087;
+  --need: #a9bad3;
+  --idea: #ebbd66;
   --question: #6dd0bd;
+  --research: #bcaee6;
   --thumb: color-mix(in srgb, var(--ink) 24%, var(--paper));
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body, h1, h2, h3, p, dl, dd { margin: 0 }
 body { background: var(--paper); color: var(--ink); overflow-wrap: anywhere }
-main { margin: auto; max-width: 680px; height: 100vh; display: flex; flex-direction: column }
+main { position: relative; margin: auto; max-width: 680px; height: 100vh }
+#above { position: absolute; inset: 0 0 auto; z-index: 4 }
 header { flex: none; padding: 8px var(--pad) 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px }
 #top:has(.duty) { max-height: 63vh; overflow-y: auto; overflow-x: clip }
 #top .tabs { padding-block: 1px }
@@ -53,7 +65,10 @@ header { flex: none; padding: 8px var(--pad) 6px; display: grid; grid-template-c
   #top:has(.duty) { gap: 5px; padding-block: 5px; max-height: 56vh }
 }
 header:empty, #composer:empty, #notice:empty { display: none }
-#list { flex: 1; padding: 0 var(--pad) 16px; min-height: 0; overflow-y: auto; overflow-x: hidden; scroll-padding: 8px }
+#list {
+  position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; --under: calc(var(--below, 0px) + 12px);
+  padding: var(--above, 0px) var(--pad) var(--under); scroll-padding: calc(var(--above, 0px) + 8px) 0 var(--under);
+}
 #notice { margin: 2px var(--pad) 5px; font-size: 12px; max-height: 24vh; overflow-y: auto }
 #notice > div { display: flex; gap: 5px; align-items: center; padding: 5px 7px; border-radius: 7px; background: var(--fill) }
 #notice span { flex: 1 }
@@ -78,7 +93,7 @@ button {
 button:hover:not(:disabled, [aria-pressed=true]), summary:hover { background: var(--track) }
 button:disabled { opacity: .52; cursor: default }
 button:active:not(:disabled) { opacity: .72 }
-button.primary { background: var(--solid); color: white; font-weight: 500 }
+button.primary { background: var(--solid); color: var(--on-solid); font-weight: 500 }
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--solid) 88%, black) }
 button.secondary { border-color: var(--edge); background: var(--fill) }
 button.icon { flex: none; color: var(--muted); min-width: 27px; padding: 3px }
@@ -89,8 +104,10 @@ button.icon { flex: none; color: var(--muted); min-width: 27px; padding: 3px }
   font-size: 12px; line-height: 17px; font-weight: 500; box-shadow: 0 2px 6px #0002;
 }
 button.link { color: var(--blue); padding-inline: 3px; text-align: left }
-button.chosen, button[aria-expanded=true].icon { color: var(--blue); background: color-mix(in srgb, var(--blue) 9%, var(--paper)) }
+button.chosen, button[aria-expanded=true].icon { color: var(--solid); background: color-mix(in srgb, var(--solid) 9%, var(--paper)) }
 :focus-visible { outline: 2px solid var(--orca-ring, var(--blue)); outline-offset: 1px }
+/* A field already shows its caret. A darker edge is enough, no ring around the box. */
+:is(textarea, select, input:not([type=checkbox], [type=radio])):focus-visible { outline: none; border-color: color-mix(in srgb, var(--ink) 52%, var(--paper)) }
 select, textarea, input { width: 100%; border: 1px solid var(--edge); background: var(--fill); border-radius: 7px; font-size: 12px; padding: 6px 8px }
 textarea { resize: vertical; display: block; min-height: 52px }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
@@ -102,8 +119,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 .project svg { color: var(--muted) }
 .project strong { font-size: 15px; font-weight: 600; line-height: 20px }
 .counter { padding: 0 5px; background: var(--track); font-size: 11px; text-align: center; border-radius: 9px; color: var(--muted); line-height: 17px; min-width: 18px }
-.subbar { min-height: 22px; font-size: 12px; gap: 7px }
-.subbar button { padding-block: 0; min-height: 21px }
 .segments { display: flex; padding: 2px; background: var(--track); border-radius: 8px; gap: 1px }
 .segments button { position: relative; flex: 1 1 auto; min-height: 24px; white-space: nowrap; padding: 1px 3px; gap: 4px }
 .segments [aria-pressed=true] { background: var(--thumb); font-weight: 600; box-shadow: 0 1px 3px #0002 }
@@ -111,6 +126,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
   content: ''; position: absolute; width: 1px; background: var(--line); inset: 5px auto 5px -1px;
 }
 .segments em { font-size: 11px; font-style: normal; font-weight: 400; color: var(--muted) }
+
 .group { margin: 8px 0 5px }
 .group > h2 {
   margin-inline: calc(-1 * var(--pad)); padding: 5px var(--pad); font-size: 12px;
@@ -140,8 +156,7 @@ dd .link { font-size: inherit; min-height: 18px; word-break: break-all; display:
 .details .task-tools, .record-tools { flex: 1 0 auto; max-width: 100%; flex-wrap: wrap; gap: 4px }
 .record-tools .shortcuts { margin-left: auto; gap: 0 }
 .shortcuts .icon { min-height: 30px; color: var(--ink) }
-.shortcuts .icon:is(:hover, :focus-visible) { color: var(--blue) }
-.task-tools button { color: var(--blue); min-height: 30px; background: var(--paper) }
+.task-tools button { color: var(--ink); min-height: 30px; background: var(--paper) }
 .details .task-tools button { flex: 1 0 auto; padding-inline: 5px; gap: 4px }
 .task-tools svg { width: 14px; height: 14px }
 .job .task-tools { margin-top: 6px }
@@ -163,42 +178,27 @@ dd .link { font-size: inherit; min-height: 18px; word-break: break-all; display:
 .progress .done { background: var(--green) }
 .progress .doing { background: var(--blue) }
 .progress .stuck { background: var(--orange) }
-footer { padding: 8px var(--pad) 12px; box-shadow: 0 -8px 8px var(--paper) }
+footer { position: absolute; inset: auto 0 0; z-index: 4; padding: 8px var(--pad) 12px }
 .idea { --accent: var(--idea) }
 .todo { --accent: var(--todo) }
 .bug { --accent: var(--bug) }
 .question { --accent: var(--question) }
-.composer {
-  border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 3%, var(--card));
-  box-shadow: 0 1px 2px #0000000a, 0 3px 12px #0000000d; padding: 11px 8px 8px;
-}
-.composer:focus-within { border-color: color-mix(in srgb, var(--blue) 41%, var(--paper)) }
-.composer textarea { resize: none; background: transparent; border: 0; padding: 0 5px; max-height: 15vh; min-height: 22px; font-size: 14px; line-height: 22px; outline: 0 }
-.composer .tools { flex-wrap: nowrap; margin-top: 12px; gap: 4px; color: var(--muted); align-items: end }
-.composer .kinds { display: flex; gap: 4px }
-.composer .pill { min-height: 28px; white-space: nowrap; gap: 4px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--track); color: color-mix(in srgb, var(--ink) 80%, var(--paper)) }
-.composer .pill svg { width: 14px; height: 14px; color: var(--accent) }
-.composer .pill:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 11%, var(--card)); color: var(--accent) }
-.composer .dot::after { width: 4px; height: 4px; top: 2px; right: 2px; background: var(--accent, var(--blue)) }
-.composer .icon { min-height: 28px; min-width: 26px }
-button.send { background: var(--track); border-radius: 50%; flex: none; width: 29px; height: 29px; padding: 0 }
-button.send:not(:disabled) { background: var(--solid); color: white }
-button.send:hover:not(:disabled) { background: color-mix(in srgb, var(--solid) 88%, black) }
 dialog {
   background: var(--card); color: var(--ink); border-radius: 12px; padding: 14px; border: 1px solid var(--edge);
   box-shadow: 0 8px 30px #0002; width: min(410px, 100% - 22px); max-height: calc(100vh - 24px); overflow: auto;
 }
-dialog::backdrop { background: #10182838 }
+dialog::backdrop { background: #0000002e }
 form, .form { display: grid; gap: 12px }
 dialog form, dialog .form, dialog form label { grid-template-columns: minmax(0, 1fr) }
 form label, .field { display: grid; gap: 4px; font-size: 12px; font-weight: 500 }
 form :is(input, select, textarea) { font-weight: 400 }
+form .add-note { justify-self: start }
 .choices { display: flex; flex-wrap: wrap; gap: 6px }
 .choices label { display: block; position: relative; font-weight: 400 }
 .choices input { position: absolute; inset: 0; opacity: 0; margin: 0; padding: 0; height: 100%; cursor: pointer }
 .choices span { display: block; padding: 4px 11px; line-height: 18px; border: 1px solid var(--edge); border-radius: 15px; background: var(--fill) }
 .choices label:hover span { background: var(--track) }
-.choices :checked + span { color: var(--blue); border-color: var(--blue); font-weight: 500; background: color-mix(in srgb, var(--blue) 9%, var(--paper)) }
+.choices :checked + span { color: var(--on-solid); border-color: var(--solid); font-weight: 500; background: var(--solid) }
 .choices :focus-visible + span { outline: 2px solid var(--orca-ring, var(--blue)); outline-offset: 1px }
 .choices :disabled + span { opacity: .52 }
 form .hint, .hint { font-size: 12px; color: var(--muted) }
@@ -214,7 +214,6 @@ dialog:has(.capture)::backdrop { backdrop-filter: blur(1.25px) }
 .capture .destination strong { color: var(--ink); font-weight: 500 }
 .capture :is(select, textarea, input[type=date]) { padding: 7px 9px; font-size: 13px; line-height: 20px; border-radius: 8px }
 .capture :is(input[type=date], select) { height: 34px; padding-block: 5px }
-.capture :is(select, textarea, input[type=date]):focus { background: var(--card); outline: 2px solid color-mix(in srgb, var(--blue) 12%, transparent); outline-offset: 0; border-color: var(--blue) }
 .capture textarea { min-height: 36px; height: 86px }
 .capture.idea textarea { height: 108px }
 .capture.todo { gap: 10px }
@@ -222,7 +221,7 @@ dialog:has(.capture)::backdrop { backdrop-filter: blur(1.25px) }
 .capture.todo textarea[name=expected] { height: 36px }
 .capture .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px }
 .capture .bug-owner label { display: flex }
-.capture .bug-owner button { min-height: 20px; padding-block: 0; margin-right: -4px }
+.capture .bug-owner button { min-height: 20px; padding-block: 0 }
 .capture select:invalid, .bug-owner:has(select:valid) small { color: var(--muted) }
 .capture option { color: var(--ink) }
 .capture:not(.chat) .choices label { flex: 1; --flag: var(--idea) }
@@ -249,22 +248,7 @@ dialog:has(.capture)::backdrop { backdrop-filter: blur(1.25px) }
   .details .task-tools button { padding-inline: 3px; gap: 3px }
   .record-tools .secondary { padding-inline: 5px }
 }
-@media (max-width: 424px) {
-  .composer .pill { padding-inline: 6px; gap: 3px }
-}
-@media (max-width: 395px) {
-  .composer .kinds, .composer .tools { gap: 3px }
-  .composer .pill { padding-inline: 5px }
-  .composer .pill svg { width: 13px; height: 13px }
-  .composer .icon { min-width: 23px; padding: 1px }
-}
-@media (max-width: 370px) {
-  .composer .pill svg { display: none }
-  .composer .pill { padding-inline: 6px }
-}
 @media (max-width: 315px) {
-  .composer .kinds { display: grid; grid-template-columns: 1fr 1fr }
-  .composer .pill svg { display: block }
   .capture .pair { grid-template-columns: 1fr; gap: 8px }
   .capture .finish button { padding-inline: 8px }
 }

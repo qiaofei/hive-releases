@@ -1,7 +1,4 @@
-"""值守员放手到哪一级，多久查一次表。本机一个项目存一份，只有本人能改，随时能切，马上生效。等级读不出一律按最严的 L1。
-
-没选过的照原来的授权办，升级不替人多放，也不少放。选过的以等级为准，每升一级只多放开一件事。
-"""
+"""项目助理的唯一授权记录。Work 保存提交时的约定，巡查每次重读当前授权。"""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -16,15 +13,14 @@ from lark_common import plain
 from needs_identity import one
 from records_common import die
 
-TAKE, WAY, SPLIT, ORDER = autonomy.TAKE, autonomy.WAY, autonomy.SPLIT, autonomy.ORDER
-LEVELS = [dict(zip(("name", "say", "work", "way"), row)) for row in (  # 名字 · 一句话 · 谁找活 · 怎么做谁定。面板照这份显示
-    ("我点名才做", "你点名才接单，做法也先问你。", "你点名", "问你"),
-    ("小 bug AI 接", "小 bug 它自己修，认下的需求它先出方案，做完的它自己测和验，要选的仍问你。",
-     "小 bug 和认下的需求它自己接，做完的它测和验", "问你"),
-    ("做法 AI 定", "你定做什么，怎么做它定，事后告诉你。", "自动班还接目标明确的待办和调研", "它定，事后告诉你"),
-    ("拆活 AI 定", "你给目标，缺的活它自己补。", "目标内缺的活它自己补", "同 L3"),
-    ("先后 AI 定", "你划范围，先做哪件它定。", "再加上还没开工的先后它排", "同 L3"),
-)]
+TAKE, WAY = autonomy.TAKE, autonomy.WAY
+LEVELS = [
+    dict(name="按指令办", say="只做明确交办的事，有取舍先问我。", work="我点名", way="按指令"),
+    dict(name="先确认方案", say="先提出方案，等我确认后再执行。", work="只在授权范围内拟方案", way="我确认"),
+    dict(name="自主交付", say="在约定范围内自行选择做法，超出范围再问我。", work="只接已授权事项", way="助理决定"),
+]
+SCOPES = {"bug": "本版小 Bug", "todo": "目标明确的个人待办", "question": "给我的提问（只拟回复）"}
+DEFAULTS = dict(scope=[], acceptance=True, discovery=False, revision="")
 DONE = ("待测试", "待验收")  # 做完了还没收的：需求两个都有，bug 只有「待验收」（等复测）
 FAILED = ("验收未过", "重开")  # 测过或验过，没过：需求 · bug
 WAIT = "等本人合 PR"
@@ -36,12 +32,14 @@ EVERY = 15  # 没定过多久查一次表的，按这个分钟数
 
 
 def parse(word):
-    if not (match := re.fullmatch(r"[Ll]?([1-5])", word)):
-        raise argparse.ArgumentTypeError("请写 L1 到 L5")
+    if not (match := re.fullmatch(r"[Ll]?([1-3])", word)):
+        raise argparse.ArgumentTypeError("请写 L1 到 L3")
     return int(match[1])
 
 
 def title(level):
+    if type(level) is not int or not 1 <= level <= len(LEVELS):
+        return "旧版授权（需重新选择）"
     return f"L{level} {LEVELS[level - 1]['name']}"
 
 
@@ -57,10 +55,18 @@ def load(state):
     marker = file.with_suffix(".project")
     required = marker.exists() or marker.is_symlink()
     if not file.exists() and not file.is_symlink() and not required:
-        return {"level": None, "log": []}
+        return {**DEFAULTS, "level": None, "log": []}
     try:
         data = json.loads(task_docs.regular_path(file).read_text())
-        if type(data["level"]) is int and 1 <= data["level"] <= len(LEVELS) and isinstance(data["log"], list):
+        if type(data["level"]) is int and isinstance(data["log"], list):
+            if "assistant" not in data and 1 <= data["level"] <= 5:
+                # Even a numeric L2 or L3 from the five-grade era meant something
+                # different. Keep the audit log without importing its authority.
+                return {**DEFAULTS, "level": 1, "log": data["log"], "broken": True,
+                        **({"project_lost": True} if required or "project" in data else {})}
+            if not 1 <= data["level"] <= len(LEVELS):
+                raise ValueError
+            profile = validate(data["assistant"], data["level"])
             if required and ("project" not in data or marker.is_symlink() or not marker.is_file()):
                 raise ValueError
             if "project" in data:
@@ -68,20 +74,43 @@ def load(state):
                 if (not isinstance(grant, dict) or not re.fullmatch("[0-9a-f]{32}", grant["revision"])
                         or not re.fullmatch("[0-9a-f]{64}", grant["binding"])):
                     raise ValueError
-                return {"level": data["level"], "log": data["log"], "project": grant}
-            return {"level": data["level"], "log": data["log"]}
+                return {**profile, "level": data["level"], "log": data["log"], "project": grant}
+            return {**profile, "level": data["level"], "log": data["log"]}
     except (SystemExit, OSError, ValueError, KeyError, TypeError):
         pass
-    return {"level": 1, "log": [], "broken": True, **({"project_lost": True} if required else {})}
+    return {**DEFAULTS, "level": 1, "log": [], "broken": True, **({"project_lost": True} if required else {})}
+
+
+def validate(raw, level):
+    if (not isinstance(raw, dict) or set(raw) != {*DEFAULTS, "every"}
+            or not isinstance(raw["scope"], list) or len(raw["scope"]) != len(set(raw["scope"]))
+            or not set(raw["scope"]) <= SCOPES.keys() or level == 1 and raw["scope"]
+            or type(raw["discovery"]) is not bool or type(raw["acceptance"]) is not bool
+            or type(raw["every"]) is not int or not 5 <= raw["every"] <= 60
+            or not re.fullmatch("[0-9a-f]{32}", raw["revision"])):
+        raise ValueError("请重新核对项目助理的授权范围、验收方式和巡查间隔。")
+    return raw
+
+
+def profile(state):
+    """Expose no old quotes, project enrolment keys or credentials to the panel."""
+    data = load(state)
+    return {**{k: data[k] for k in DEFAULTS}, "level": data["level"] or 1,
+            "every": data.get("every") or every(state) or EVERY, "broken": bool(data.get("broken")),
+            "projectLost": bool(data.get("project_lost")), "projectBound": bool(data.get("project"))}
 
 
 def current(state):
     return load(state)["level"]
 
 
-def choose(state, level, quote, at, *, project=None, watch_only=False):
+def choose(state, level, quote, at, *, project=None, watch_only=False, settings=None, expected=None):
     """回改之前的那一级。往上调是多授权，要留下本人的原话；往下调随时可以。"""
     before = load(state)
+    if type(level) is not int or not 1 <= level <= WAY:
+        die("请选择 L1、L2 或 L3")
+    if expected is not None and before["revision"] != expected:
+        die("助理授权已变化，请刷新后重新核对。")
     if before.get("project_lost") and project is None and not watch_only:
         die("原项目设置缺失，已按 L1 暂停。核对后明确恢复项目或退回只值守。")
     if level > (before["level"] or 1) and not quote.strip():
@@ -89,7 +118,19 @@ def choose(state, level, quote, at, *, project=None, watch_only=False):
     log = [*before["log"], dict(level=level, at=at, quote=quote.strip())][-KEEP:]
     file = path(state)
     file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    data = dict(level=level, log=log)
+    # Raising a grade alone must never reactivate a former automatic scope.
+    selected = dict(scope=before["scope"] if level == before["level"] else [],
+                    acceptance=before["acceptance"], discovery=before["discovery"],
+                    every=before.get("every") or every(state) or EVERY)
+    if settings is not None:
+        selected.update(settings)
+    if level == 1:
+        selected["scope"] = []
+    if (set(selected["scope"]) - set(before["scope"]) or before["acceptance"] and not selected["acceptance"]) and not quote.strip():
+        die("新增自动接单范围或免验收需要用 --quote 留下本人的原话")
+    checked = validate(dict(**selected, revision=secrets.token_hex(16)), level)
+    log[-1].update(scope=checked["scope"], acceptance=checked["acceptance"])
+    data = dict(level=level, log=log, assistant=checked)
     binding = project if project is not None else before.get("project", {}).get("binding")
     marker = file.with_suffix(".project")
     if binding and not watch_only:
@@ -112,6 +153,10 @@ def minutes(word):
 
 def every(state, value=None):
     """多久查一次表，分钟。给了数就存下。没定过、读不出都给 None，照 EVERY 办。"""
+    if not value:
+        current = load(state)
+        if "every" in current:
+            return current["every"]
     file = path(state).with_name("every.json")
     if value:
         file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -123,17 +168,13 @@ def every(state, value=None):
 
 
 def refuse(args, level):
-    """这一级用不上的整类授权当面拒，免得以为放开了。没选过的不拦。"""
-    if level is None:
-        return
-    if level < TAKE and (args.bugs or args.pr_action or getattr(args, "accept", None)):
-        die(f"现在是 {title(level)}，只认逐条批的。用 allow 批那一条，或请本人先调到 L2")
-    if level < WAY and args.needs:
-        die(f"现在是 {title(level)}，需求要一条条点头。用 allow 批那一条，或请本人先调到 L3")
+    """Direct delivery is a separately confirmed operation, never a side effect of a grade."""
+    if (level or 1) < WAY and (args.bugs or args.needs or args.pr_action or args.replies or
+                              args.assist or args.verify_delivery or getattr(args, "accept", None)):
+        die(f"现在是 {title(level or 1)}，只能逐条确认。用 allow 批那一条，或请本人先调到 L3")
 
 
 def limit(policy, level):
-    """这一级当下能用的授权。L1 只认逐条批的，长期授权先放着不用；「需求开不开工」只看等级，本人另外收紧的照旧。"""
     return autonomy.shift_policy(policy, level)
 
 
@@ -154,7 +195,7 @@ def landing(wf, names, tip, remote):
 
 
 def check(wf, kind, row, tip, remote, blockers):
-    """L2 起，做完的接着安排测和验。合进来才测，测过才验，没过的退回给本人。"""
+    """另行指定后，做完的接着安排测和验。合进来才测，测过才验，没过的退回给本人。"""
     state = one(row.get("状态" if kind == "需求" else "处理状态"))
     if state in FAILED and plain(row.get("任务")).strip():
         blockers.append(dict(code="returned", reason=RETURNED))
@@ -207,14 +248,14 @@ def because(fact):
 
 
 def order(work, level):
-    """能开工的先做哪件，本人点名的最前。L5 照截止日期、放行几件、严重度排，写出理由；以下照表，先 bug，再照「优先顺序」和行序。"""
+    """能开工的先做哪件，本人点名的最前。L3 在授权范围内按截止日期、依赖和严重度排，其余照表，先 bug，再照「优先顺序」和行序。"""
     def turn(pair):
         item, fact = pair[1], pair[1]["facts"]
         return not fact["named"], (
-            (fact["due"] or "9999-12-31", -fact["waiting"], RANK.get(fact["rank"], len(RANK))) if level >= ORDER else
+            (fact["due"] or "9999-12-31", -fact["waiting"], RANK.get(fact["rank"], len(RANK))) if level == WAY else
             (item["kind"] != "bug", float("inf") if fact["turn"] is None else fact["turn"]))
 
     if level is None:
         return []
     ready = sorted((pair for pair in work.items() if pair[1]["action"] == "verify"), key=turn)
-    return [dict(key=key, why=because(item["facts"]) if level >= ORDER else "") for key, item in ready]
+    return [dict(key=key, why=because(item["facts"]) if level == WAY else "") for key, item in ready]

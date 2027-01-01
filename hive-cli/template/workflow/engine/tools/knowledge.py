@@ -1360,7 +1360,7 @@ def context(lib, role="", topic="", references=False):
     # informational and can never narrow the set of originals.
     if role:
         cards = {path.stem for path in (HERE.parent / "cards").glob("*.md")}
-        require(role in cards | {"tech-lead", "test-lead", "developer", "test-analyst", "test-reviewer", "watcher", "retro"},
+        require(role in cards | {"tech-lead", "test-lead", "developer", "test-analyst", "test-reviewer", "retro"},
                 "请用 wf team roles 核对岗位卡名。")
     items = list(lib.ref_items) if references else [
         item for item in lib.standards if item["status"] != "不适用"]
